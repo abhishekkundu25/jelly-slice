@@ -2,6 +2,8 @@ import type { Random } from "../audio/dsp";
 import type { Output } from "./mix";
 import { mix, pulse, themes } from "./tuning";
 
+// Let the silent beats consume the same draws as played ones. The next phrase stays in place.
+const silence = { play() {} };
 const tick = 15 / pulse.bpm;
 export const pitch = (n: number) => 2 ** (n / 12);
 const when = (step: number) => (step + (step % 2) * pulse.swing) * tick;
@@ -9,6 +11,7 @@ const when = (step: number) => (step + (step % 2) * pulse.swing) * tick;
 export class Song {
   heat = 0;
   floating = false;
+  between = false;
   private start = 0;
   private step = 0;
   private changes = pulse.changes[0];
@@ -23,7 +26,13 @@ export class Song {
     this.start = time;
     this.step = 0;
     this.heat = 0;
-    this.floating = false;
+    this.floating = this.between = false;
+  }
+
+  wait(time: number) {
+    if (this.between) return;
+    this.between = true;
+    this.out.cancel("music", time);
   }
 
   // Only the pitch follows the grid. Never wait for the skin to break.
@@ -44,7 +53,8 @@ export class Song {
   }
 
   private beat(time: number) {
-    const { out, r, heat, floating } = this;
+    const { r, heat, floating } = this;
+    const out = this.between ? silence : this.out;
     const bar = Math.floor(this.step / 16);
     const part = bar % 4;
     const i = this.step % 16;

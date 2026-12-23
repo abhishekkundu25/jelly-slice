@@ -247,3 +247,27 @@ it("leaves a quarter second for the last spatial heart before either ending", ()
     expect(notes()[0][1]).toBe(2.25);
   }
 });
+
+it("rests after the last body and after a drop, even if the finale arrives late", () => {
+  const { score, out } = setup();
+  const toss = (id: number) => ({ kind: "tossed", id, time: 0, at, hazard: false, size: 1 } as const);
+  const gone = (id: number) => ({ kind: "lost", id, time: 0, wasCut: true, hazard: false } as const);
+  score.hear([start, toss(1), toss(2)], 0);
+  score.hear([gone(1)], 0.2);
+  expect(out.cancel).not.toHaveBeenCalledWith("music", 0.2);
+  score.hear([gone(2), { kind: "miss", left: 2, at }], 0.4);
+  expect(out.cancel).toHaveBeenCalledWith("music", 0.4);
+  out.play.mockClear();
+  for (let i = 25; i < 105; i++) score.hear([], i / 60);
+  expect(out.play).not.toHaveBeenCalled();
+  score.hear([toss(3), { kind: "rush", phase: "start", seconds: 6.6 }], 2);
+  score.hear([{ kind: "rush", phase: "end", seconds: 0 }], 8.6);
+  score.hear([toss(4)], 9);
+  out.play.mockClear();
+  score.hear([{ kind: "gush", liquid: "cherry", at, time: 9, strength: 1 }], 9.01);
+  for (let i = 541; i < 650; i++) score.hear([], i / 60);
+  expect(out.play).not.toHaveBeenCalled();
+  score.hear([toss(5)], 11);
+  for (let i = 661; i < 730; i++) score.hear([], i / 60);
+  expect(out.play.mock.calls.some(n => n[0] === "kick")).toBe(true);
+});

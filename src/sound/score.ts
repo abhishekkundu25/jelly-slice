@@ -24,6 +24,7 @@ export class Score {
   private line = 0;
   private noteAt = -Infinity;
   private burrUntil = -Infinity;
+  private pickup = -Infinity;
   private last = -Infinity;
   private stroke = -1;
   private fast = 0;
@@ -60,7 +61,7 @@ export class Score {
   private reset(time: number) {
     this.out.quiet(time);
     this.flying.clear();
-    this.burrUntil = this.contact = this.reply = -Infinity;
+    this.pickup = this.burrUntil = this.contact = this.reply = -Infinity;
     this.pour = this.splash = this.hurt = this.lastSnap = -Infinity;
     this.breakChain();
     this.fast = this.crowd = 0;
@@ -185,11 +186,14 @@ export class Score {
           break;
         case "tossed":
           this.flying.set(e.id, e);
+          // A delayed finale toss can still arrive as the sky falls.
+          if (time >= this.pickup) song.between = false;
           if (e.hazard) out.play("warning", time, mix.warn, 1, pan(e.at), 5);
           else out.play("toss", time, mix.toss * (song.floating ? mix.floatToss : 1), (0.96 + this.r() * 0.14) / Math.sqrt(Math.max(0.3, e.size)), pan(e.at), 1);
           break;
         case "lost":
           this.flying.delete(e.id);
+          if (!this.flying.size && !song.floating && !events.some(other => other.kind === "tossed")) song.wait(time);
           if (e.hazard && !e.wasCut) out.play("toss", time, mix.miss, 0.69, 0, 1);
           break;
         case "cut":
@@ -220,7 +224,7 @@ export class Score {
           break;
         case "gush":
         case "splash": {
-          if (time < this.burrUntil) break;
+          if (time < this.burrUntil || song.between) break;
           const gush = e.kind === "gush";
           if (!gush && !opened) {
             opened = true;
@@ -254,8 +258,15 @@ export class Score {
           } else {
             song.floating = e.phase === "start";
             out.float(time, song.floating);
-            if (song.floating) out.play("lift", time, mix.lift, 1, 0, 5);
-            else out.play("fall", time, mix.fall, 1, 0, 5);
+            if (song.floating) {
+              song.between = false;
+              out.play("lift", time, mix.lift, 1, 0, 5);
+            } else {
+              this.pickup = time + pulse.afterDrop;
+              song.wait(time);
+              out.cancel("water", time);
+              out.play("fall", time, mix.fall, 1, 0, 5);
+            }
           }
           break;
         case "score":
@@ -270,6 +281,7 @@ export class Score {
         case "miss":
         case "ouch":
           this.breakChain();
+          if (e.kind === "miss" && !this.flying.size) song.wait(time);
           this.hurt = time;
           out.duck(time, true);
           out.play("heart", time, mix.heart, e.kind === "ouch" ? 0.84 : 1, pan(e.at), 5);
