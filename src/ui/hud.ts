@@ -10,6 +10,10 @@ import { CRACK, HEART, STAR } from "./shapes";
 const DROPS: Record<LiquidId, string> = { cherry: "#ff3560", honey: "#ffb52e", raspberry: "#3f9dff" };
 /** How long drops fly to the meter, which rises when they get there. */
 const POUR = 420;
+/** Seconds in which a heart comes back. */
+const COMES = 0.8;
+/** By how much the slow start of weightless makes it longer. */
+const HUSH = 0.25;
 const POURS = 3, DROPS_EACH = 3;
 /** A gain smaller than this says nothing. */
 const TELL = 9;
@@ -35,9 +39,13 @@ export class Hud {
   private readonly drops: HTMLElement[][];
   private readonly pops: Pops;
 
+  /** Hearts that are shown, and those there are. One that comes back is still on its way. */
   private left = HEARTS;
+  private owned = HEARTS;
   private charge = 0;
   private filled = 0;
+  /** Seconds until gravity comes back. */
+  private lasts = 0;
   private skyCuts = 0;
   private floating = false;
   private poured = 0;
@@ -108,6 +116,12 @@ export class Hud {
   frame(real: number): void {
     this.clock += real;
     if (this.line && this.clock > this.line.until) this.line = null;
+    if (this.floating && this.lasts > 0) {
+      // By the clock of the game, and so that it is empty at the end, whatever happens on the way.
+      this.filled *= Math.max(0, 1 - real / this.lasts);
+      this.lasts -= real;
+      this.slide([this.filled], 0);
+    }
     for (const timer of this.timers) {
       timer.left -= real;
       if (timer.left > 0) continue;
@@ -156,7 +170,7 @@ export class Hud {
           this.lose(event);
           break;
         case "heart":
-          this.setHearts(event.left);
+          this.win(event);
           break;
       }
     }
@@ -189,9 +203,9 @@ export class Hud {
     this.charge = 0;
     this.floating = false;
     this.root.classList.remove("floating");
-    this.level.getAnimations().forEach((one) => one.cancel());
-    this.bright.getAnimations().forEach((one) => one.cancel());
+    for (const node of [this.level, this.bright]) node.getAnimations().forEach((one) => one.cancel());
     this.show(0, 0);
+    this.owned = HEARTS;
     this.setHearts(HEARTS);
   }
 
@@ -237,16 +251,18 @@ export class Hud {
     this.filled = level;
     this.star.classList.toggle("full", level >= 1);
     this.star.style.setProperty("--level", String(level));
-    this.slide(time > 0 && !isCalm() ? Array.from({ length: 25 }, (_, i) => at(jellyAt(i / 24, 1.8))) : [level, level], Math.max(1, time));
+    this.slide(time > 0 && !isCalm() ? Array.from({ length: 25 }, (_, i) => at(jellyAt(i / 24, 1.8))) : [level], time);
   }
 
   /** The colours stand still while the level moves, so the inside goes the other way. */
   private slide(levels: readonly number[], duration: number): void {
-    const timing = { duration, fill: "forwards", easing: "linear" } as const;
     // A little of it shows when it is empty, and full is above the tip.
     const lift = (level: number) => 92 - 96 * level;
-    play(this.level, levels.map((level) => ({ transform: `translateY(${lift(level)}px)` })), timing);
-    play(this.bright, levels.map((level) => ({ transform: `translateY(${-lift(level)}px)` })), timing);
+    for (const [node, side] of [[this.level, 1], [this.bright, -1]] as const) {
+      const at = (level: number) => `translateY(${side * lift(level)}px)`;
+      node.style.transform = at(levels.at(-1)!);
+      if (levels.length > 1) play(node, levels.map((level) => ({ transform: at(level) })), { duration, easing: "linear" });
+    }
   }
 
   /** While nothing falls, the star runs out, and tells how long it lasts. */
@@ -256,10 +272,12 @@ export class Hud {
       this.skyCuts = 0;
       this.count(0);
       this.star.classList.remove("full");
+      for (const node of [this.level, this.bright]) node.getAnimations().forEach((one) => one.cancel());
       this.filled = 1;
       // The first moment of it is slow.
-      this.slide([1, 0.02], 1000 * seconds + 250);
-    } else if (phase === "end") {
+      this.lasts = seconds + HUSH;
+    } else if (phase === "ending") this.lasts = seconds;
+    else {
       this.floating = false;
       this.show(this.charge, 700);
     }
@@ -275,7 +293,8 @@ export class Hud {
 
   private lose({ kind, at, left }: Extract<GameEvent, { kind: "miss" | "ouch" }>): void {
     this.line = null;
-    if (left === this.left && kind === "ouch") return this.shine("ouch", 0.5);
+    if (left === this.owned && kind === "ouch") return this.shine("ouch", 0.5);
+    this.owned = left;
     this.setHearts(left);
     this.shine(kind, kind === "ouch" ? 1 : 0.75);
     // Where it was lost, one sees what it was.
@@ -284,6 +303,20 @@ export class Hud {
     play(loss, spring((p) => ({ transform: `translate(${px}px, ${py}px) scale(${0.3 + 1.5 * p})` }), 1.3), { duration: 420, fill: "forwards", id: "place" });
     play(loss, [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: 1000, id: "fade" });
     this.split(loss, 260, 700);
+  }
+
+  /** A heart that comes back flies to its place. */
+  private win({ at, left }: Extract<GameEvent, { kind: "heart" }>): void {
+    this.owned = left;
+    const from = this.pointOf(at), place = this.hearts[left - 1]!.getBoundingClientRect(), to = { x: place.x + place.width / 2, y: place.y + place.height / 2 };
+    const heart = this.losses[this.lost++ % this.losses.length]!;
+    for (const part of heart.querySelectorAll(".one, .two")) part.getAnimations().forEach((one) => one.cancel());
+    const frames = Array.from({ length: 25 }, (_, i): Keyframe => {
+      const t = i / 24, go = Math.max(0, (t - 0.45) / 0.55) ** 2, size = 2.4 * jellyAt(Math.min(1, 2 * t), 1.4);
+      return { transform: `translate(${from.x + (to.x - from.x) * go}px, ${from.y + (to.y - from.y) * go}px) scale(${size + (1 - size) * go})`, opacity: 1 };
+    });
+    if (!isCalm()) play(heart, frames, { duration: 1000 * COMES, id: "place" });
+    this.after(isCalm() ? 0 : COMES, () => this.setHearts(this.owned));
   }
 
   private shine(kind: string, strength: number): void {

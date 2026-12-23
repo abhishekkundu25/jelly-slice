@@ -2,6 +2,7 @@
 import type { GameEvent, Spot } from "../game/contract";
 import { Card, type Result } from "./card";
 import { add } from "./dom";
+import type { Mode } from "./flow";
 import { Hud } from "./hud";
 import { jellyLine, TINTS } from "./jelly";
 import { isCalm, jellyAt, play, setCalm, spring } from "./motion";
@@ -19,7 +20,7 @@ const POINTS_AFTER = { title: 0.9, card: 2.6 } as const;
 
 export interface UiHooks {
   /** Pressed with a key or by a screen reader, which cannot swipe. */
-  onStart(): void;
+  onStart(mode: Mode): void;
   onPause(): void;
   onResume(): void;
   onSettings(settings: Settings): void;
@@ -60,9 +61,11 @@ export function createUi(root: HTMLElement, settings: Settings, half: () => Spot
 
   const start = add(root, "invite", "button", `<span class="point"><i class="trail"></i><i class="tip"></i></span><span class="label"></span>`);
   start.type = "button";
-  start.onclick = hooks.onStart;
+  start.onclick = () => hooks.onStart("main");
   const label = start.querySelector<HTMLElement>(".label")!;
-  const today = add(root, "today");
+  const today = add(root, "today", "button");
+  today.type = "button";
+  today.onclick = () => hooks.onStart("daily");
 
   const count = add(root, "count");
   count.setAttribute("aria-hidden", "true");
@@ -107,7 +110,7 @@ export function createUi(root: HTMLElement, settings: Settings, half: () => Spot
     if (panel.isOpen || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
     const { key } = event;
     if (isPlaying ? ["Escape", "p", "P", " "].includes(key) : key === "Escape") button.click();
-    else if (!isPlaying && (key === " " || key === "Enter") && document.activeElement !== button) hooks.onStart();
+    else if (!isPlaying && (key === " " || key === "Enter") && document.activeElement !== button) hooks.onStart(document.activeElement === today ? "daily" : "main");
     else return;
     event.preventDefault();
   });
@@ -131,6 +134,7 @@ export function createUi(root: HTMLElement, settings: Settings, half: () => Spot
       label.textContent = isTitle ? "Cut me" : "Again";
       start.setAttribute("aria-label", isTitle ? "Play" : "Play again");
       today.classList.toggle("shown", day !== null);
+      today.disabled = day === null;
       today.textContent = day ?? "";
       waits = isTitle ? POINTS_AFTER.title : POINTS_AFTER.card;
     },
@@ -138,6 +142,7 @@ export function createUi(root: HTMLElement, settings: Settings, half: () => Spot
       waits = Infinity;
       start.classList.remove("points");
       today.classList.remove("shown");
+      today.disabled = true;
       card.hide();
       hud.reset();
       name(true);

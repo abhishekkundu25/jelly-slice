@@ -71,6 +71,15 @@ export class Lobby {
     this.passes = false;
   }
 
+  /** Which of the jellies that start a round is nearest. */
+  nearest({ x, y }: Spot): Mode {
+    const far = (role: Mode) => {
+      const at = this.where(role);
+      return at ? Math.hypot(at.x - x, at.y - y) : Infinity;
+    };
+    return far("daily") < far("main") ? "daily" : "main";
+  }
+
   /** Where the jelly that starts a round is now, for a stroke that nobody has to make by hand. */
   where(role: Mode): Spot | null {
     for (const [id, held] of this.held) {

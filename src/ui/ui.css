@@ -348,11 +348,12 @@
   opacity: 0;
   transition: opacity 0.4s;
 }
-.today {
+#ui .today {
   font-size: calc(15px * var(--k));
   display: flex;
   justify-content: center;
   padding-top: var(--day);
+  outline-offset: 0;
 }
 .invite.points .label {
   opacity: 1;

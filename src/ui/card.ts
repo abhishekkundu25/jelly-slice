@@ -10,6 +10,7 @@ export interface Result {
   /** The best score before this round. */
   readonly before: number;
   readonly best: Records["best"];
+  readonly isDaily: boolean;
 }
 
 /** Seconds until the score begins to count, and that it takes for a small and for a large one. */
@@ -30,15 +31,16 @@ export function highlight({ tally, broken, best }: Pick<Result, "tally" | "broke
     .filter(({ name, least }) => tally[name] >= least)
     .map((one) => ({ ...one, isBest: broken.includes(one.name), share: tally[one.name] / Math.max(1, best[one.name]) }))
     .sort((a, b) => Number(b.isBest) - Number(a.isBest) || b.share - a.share)[0];
-  return worth ?? { text: tally.cut === 1 ? "1 jelly cut" : `${tally.cut} jellies cut`, isBest: false };
+  return worth ?? { text: tally.cut === 0 ? "" : tally.cut === 1 ? "1 jelly cut" : `${tally.cut} jellies cut`, isBest: false };
 }
 
 /** What stands under the bar. */
-export function verdict(score: number, before: number): string {
+export function verdict(score: number, before: number, isDaily = false): string {
+  const best = isDaily ? "today's best" : "your best";
   if (before <= 0) return "";
   if (score > before) return `${number(before)} before`;
-  if (score === before) return `Exactly your best`;
-  return score >= CLOSE * before ? `${number(before - score)} short of your best` : `Best ${number(before)}`;
+  if (score === before) return `Exactly ${best}`;
+  return score >= CLOSE * before ? `${number(before - score)} short of ${best}` : `Best ${number(before)}`;
 }
 
 /** The end of a round. */
@@ -68,12 +70,12 @@ export class Card {
   }
 
   show(result: Result): void {
-    const { tally, before } = result, best = highlight(result);
+    const { tally, before, isDaily } = result, best = highlight(result);
     Object.assign(this, { result, time: 0, passed: false, long: COUNTS[0] + (COUNTS[1] - COUNTS[0]) * Math.min(1, tally.score / 3000) });
     this.score.set(0);
     this.party.style.opacity = "0";
     this.level.style.transform = "translateX(-100%)";
-    this.note.textContent = verdict(tally.score, before);
+    this.note.textContent = verdict(tally.score, before, isDaily);
     this.bar.hidden = before <= 0;
     this.told.textContent = best.text;
     this.told.classList.toggle("best", best.isBest && before > 0);

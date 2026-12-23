@@ -48,8 +48,8 @@ const today = (): number => {
 };
 /** The picture for which the rules have written the round. */
 let written: Spot = arena.half;
-/** The best score when the round began. */
-let before = 0;
+/** The best score when the round began, and which round it was. */
+let before = 0, played: Mode = "main";
 
 function setLevels(changed: Settings, isHushed: boolean): void {
   sound.setMusic(changed.music * (isHushed ? HUSHED : 1));
@@ -60,6 +60,7 @@ function setLevels(changed: Settings, isHushed: boolean): void {
 function begin(mode: Mode): void {
   const seed = mode === "daily" ? today() : Math.floor(Math.random() * 1e9);
   before = rules.records.bestOf(mode, seed);
+  played = mode;
   written = arena.half;
   lobby.leave();
   rules.start(mode === "daily" ? mode : rules.records.rounds === 0 ? "first" : "main", seed, written);
@@ -67,8 +68,8 @@ function begin(mode: Mode): void {
 
 /** Puts out what can be cut to start a round. */
 function gather(isTitle: boolean): void {
-  // There is one choice more for who knows the game.
-  const daily = isTitle && rules.records.rounds > 0, best = rules.records.bestOf("daily", today());
+  // There is one choice more for who knows the game, and for who has just made it.
+  const daily = isTitle ? rules.records.rounds > 0 : played === "daily", best = rules.records.bestOf("daily", today());
   lobby.open(places(), { isThere: isTitle, daily, passing: isTitle });
   ui.invite(isTitle, daily ? (best ? `Today: ${best}` : "Today") : null);
 }
@@ -99,7 +100,7 @@ const ui = createUi(document.querySelector<HTMLElement>("#ui")!, settings, () =>
   onPress: () => sound.button(),
   onPause: () => flow.pause(),
   onResume: () => flow.resume(),
-  onStart: () => strokeThrough(),
+  onStart: strokeThrough,
   onSettings(changed) {
     writeSettings(keep, changed);
     setLevels(changed, flow.halted !== "no");
@@ -108,11 +109,12 @@ const ui = createUi(document.querySelector<HTMLElement>("#ui")!, settings, () =>
 });
 
 /** Cuts the jelly that waits, for somebody who cannot swipe, or only taps. */
-function strokeThrough(): void {
+function strokeThrough(mode: Mode): void {
   sound.unlock();
-  const at = flow.scene === "lobby" && flow.halted === "no" ? lobby.where("main") : null;
+  const at = flow.scene === "lobby" && flow.halted === "no" ? lobby.where(mode) : null;
   if (!at || arena.blade.down) return;
-  const way = (t: number): Spot => ({ x: at.x + 2.6 * t, y: at.y + 0.9 * t });
+  // Not so far that it goes through the other one.
+  const reach = mode === "daily" ? 1.2 : 2.6, way = (t: number): Spot => ({ x: at.x + reach * t, y: at.y + 0.35 * reach * t });
   arena.stroke("start", way(-1));
   for (let i = -3; i <= 4; i++) arena.stroke("move", way(i / 4));
   arena.stroke("end", way(1));
@@ -162,7 +164,7 @@ function advance(real: number): void {
   }
   if (!events.some((event) => event.kind === "round" && event.phase === "over")) return;
   flow.over();
-  ui.finish({ tally: rules.tally, broken: rules.broken, before, best: rules.records.best });
+  ui.finish({ tally: rules.tally, broken: rules.broken, before, best: rules.records.best, isDaily: played === "daily" });
 }
 
 function arrange(): void {
@@ -189,7 +191,7 @@ addEventListener("pointerup", ({ clientX: x, clientY: y, timeStamp: time, target
   if (!pressed || target !== canvas || time - pressed.time > 350 || Math.hypot(x - pressed.x, y - pressed.y) > 10) return;
   if (ui.isPause(x, y)) flow.pause();
   // Who taps sees how it is done.
-  else strokeThrough();
+  else strokeThrough(lobby.nearest(arena.blade.at));
 });
 keepStill(canvas);
 
