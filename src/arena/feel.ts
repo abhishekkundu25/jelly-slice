@@ -34,6 +34,8 @@ export const BLADE_SHARP = 0.12;
 export const NEAR_MISS = 0.16;
 /** A hazard is only this large for the blade. */
 export const HAZARD_SIZE = 0.75;
+/** A finger that taps may be so far beside a jelly. */
+export const FINGER = 0.25;
 /** Every cut takes at least this part of the width of a piece, or a cut at the rim would only shave it. */
 export const THINNEST = 0.2;
 /** The part of its way through a piece that the blade must have made, and that it must make in the next `AHEAD` real seconds as fast as it is. */
