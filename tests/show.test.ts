@@ -167,3 +167,56 @@ describe("what happens becomes light", () => {
     expect(mood.gloom).toBe(0);
   });
 });
+
+describe("the world below", () => {
+  test("shines where pieces come down, and is dark again soon", () => {
+    const { show, mood, landings } = open();
+    show.hear([{ kind: "rush", phase: "end", seconds: 0, cuts: 20 }], FRAME);
+    expect(mood.plunge).toBe(true);
+    landings.push({ x: 2, y: -3.5, reach: 0.8, flavour: "strawberry" });
+    show.hear([], FRAME);
+    expect(landings).toEqual([]);
+    const lit = () => mood.blows.reduce((sum, { y, z, w }) => sum + y + z + w, 0);
+    expect(lit()).toBeGreaterThan(0.3);
+    for (let i = 0; i < 90; i++) show.hear([], FRAME);
+    expect(lit()).toBeLessThan(0.02);
+    expect(mood.plunge).toBe(false);
+  });
+
+  test("beats only with the last heart, and is gold once where the best round has ended", () => {
+    const { show, mood } = open();
+    show.record = 1;
+    show.hear([{ kind: "round", phase: "start", score: 0, best: 0 }], FRAME);
+    const most = { beat: 0, gold: 0 };
+    let flashes = 0;
+    const run = (seconds: number) => {
+      Object.assign(most, { beat: 0, gold: 0 });
+      for (let i = 0; i < 60 * seconds; i++) {
+        const before = mood.gold;
+        show.hear([], FRAME);
+        if (mood.gold > before) flashes++;
+        most.beat = Math.max(most.beat, mood.beat), most.gold = Math.max(most.gold, mood.gold);
+      }
+    };
+    run(0.9);
+    expect(most).toEqual({ beat: 0, gold: 0 });
+    show.hear([{ kind: "miss", left: 1, at: { x: 0, y: -4 } }], FRAME);
+    run(4);
+    expect(most.beat).toBeGreaterThan(0.3);
+    expect(flashes).toBe(1);
+    show.hear([{ kind: "heart", left: 2, at: { x: 0, y: 0 } }], FRAME);
+    run(0.5);
+    run(2);
+    expect(most.beat).toBeLessThan(0.01);
+  });
+
+  test("the star has a beam for each jelly that it would catch, up to five", () => {
+    const { show, mood } = open(), at = { x: 0, y: 0 };
+    show.hear([{ kind: "hold", count: 7, at }], FRAME);
+    for (let i = 0; i < 60; i++) show.hear([], FRAME);
+    expect(mood.hold).toBeCloseTo(5, 1);
+    show.hear([{ kind: "rush", phase: "start", seconds: 6, cuts: 0 }], FRAME);
+    for (let i = 0; i < 60; i++) show.hear([], FRAME);
+    expect(mood.hold).toBeLessThan(0.05);
+  });
+});
