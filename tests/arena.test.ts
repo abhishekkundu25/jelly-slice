@@ -27,8 +27,8 @@ function arenaWithWorker(): { readonly arena: JellyArena; hear(): void } {
   return {
     arena,
     hear() {
-      if (line && !isReady) isReady = true, line.onAnswer!(HELLO);
-      for (const answer of answers.splice(0)) line!.onAnswer!(answer);
+      if (line && !isReady) isReady = true, line.onAnswer?.(HELLO);
+      for (const answer of answers.splice(0)) line!.onAnswer?.(answer);
     },
   };
 }
@@ -351,6 +351,34 @@ describe("a long game", () => {
       expect(Number.isFinite(arena.liquids.volume)).toBe(true);
     }
     expect(cuts).toBeGreaterThan(30);
+  }, 60_000);
+
+  test("keeps nothing of what is gone", () => {
+    const { arena, hear } = arenaWithWorker();
+    for (const _ of swiper(arena, 8, 30)) hear();
+    arena.do({ kind: "time", pace: 1, over: 0 });
+    arena.do({ kind: "gravity", on: true });
+    for (let i = 0; i < 400; i++) arena.step(FRAME), hear();
+    expect(arena.pieces.size).toBe(0);
+    expect(arena.flight.bodies.size).toBe(0);
+    expect(arena.liquids.volume).toBeCloseTo(0, 5);
+    // Every list in the liquids, however private.
+    for (const [name, list] of Object.entries(arena.liquids)) {
+      const size = list instanceof Map || list instanceof Set ? list.size : Array.isArray(list) ? list.length : 0;
+      expect(size, name).toBeLessThanOrEqual(64);
+    }
+  }, 60_000);
+
+  test("goes on when the worker of the liquid dies", () => {
+    const { arena, hear } = arenaWithWorker();
+    let time = 0;
+    for (const step of swiper(arena, 4, 20)) {
+      hear();
+      if (time < 10 && step.time >= 10) (arena.liquids as unknown as { end(): void }).end();
+      time = step.time;
+      expect(Number.isFinite(arena.liquids.volume)).toBe(true);
+    }
+    expect(arena.liquids.isAway).toBe(false);
   }, 60_000);
 
   test("draws no liquid across the picture, and forgets what has left it", () => {

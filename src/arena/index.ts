@@ -356,13 +356,16 @@ export class JellyArena implements Arena {
   private cut({ id, from, to, speed }: Slash, dt: number): readonly Target[] | null {
     const piece = this.pieces.get(id)!, { state, jelly, share, mould } = piece, { toss, filling } = jelly;
     const full = this.pieces.size >= feel.MOST_PIECES;
-    if (share < (full ? feel.LARGE : feel.SMALLEST)) return null;
+    // Of a hazard only the first cut counts.
+    if (share < (toss.hazard ? 1 : full ? feel.LARGE : feel.SMALLEST)) return null;
     // The plane goes through the eye, so that the cut is where the blade seems to be.
     const eye = new THREE.Vector3(0, 0, feel.EYE), a = new THREE.Vector3(from.x, from.y, 0), b = new THREE.Vector3(to.x, to.y, 0);
     const normal = a.clone().sub(eye).cross(b.clone().sub(eye)).normalize(), along = b.clone().sub(a).normalize();
     const plane: CutPlane = { origin: [a.x, a.y, 0], normal: normal.toArray() as unknown as Vec3, roughness: 0, seed: 1 };
     const result = cutBody(state, plane);
     if (!result || result.pieces.length < 2) return null;
+    // What has run out before does not come out of this cut.
+    const liquid = filling && this.liquids.volumeIn(id) > 0 ? (filling.id as LiquidId) : null;
     const whole = poseOf(state), states = this.flight.split(id, result);
     if (!states) return null;
     const sides = sidesOf(whole, plane, states.map(poseOf));
@@ -382,7 +385,7 @@ export class JellyArena implements Arena {
       this.show(one);
       return one;
     });
-    const at = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, liquid = filling?.id as LiquidId | undefined ?? null;
+    const at = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
     const { time, strokes: stroke } = this;
     this.events.push(
       { kind: "cut", time, id: toss.id, stroke, at, speed, whole: share, parts, depth: jelly.cuts, liquid, flavour: toss.flavour, hazard: toss.hazard },
