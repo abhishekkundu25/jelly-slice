@@ -1,4 +1,4 @@
-import { rolled, type Lay } from "./lays";
+import { rolled, shells, type Lay } from "./lays";
 
 type Rgb = readonly [number, number, number];
 
@@ -169,6 +169,10 @@ const FRUITS: readonly Flavour[] = [
 ];
 
 const RASPBERRY: Dye = { absorb: [0.14, 2.0, 1.0], scatter: [2.0, 0.35, 0.7] };
+const MINT: Dye = { absorb: [1.0, 0.14, 0.42], scatter: [1.0, 2.3, 1.8] };
+const ROSE: Dye = { absorb: [0.08, 0.85, 0.35], scatter: [2.8, 1.5, 2.2] };
+const GRAPE: Dye = { absorb: [0.8, 2.6, 0.35], scatter: [0.8, 0.2, 1.6] };
+const LEMON: Dye = { absorb: [0.06, 0.16, 3.4], scatter: [1.6, 1.35, 0.06] };
 
 
 const laid = (id: string, name: string, swatch: string, juice: string, bands: readonly Dye[], lay: Lay, more: Partial<Pattern> = {}): Flavour =>
@@ -176,6 +180,7 @@ const laid = (id: string, name: string, swatch: string, juice: string, bands: re
 
 /** Those that come later, and show what they are when they are cut. */
 const SWEETS: readonly Flavour[] = [
+  laid("candy", "Candy shells", "#35c9b4", "lychee", [MINT, CREAM, ROSE, CREAM, LEMON, CREAM, GRAPE, MINT], shells(0.08, 0.14, 0.22, 0.28, 0.36, 0.42)),
   laid("roulade", "Roulade", "#e8508a", "strawberry", [RASPBERRY, RASPBERRY, RASPBERRY, RASPBERRY, RASPBERRY, CREAM, CREAM, CREAM], rolled, { rounds: [0, 1 / 0.33, 0], spin: 1 }),
 ];
 

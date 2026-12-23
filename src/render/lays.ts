@@ -1,5 +1,5 @@
 import type { MouldId } from "../core/types";
-import { ROLL } from "../geometry/fields";
+import { MOULD_FIELDS, ROLL } from "../geometry/fields";
 
 type Place = [x: number, y: number, z: number];
 
@@ -13,8 +13,21 @@ type Place = [x: number, y: number, z: number];
  */
 export type Lay = (x: number, y: number, z: number, isSkin: boolean, mould: MouldId, out: Place) => void;
 
+/** In a round, which is 1 high. */
+const BANDS = 8;
 /** `Math.hypot` takes several times as long, and this runs for every vertex of every new piece. */
 const far = (x: number, y: number, z = 0) => Math.sqrt(x * x + y * y + z * z);
+/** The place of a band and a part of it, where 0.5 is its middle. */
+const band = (at: number) => at / BANDS;
+
+/** Shells that follow the shape of the mould, whatever that is: one band ends at each of these depths. */
+export const shells = (...depths: readonly number[]): Lay => (x, y, z, isSkin, mould, out) => {
+  const deep = isSkin ? 0 : -MOULD_FIELDS[mould].field(x, y, z);
+  let i = 0;
+  while (i < depths.length && deep > depths[i]!) i++;
+  const from = i ? depths[i - 1]! : -depths[0]!, to = depths[i] ?? from + 0.3;
+  out[0] = x, out[1] = band(i + Math.min(1, (deep - from) / (to - from))), out[2] = z;
+};
 
 /** Rolled up around x. The shader winds it. */
 export const rolled: Lay = (_, y, z, __, ___, out) => {

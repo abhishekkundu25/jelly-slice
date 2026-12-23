@@ -54,7 +54,7 @@ export const FILLABLE: readonly Kind[] = ["plain", "small", "octopus", "bunny"];
 /** Moulds of others that come later. Each has a colour that only it has, and shows inside what it is. */
 const OWN: Partial<Record<MouldId, string>> = { roll: "roulade" };
 /** Colours that lie in shells or in a windmill, where no pocket of liquid can be. */
-const SOLID: readonly string[] = [];
+const SOLID: readonly string[] = ["candy"];
 
 /** Whether liquid can be in it. */
 export const holds = (mould: MouldId, flavour: string): boolean => !OWN[mould] && !SOLID.includes(flavour);
@@ -72,6 +72,7 @@ interface Guest {
 
 /** Nothing tells that they come, and nothing has to be done for it. One only meets somebody new now and then, for a long time. */
 export const GUESTS: readonly Guest[] = [
+  { round: 2, colour: "candy" },
   { round: 3, mould: "roll" },
 ];
 
