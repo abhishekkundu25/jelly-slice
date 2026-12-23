@@ -30,6 +30,7 @@ export const CORES: Record<MouldId, readonly Blob[]> = {
   wheel: [blob(0, 0.29, 0, 0.72, 0.15, 0.72)],
   // Nothing is in these.
   burr: [],
+  medusa: [],
   avocado: [],
   roll: [],
   cat: [],

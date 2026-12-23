@@ -230,6 +230,22 @@ const egg: Field = (x, y, z) => {
   return ellipsoid(x * slim, y, z * slim, 0, 0.82, 0, 0.66, 0.82, 0.66);
 };
 
+/** So many arms hang from its bell, and one that is thick in the middle. */
+const ARMS = 6;
+export const MEDUSA = 0.88;
+const medusa: Field = (nearX, low, nearZ) => {
+  // Drawn larger than it is, or it would have more triangles than any other.
+  const x = nearX / MEDUSA, y = low / MEDUSA, z = nearZ / MEDUSA;
+  const wide = Math.hypot(x, z), angle = Math.atan2(z, x), hem = 0.05 * Math.cos(2 * ARMS * angle) * smoothStep(1.45, 1.1, y);
+  let d = smoothMax(ellipsoid(wide - hem, y, 0, 0, 1.2, 0, 0.84, 0.74, 1), 1.14 - y, 0.14);
+  d = smoothMax(d, -ellipsoid(x, y, z, 0, 1.08, 0, 0.56, 0.3, 0.56), 0.1);
+  const turn = (Math.PI * 2) / ARMS, near = Math.round(angle / turn) * turn, sway = 0.1 * Math.sin(4.6 * y + 2.4 * near);
+  const along = wide * Math.cos(angle - near) - 0.6 + 0.1 * (1.2 - y) * Math.cos(3 * near), aside = wide * Math.sin(angle - near) - sway;
+  const arm = 0.94 * Math.hypot(along, aside, Math.max(0.08 - y, y - 1.28, 0)) - 0.05 - 0.05 * y;
+  const heart = Math.hypot(x - 0.05 * Math.sin(5 * y), z - 0.05 * Math.cos(5 * y), Math.max(0.42 - y, y - 1.4, 0)) - 0.14 - 0.05 * Math.cos(14 * y);
+  return MEDUSA * smoothMin(d, smoothMin(arm, heart, 0.05), 0.09);
+};
+
 function around(field: Field, radius: number, height: number): MouldField {
   return { field, low: [-radius, -0.1, -radius], high: [radius, height + 0.1, radius] };
 }
@@ -252,4 +268,5 @@ export const MOULD_FIELDS: Record<MouldId, MouldField> = {
   cat: around(cat, 0.9, 1.5),
   avocado: around(avocado, 0.8, 1.85),
   egg: around(egg, 0.75, 1.7),
+  medusa: around(medusa, 0.88, 1.72),
 };

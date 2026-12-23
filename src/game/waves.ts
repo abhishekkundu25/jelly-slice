@@ -133,6 +133,14 @@ export const PATTERNS = {
       return range(n).map((i) => ({ kind: "duck", u: 0, v: 0.55 - 0.1 * (i % 2), from: -way * 0.98, moment: i * 0.36 }));
     },
   },
+  /** Moon jellies rise straight up, one beside the other, each a little later. Only when they have come. */
+  bloom: {
+    heat: [0.05, 2], weight: 0, count: [3, 4],
+    slots: ({ field, dice, count: n }) => {
+      const way = dice.sign();
+      return range(n).map((i) => ({ kind: "medusa", u: way * spread(i, n) * 0.8, v: 0.62 - drop(i, n, field), from: way * spread(i, n) * 0.8, moment: i * 0.24 }));
+    },
+  },
   /** One octopus among others. */
   whirl: {
     heat: [0.5, 2], weight: 2, count: [2, 4],

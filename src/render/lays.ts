@@ -1,5 +1,5 @@
 import type { MouldId } from "../core/types";
-import { MOULD_FIELDS, ROLL } from "../geometry/fields";
+import { MEDUSA, MOULD_FIELDS, ROLL } from "../geometry/fields";
 
 type Place = [x: number, y: number, z: number];
 
@@ -50,6 +50,11 @@ export const stoned: Lay = (x, y, z, isSkin, mould, out) => {
   const stone = 0.31 - far(x, y - 0.66, z), deep = isSkin ? 0 : -MOULD_FIELDS[mould].field(x, y, z);
   const at = stone > -0.03 ? 5 + clamp(stone * 14, -0.5, 1.5) : deep < 0.07 ? 0.5 + deep / 0.14 : 1 + clamp((deep - 0.07) / 0.09, 0, 3.4);
   out[0] = x, out[1] = band(at), out[2] = z;
+};
+
+/** A bell that is clear at its top and gets deeper towards its hem, and arms in another colour. */
+export const bell: Lay = (x, y, z, _, __, out) => {
+  out[0] = x, out[1] = band(clamp(4.5 + (y / MEDUSA - 1.14) * 4, 0.6, 7.4)), out[2] = z;
 };
 
 /** Straight up as they are, but bent into a windmill: the shader winds the bands around the middle, and they lag behind on the way out. */

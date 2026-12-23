@@ -3,7 +3,7 @@ import type { MouldId } from "../core/types.ts";
 import type { LiquidId } from "./contract.ts";
 import type { Random } from "./random.ts";
 
-export type Kind = "plain" | "small" | "giant" | "bear" | "bunny" | "duck" | "octopus" | "heart" | "star" | "gold" | "burr";
+export type Kind = "plain" | "small" | "giant" | "bear" | "bunny" | "duck" | "octopus" | "heart" | "star" | "gold" | "burr" | "medusa";
 
 interface Role {
   readonly moulds: readonly MouldId[];
@@ -35,6 +35,8 @@ export const CAST: Record<Kind, Role> = {
   duck: { moulds: ["duck"], flavours: ["lime", "blueberry", "orange"], liquid: "raspberry", size: 0.95, spin: 0.1 },
   /** Whirls, and every piece of it is worth double. */
   octopus: { moulds: ["octopus"], flavours: ["pinwheel", "dragon"], liquid: null, size: 1.05, spin: 1.1 },
+  /** Rises straight up with others of its kind, one after the other, and trails its arms. */
+  medusa: { moulds: ["medusa"], flavours: ["medusa"], liquid: null, size: 1.1, spin: 0.04 },
   /** Only ever two, which want one stroke. */
   heart: { moulds: ["heart"], flavours: ["strawberry"], liquid: "cherry", size: 0.95, spin: 0, gift: true },
   /** Starts weightless. Nothing else is a star, and nothing else has all the colours. */
@@ -52,7 +54,7 @@ export const FILLING: LiquidId = "cherry";
 export const FILLABLE: readonly Kind[] = ["plain", "small", "octopus", "bunny"];
 
 /** Moulds of others that come later. Each has a colour that only it has, and shows inside what it is. */
-const OWN: Partial<Record<MouldId, string>> = { roll: "roulade", cat: "ginger", avocado: "avocado", egg: "lychee" };
+const OWN: Partial<Record<MouldId, string>> = { roll: "roulade", cat: "ginger", avocado: "avocado", medusa: "medusa", egg: "lychee" };
 /** Colours that lie in shells or in a windmill, where no pocket of liquid can be. */
 const SOLID: readonly string[] = ["candy", "mango", "peppermint"];
 
@@ -67,7 +69,7 @@ interface Guest {
   readonly mould?: MouldId;
   /** In whose place it comes, if that is not an ordinary one, and the pattern in which one meets it. */
   readonly kind?: Kind;
-  readonly pattern?: "picnic" | "giant";
+  readonly pattern?: "picnic" | "bloom" | "giant";
 }
 
 /** Nothing tells that they come, and nothing has to be done for it. One only meets somebody new now and then, for a long time. */
@@ -81,6 +83,7 @@ export const GUESTS: readonly Guest[] = [
   { round: 8, mould: "avocado" },
   { round: 10, mould: "cat" },
   { round: 12, colour: "floss" },
+  { round: 15, mould: "medusa", kind: "medusa", pattern: "bloom" },
 ];
 
 /** What the jellies of some waves have in common, so that one can say what these were like. */

@@ -1,4 +1,4 @@
-import { face, rolled, shells, stoned, windmill, type Lay } from "./lays";
+import { bell, face, rolled, shells, stoned, windmill, type Lay } from "./lays";
 
 type Rgb = readonly [number, number, number];
 
@@ -183,6 +183,8 @@ const STONE: Dye = { absorb: [1.6, 4.2, 8], scatter: [1.5, 0.5, 0.15] };
 const GRAPE: Dye = { absorb: [0.8, 2.6, 0.35], scatter: [0.8, 0.2, 1.6] };
 const CHERRY: Dye = { absorb: [0.3, 4.2, 3.6], scatter: [0.9, 0.05, 0.06] };
 const LEMON: Dye = { absorb: [0.06, 0.16, 3.4], scatter: [1.6, 1.35, 0.06] };
+const NIGHT: Dye = { absorb: [1.5, 2.0, 0.5], scatter: [0.35, 0.2, 1.0] };
+const NEBULA: Dye = { absorb: [0.35, 2.0, 0.4], scatter: [1.6, 0.25, 1.5] };
 
 
 const laid = (id: string, name: string, swatch: string, juice: string, bands: readonly Dye[], lay: Lay, more: Partial<Pattern> = {}): Flavour =>
@@ -200,6 +202,7 @@ const SWEETS: readonly Flavour[] = [
     { id: "floss", name: "Cotton candy", swatch: "#f7a8d8", haze: 2, bubbles: 0, anisotropy: 0.4 },
     { bands: [ROSE, ROSE, ROSE, CREAM, SKY, SKY, SKY, CREAM], rounds: [0.2, 0.55, 0.1], swirl: 0.24, soft: 0.1 },
   ),
+  laid("medusa", "Moon jelly", "#c08cf0", "blueberry", [NIGHT, NIGHT, NIGHT, NEBULA, NEBULA, ROSE, SKY, SKY], bell),
 ];
 
 /** What the jelly itself can be made of. */
