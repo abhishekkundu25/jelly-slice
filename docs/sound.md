@@ -1,17 +1,23 @@
 # Jelly Slice sound
 
-The blade plays the tune. A cut starts with a tear, then the lips of the cut pull apart and a lower, softer thump gives the piece its size. The filling chooses the first note. Each further cut climbs in E-flat pentatonic, including rapid strokes and successive clean cuts. Only the note can wait for the beat, by at most 5 ms.
+The blade plays the tune. The tear follows the hand, with a low thump for size. Speed sharpens the edge. A sealed graze has a thin, dry skin. An open pocket adds bubbles, a splash and a different starting pitch for each filling. A clean first cut gets a quiet octave 52 ms later, at most once every 180 ms.
 
-**Moon Jelly** is the call on the title and the main theme. **Skip** answers in short syncopations, **Drift** in longer spaces. The band picks changes, answers, rests and fills as it plays. Heat brings in a backbeat and more motion. During weightlessness the bass and drums give way to sustained keys, wider echoes and ringing cuts. Three falling notes announce the landing.
+Cuts climb in E-flat pentatonic. The first note may wait up to 5 ms for the beat. In a fast swipe the next notes sit at least 38 ms apart, up to 160 ms behind the hand. The meter and octave make way for a run. A burr takes the first 80 ms.
+
+**Moon Jelly** opens the title and leads the band. **Skip** answers in short syncopations, **Drift** in longer spaces. Heat adds a backbeat and more motion. The band keeps time across empty waves. Weightlessness trades bass and drums for sustained keys, wide echoes and ringing cuts. Three falling notes count down to the impact. The band waits for a fresh toss. The final heart breaks a quarter second before the ending.
 
 ## Page
 
-Create `createSound(seed?)` from `src/sound` during loading. A worker prepares the bank then. Call `unlock()` on the title gesture, before gameplay. Send arena and rules events together to `hear(events, dt)` every frame, including empty ones. The music follows the audio clock. Call `button()` on a press, `setMusic(level)` and `setEffects(level)` with 0–1, `setMuted(boolean)` for both, and `dispose()` on teardown.
+Call `createSound(seed?)` from `src/sound` while loading so the worker can prepare the sounds. Call `unlock()` on the title gesture. Send arena and rules events together to `hear(events, dt)` every frame, including empty ones. The music follows the audio clock.
 
-The worklet plays the bank. Local HTTP without worklets uses native buffer sources. Both use the same voice priorities, ducking, stereo echoes, bass filter and soft peak limit. Missed swipes stay silent after an interruption.
+Call `pause()` when play stops and `resume()` at the end of the count. Both can be repeated. A visible page keeps the device awake. Playing voices hold their sample positions and pending notes keep their delays. While paused, `button()`, `setMusic(level)` and `setEffects(level)` preview through a separate path. Levels run from 0 to 1. Use `setMuted(boolean)` for both and `dispose()` on teardown.
 
-## Tuning
+Hidden tabs suspend the context. Returning to the page wakes it independently of the count. Local HTTP without worklets uses native buffer sources. Both paths share voice priorities, ducking, stereo echoes, bass filter and soft peak limit.
 
-Edit `src/sound/tuning.ts`. Start with `mix` for levels, space and headroom, `touch` for speed and depth, and `liquid` for each filling. The sound recipes and instrument envelopes follow. `pulse.tune` selects `moon`, `skip` or `drift`. Each theme pairs a sixteenth within the bar with semitones above E-flat. `pulse.layers` sets the heat thresholds.
+## Tuning and checks
 
-Run `node src/sound/listen.mjs` for 48 kHz stereo WAVs and FFmpeg loudness and true peaks in `.builds/listen/`. The 60-second round floats from 31 to 39 seconds. The 20 cuts cycle through plain, honey, cherry and raspberry five times. Use `--webkit round storm` or `--native round storm` to compare engines. Use `--pace play storm` for 60 Hz scheduling costs. All renders use an offline context and a fixed seed.
+Edit `src/sound/tuning.ts`. Use `mix` for levels, space and headroom, `touch` for speed and depth, `liquid` for fillings and `pulse` for timings, pitches and heat thresholds. The sound recipes and instrument envelopes follow. `pulse.tune` selects `moon`, `skip` or `drift`. Theme pairs give a sixteenth within the bar and semitones above E-flat.
+
+Run `node src/sound/listen.mjs` for seeded offline 48 kHz stereo WAVs and FFmpeg loudness and true peaks in `.builds/listen/`. The 60-second round floats from 31 to 39 seconds. The cuts cycle through four fillings and five sizes. The grades repeat graze, good, clean five times on cherry. The combo starts with five contacts in 50 ms, then eight spaced cuts.
+
+Use `--check` for pause, previews, resume and cancellation. Use `--webkit round storm` or `--native round storm` to compare engines and `--pace play storm` to time scheduling at 60 Hz.
