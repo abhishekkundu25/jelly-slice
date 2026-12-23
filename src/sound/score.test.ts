@@ -92,3 +92,38 @@ it("keeps the last cuts quieter in a pileup and the pitch in range", () => {
   expect(snaps[29][2]).toBeLessThan(mix.snap / 4);
   expect(notes().every(n => n[3] < 4 && n[3] > 0.5)).toBe(true);
 });
+
+it("continues a string of clean first cuts across waves", () => {
+  const { score, notes } = setup();
+  for (let i = 1; i <= 3; i++) {
+    score.hear([{ ...cut(i, i), id: i, depth: 1, parts: [0.24, 0.26] }], i);
+  }
+  expect(notes()[2][3]).toBeGreaterThan(notes()[1][3]);
+  expect(notes()[1][3]).toBeGreaterThan(notes()[0][3]);
+});
+
+it("does not play an air miss when the cut follows the release", () => {
+  const { score, out } = setup();
+  const swipe = (stroke: number) => score.hear([
+    { kind: "blade", time: stroke, at, speed: 18 },
+    { kind: "stroke", phase: "end", at, time: stroke, stroke },
+  ], stroke);
+  swipe(1);
+  score.hear([cut(1.04, 1)], 1.04);
+  score.hear([], 1.1);
+  expect(out.play.mock.calls.some(([kind]) => kind === "toss")).toBe(false);
+  swipe(2);
+  score.hear([], 2.1);
+  expect(out.play.mock.calls.some(([kind]) => kind === "toss")).toBe(true);
+});
+
+it("announces a record once, and a returned heart separately", () => {
+  const { score, notes } = setup();
+  score.hear([start], 0);
+  for (const value of [42, 45, 54]) {
+    score.hear([{ kind: "score", score: value, gain: 3, word: null, at }], 1);
+  }
+  expect(notes()).toHaveLength(pulse.record.length);
+  score.hear([{ kind: "heart", left: 3, at }], 2);
+  expect(notes()).toHaveLength(pulse.record.length + pulse.heart.length);
+});

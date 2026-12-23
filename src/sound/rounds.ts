@@ -84,8 +84,11 @@ export function script(name: string) {
     add(28.6, { kind: "charge", level: 0.82 });
     add(31, { kind: "rush", phase: "start", seconds: 8 });
     add(38, { kind: "rush", phase: "ending", seconds: 1 });
+    add(39, { kind: "heart", left: 3, at: spot(0) });
     add(39, { kind: "rush", phase: "end", seconds: 0 });
-    add(46.1, { kind: "miss", left: 1, at: spot(-0.85) });
+    add(46.1, { kind: "miss", left: 2, at: spot(-0.85) });
+    add(49.5, { kind: "score", score: 660, gain: 35, word: null, at: spot(1.1) });
+    add(52.4, { kind: "miss", left: 1, at: spot(1.5) });
     add(56.1, { kind: "miss", left: 0, at: spot(1) });
     add(56.1, over);
   }

@@ -15,6 +15,9 @@ export class Score {
   private readonly sizes = new Map<number, number>();
   private active = false;
   private best = 0;
+  private record = false;
+  private clean = false;
+  private whiff?: { stroke: number; side: number; speed: number; after: number };
   private streak = 0;
   private first = 0;
   private last = -Infinity;
@@ -50,13 +53,13 @@ export class Score {
     this.last = this.pour = this.splash = this.hurt = this.lastSnap = -Infinity;
     this.stroke = -1;
     this.fast = this.crowd = this.streak = 0;
-    this.charged = false;
+    this.charged = this.clean = this.record = false;
+    this.whiff = undefined;
     this.song.begin(time);
   }
 
   private cut(e: Cut, time: number) {
-    this.stroke = e.stroke;
-    this.last = e.time;
+    if (this.whiff?.stroke === e.stroke) this.whiff = undefined;
     const side = pan(e.at);
     if (e.hazard) {
       this.breakChain();
@@ -64,6 +67,13 @@ export class Score {
       return;
     }
     const kind = e.liquid ?? "plain";
+    const centered = Math.min(...e.parts) >= e.whole * touch.clean;
+    const cleanRun = e.depth === 1 && this.clean && centered;
+    const run = this.song.floating || cleanRun || e.stroke === this.stroke || e.time - this.last <= pulse.chain;
+    this.streak = run && this.last !== -Infinity ? this.streak + 1 : 0;
+    if (e.depth === 1) this.clean = centered;
+    this.stroke = e.stroke;
+    this.last = e.time;
     if (!this.streak) this.first = liquid[kind].start;
     const speed = pace(e.speed);
     const size = clamp((this.sizes.get(e.id) ?? 1) * Math.cbrt(e.whole), touch.minSize, touch.maxSize);
@@ -96,14 +106,17 @@ export class Score {
     this.last = -Infinity;
     this.stroke = -1;
     this.streak = 0;
+    this.clean = false;
   }
 
   hear(events: readonly GameEvent[], time: number) {
     const { out, song } = this;
     for (const e of events) {
       if (e.kind === "round") {
+        if (e.phase === "ready" && events.some(other => other.kind === "round" && other.phase === "start")) continue;
         this.active = e.phase === "start";
         if (e.phase === "over") {
+          this.whiff = undefined;
           const record = e.score > this.best;
           out.quiet(time);
           if (time === this.hurt) out.play("heart", time, mix.heart, 0.94, 0, 5);
@@ -131,7 +144,6 @@ export class Score {
           if (e.hazard && !e.wasCut) out.play("toss", time, mix.miss, 0.69, 0, 1);
           break;
         case "cut":
-          this.streak = e.stroke === this.stroke || e.time - this.last <= pulse.chain ? this.streak + 1 : 0;
           this.cut(e, time);
           break;
         case "blade":
@@ -142,7 +154,7 @@ export class Score {
           if (e.phase === "end") {
             out.blade(time, 0, pan(e.at));
             if (this.stroke !== e.stroke && this.fast > touch.miss) {
-              out.play("toss", time, mix.miss * this.fast, 1.68, pan(e.at), 0);
+              this.whiff = { stroke: e.stroke, side: pan(e.at), speed: this.fast, after: time + touch.grace };
             }
           }
           this.fast = 0;
@@ -175,6 +187,15 @@ export class Score {
             else out.play("fall", time, mix.fall, 1, 0, 5);
           }
           break;
+        case "score":
+          if (this.best > 0 && !this.record && e.score > this.best) {
+            this.record = true;
+            this.phrase(time + 0.08, pulse.record, 0.093, mix.chime * 0.67, pan(e.at));
+          }
+          break;
+        case "heart":
+          this.phrase(time + 0.1, pulse.heart, 0.116, mix.chime, pan(e.at));
+          break;
         case "miss":
         case "ouch":
           this.breakChain();
@@ -183,6 +204,11 @@ export class Score {
           out.play("heart", time, mix.heart, e.kind === "ouch" ? 0.84 : 1, pan(e.at), 5);
           break;
       }
+    }
+    // A late cut can still belong to the stroke whose finger just lifted.
+    if (this.whiff && time >= this.whiff.after) {
+      out.play("toss", time, mix.miss * this.whiff.speed, 1.68, this.whiff.side, 0);
+      this.whiff = undefined;
     }
     if (this.active) song.advance(time);
   }
