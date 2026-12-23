@@ -34,6 +34,9 @@ export interface Toss {
   readonly delay: number;
 }
 
+/** What points are for: a cut, a line of jellies in one stroke, what the star caught, or something special. */
+export type Why = "cut" | "line" | "catch" | "extra";
+
 /** What the rules tell the arena. */
 export type Command =
   | { readonly kind: "toss"; readonly toss: Toss }
@@ -64,7 +67,13 @@ export type GameEvent =
       readonly liquid: LiquidId | null;
       readonly flavour: string;
       readonly hazard: boolean;
+      /** Whether the pocket is open now. A cut can also pass beside the liquid. */
+      readonly spills?: boolean;
+      /** The place of the cut in the jelly that is nearest to `at`. After a graze it is some way from the blade. */
+      readonly nick?: Spot;
     }
+  /** The blade is over a jelly that it has not cut yet, fast enough to do so. Once for each jelly and stroke. */
+  | { readonly kind: "touch"; readonly time: number; readonly id: JellyId; readonly at: Spot; readonly speed: number }
   | { readonly kind: "gush"; readonly time: number; readonly at: Spot; readonly liquid: LiquidId; readonly strength: number }
   /** It has left the picture for good. */
   | { readonly kind: "lost"; readonly time: number; readonly id: JellyId; readonly wasCut: boolean; readonly hazard: boolean }
@@ -74,7 +83,7 @@ export type GameEvent =
   | { readonly kind: "blade"; readonly time: number; readonly at: Spot; readonly speed: number }
   /** From the rules. */
   | { readonly kind: "round"; readonly phase: "ready" | "start" | "over"; readonly score: number; readonly best: number }
-  | { readonly kind: "score"; readonly score: number; readonly gain: number; readonly at: Spot; readonly word: string | null }
+  | { readonly kind: "score"; readonly score: number; readonly gain: number; readonly at: Spot; readonly word: string | null; readonly why?: Why }
   | { readonly kind: "combo"; readonly count: number; readonly at: Spot }
   /** 0 to 1: how full the meter is that ends in a rush without gravity. */
   | { readonly kind: "charge"; readonly level: number }
