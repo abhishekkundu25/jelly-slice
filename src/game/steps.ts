@@ -46,7 +46,7 @@ export interface Step {
 }
 
 /**
- * In about the order in which players made of code get there: a beginner does the first eleven in ten rounds, an average
+ * In about the order in which players made of code get there: a beginner does about eleven in ten rounds, an average
  * one has about seven left after twenty, without looking at what is next. The last ones are for masters.
  */
 export const STEPS: readonly Step[] = [
@@ -60,10 +60,10 @@ export const STEPS: readonly Step[] = [
   { id: "quick2", text: "cut two waves on their way up", needs: { quick: 2 } },
   { id: "day", text: "play the round of the day", needs: { day: 1 } },
   { id: "heart", text: "win a heart back", needs: { hearts: 1 } },
-  { id: "clean6", text: "6 in a row, each in half", needs: { clean: 6 } },
   { id: "gold", text: "catch the golden duck", needs: { gold: 1 } },
   { id: "caught4", text: "cut the star with 4 in the air", needs: { caught: 4 } },
   { id: "line4", text: "4 in one stroke", needs: { line: 4 } },
+  { id: "clean6", text: "6 in a row, each in half", needs: { clean: 6 } },
   { id: "carved", text: "cut one giant 5 times", needs: { carved: 1 } },
   { id: "burned", text: "burn a burr with the star", needs: { burned: 1 } },
   { id: "cleanLine3", text: "3 in one stroke, each in half", needs: { cleanLine: 3 } },

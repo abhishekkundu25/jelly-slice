@@ -77,7 +77,7 @@ describe("the small feats", () => {
 
   it("take from old records what those prove, and nothing from nonsense", () => {
     const old = createRules(memory(JSON.stringify({ rounds: 30, best: { score: 9000, line: 4, sky: 40, clean: 7 }, days: { 20261201: 800 } }))).steps;
-    expect(STEPS.filter((_, i) => old.done[i]).map(({ id }) => id)).toEqual(["line2", "star", "line3", "day", "clean6", "line4"]);
+    expect(STEPS.filter((_, i) => old.done[i]).map(({ id }) => id).sort()).toEqual(["clean6", "day", "line2", "line3", "line4", "star"]);
     expect(old.next!.id).toBe("late");
     expect(old.fresh).toEqual([]);
     for (const steps of ["7", "{}", "[1,null,{}]", "\"star\""]) expect(createRules(memory(`{"steps":${steps}}`)).steps.next).toBe(STEPS[0]);

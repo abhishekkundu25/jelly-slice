@@ -9,7 +9,7 @@ import { chromium } from "playwright";
 const all = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const WHO = [["beginner", "#257de0"], ["average", "#f47230"], ["good", "#00b894"], ["greedy", "#f2a600"]];
 const INK = "#191919", SOFT = "#666666", GRID = "#e6e6e6";
-const at = (list, share) => [...list].sort((a, b) => a - b)[Math.floor(share * (list.length - 1))];
+const at = (list, share) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(share * list.length))];
 const text = (x, y, words, { fill = SOFT, anchor = "start", size = 12, weight = 400 } = {}) =>
   `<text x="${x}" y="${y}" fill="${fill}" text-anchor="${anchor}" font-size="${size}" font-weight="${weight}">${words}</text>`;
 const line = (x1, y1, x2, y2, stroke = GRID, width = 1) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round"/>`;
@@ -18,7 +18,8 @@ const title = (x, y, head, sub) => text(x, y, head, { fill: INK, size: 15, weigh
 /** How many rounds still go on after so many seconds. */
 function lasting(x, y, w, h) {
   const END = 330, px = (s) => x + (w * s) / END, py = (share) => y + h - h * share;
-  let out = title(x - 36, y - 48, "How long a round lasts", `Share of the rounds by players made of code that still go on, ${Math.min(...WHO.map(([who]) => all[who].length))} to ${Math.max(...WHO.map(([who]) => all[who].length))} of each`);
+  const counts = WHO.map(([who]) => all[who].length), few = Math.min(...counts), many = Math.max(...counts);
+  let out = title(x - 36, y - 48, "How long a round lasts", `Share of the rounds by players made of code that still go on, ${few === many ? few : `${few} to ${many}`} of each`);
   for (const share of [0, 0.25, 0.5, 0.75, 1]) out += line(x, py(share), x + w, py(share)) + text(x - 8, py(share) + 4, `${100 * share}%`, { anchor: "end" });
   for (let s = 0; s <= 300; s += 60) out += text(px(s), y + h + 20, s ? `${s / 60} min` : "0", { anchor: "middle" });
   for (const [who, colour] of WHO) {
