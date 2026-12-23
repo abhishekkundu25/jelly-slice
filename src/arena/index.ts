@@ -159,6 +159,17 @@ export class JellyArena implements Arena {
     }
   }
 
+  /** The piece under a finger, whose middle is nearest to it: where that is, and how far it reaches from there. */
+  under({ x, y }: Spot): (Spot & { readonly reach: number }) | null {
+    let best: (Spot & { readonly reach: number }) | null = null, least = 1;
+    for (const { state: { middle, reach } } of this.pieces.values()) {
+      const near = nearness(middle[2]), one = { x: middle[0] * near, y: middle[1] * near, reach: reach * near };
+      const far = Math.hypot(one.x - x, one.y - y) / (one.reach + feel.FINGER);
+      if (far < least) [best, least] = [one, far];
+    }
+    return best;
+  }
+
   stroke(phase: "start" | "move" | "end", at: Spot): void {
     this.endRehearsal();
     this.lead(phase, at);

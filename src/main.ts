@@ -8,9 +8,11 @@ import { seedOfDay } from "./game/records";
 import { createRules } from "./game/rules";
 import { createSound } from "./sound";
 import { createUi, shapeOf } from "./ui";
-import { Flow, type Mode } from "./ui/flow";
+import { number } from "./ui/card";
+import { Flow, type Mode, type Scene } from "./ui/flow";
 import { Lobby, START } from "./ui/lobby";
 import { buzzFor, keepStill } from "./ui/phone";
+import { Photo } from "./ui/photo";
 import { placesOf } from "./ui/places";
 import { readSettings, safely, writeSettings, type Settings } from "./ui/settings";
 
@@ -21,8 +23,12 @@ const RECORDS = "jelly-slice.records";
 const LONGEST = 1 / 30;
 /** Milliseconds after which one may play although the arena is not warm yet. */
 const PATIENCE = 4000;
-/** The music while the game stands still. */
-const HUSHED = 0.3;
+/** How slow the world is while one looks at what cost the last heart. */
+const HELD = 0.12;
+/** Metres in a second with which things are sent off: what still flies at the end of a round, and what is there when one opens. */
+const OFF = { end: 14, start: 5 } as const;
+/** Milliseconds and pixels up to which a press is a tap. */
+const TAP = { time: 350, way: 10 } as const;
 
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 const keep = safely(() => localStorage);
@@ -43,8 +49,8 @@ let written: Spot = arena.half;
 /** The best score when the round began, and which round it was. */
 let before = 0, played: Mode = "main";
 
-function setLevels(changed: Settings, isHushed: boolean): void {
-  sound.setMusic(changed.music * (isHushed ? HUSHED : 1));
+function setLevels(changed: Settings): void {
+  sound.setMusic(changed.music);
   sound.setEffects(changed.effects);
   sound.setMuted(changed.muted);
 }
@@ -55,15 +61,23 @@ function begin(mode: Mode): void {
   played = mode;
   written = arena.half;
   lobby.leave();
+  photo.reset();
   rules.start(mode === "daily" ? mode : rules.records.rounds === 0 ? "first" : "main", seed, written);
 }
 
+/** Whether there is a second jelly to cut: for who knows the game, and for who has just played that round. */
+const isDayOpen = (isTitle: boolean): boolean => (isTitle ? rules.records.rounds > 0 : played === "daily");
+
 /** Puts out what can be cut to start a round. */
 function gather(isTitle: boolean): void {
-  // There is one choice more for who knows the game, and for who has just made it.
-  const daily = isTitle ? rules.records.rounds > 0 : played === "daily", best = rules.records.bestOf("daily", today());
-  lobby.open(places(), { isThere: isTitle, daily, passing: isTitle });
-  ui.invite(isTitle, daily ? (best ? `Today: ${best}` : "Today") : null);
+  lobby.open(places(), { isThere: isTitle, daily: isDayOpen(isTitle), passing: isTitle });
+}
+
+/** From now on it can be cut. */
+function arm(isTitle: boolean): void {
+  const { score } = rules.records.best, day = rules.records.bestOf("daily", today());
+  page.sharpen(true);
+  ui.invite(isTitle, isTitle && score ? `Best ${number(score)}` : "", isDayOpen(isTitle) ? (day ? `Best ${number(day)}` : "the same for all") : null);
 }
 
 const places = () => placesOf(shapeOf(innerWidth, innerHeight), arena.half);
@@ -71,15 +85,32 @@ const places = () => placesOf(shapeOf(innerWidth, innerHeight), arena.half);
 const flow = new Flow({
   open() {
     lobby.leave();
+    // Nothing of the title or of a party gets into the round.
+    lobby.sweep(OFF.start);
     ui.leave();
   },
   begin,
-  recover: () => arena.do({ kind: "time", pace: 1, over: 0.3 }),
-  gather: () => gather(false),
+  hold() {
+    arena.do({ kind: "time", pace: HELD, over: 0.12 });
+    ui.hold(lostAt);
+  },
+  show() {
+    page.sharpen(false);
+    arena.do({ kind: "time", pace: 1, over: 0.1 });
+    lobby.sweep(OFF.end);
+    return ui.finish({ tally: rules.tally, broken: rules.broken, before, best: rules.records.best, isDaily: played === "daily" }, photo.count);
+  },
+  gather() {
+    // What the rules had ordered for later does not come any more.
+    arena.do({ kind: "clear" });
+    gather(false);
+  },
+  arm: () => arm(false),
   halt(on) {
-    setLevels(settings, on);
+    if (on) sound.pause();
     ui.halt(on, true);
     if (on) return;
+    sound.resume();
     // The blade does not cut what it went over in the meantime.
     const { blade } = arena, { down, at } = blade;
     blade.start(at);
@@ -88,7 +119,11 @@ const flow = new Flow({
   count: (left) => ui.count(left),
 });
 
-const ui = createUi(document.querySelector<HTMLElement>("#ui")!, settings, () => arena.half, {
+const photo = new Photo(canvas, () => arena.half);
+/** Where the last heart was lost. */
+let lostAt: Spot = { x: 0, y: 0 };
+
+const ui = createUi(document.querySelector<HTMLElement>("#ui")!, settings, () => arena.half, photo.picture, {
   onPress: () => sound.button(),
   onPause: () => flow.pause(),
   onResume: () => flow.resume(),
@@ -96,33 +131,45 @@ const ui = createUi(document.querySelector<HTMLElement>("#ui")!, settings, () =>
   onSettings(changed) {
     writeSettings(keep, changed);
     page.show.still = changed.calm;
-    setLevels(changed, flow.halted !== "no");
+    setLevels(changed);
   },
   onRecord: party,
 });
 
-/** Cuts the jelly that waits, for somebody who cannot swipe, or only taps. */
-function strokeThrough(mode: Mode): void {
-  sound.unlock();
-  const at = flow.scene === "lobby" && flow.halted === "no" ? lobby.where(mode) : null;
-  if (!at || arena.blade.down) return;
-  // Not so far that it goes through the other one.
-  const reach = mode === "daily" ? 1.2 : 2.6, way = (t: number): Spot => ({ x: at.x + reach * t, y: at.y + 0.35 * reach * t });
+/** A stroke that no hand made: so far to both sides of a place, a little upwards. */
+function strokeAt(at: Spot, reach: number): void {
+  if (arena.blade.down) return;
+  const way = (t: number): Spot => ({ x: at.x + reach * t, y: at.y + 0.35 * reach * t });
   page.stroke("start", way(-1));
   for (let i = -3; i <= 4; i++) page.stroke("move", way(i / 4));
   page.stroke("end", way(1));
 }
 
+/** Cuts the jelly that waits, for somebody who cannot swipe, or only taps. */
+function strokeThrough(mode: Mode): void {
+  sound.unlock();
+  const at = flow.scene === "lobby" && flow.halted === "no" ? lobby.where(mode) : null;
+  // Not so far that it goes through the other one.
+  if (at) strokeAt(at, mode === "daily" ? 1.2 : 2.6);
+}
+
+/** A tap cuts what is under it, but only that, and where the finger is and not where it would be best. */
+function tap(at: Spot): void {
+  const under = arena.under(at);
+  if (under) strokeAt({ x: under.x, y: at.y }, 1.15 * under.reach);
+}
+
 /** A new record: a fountain of jellies, to be cut or only to be looked at. */
 function party(): void {
   if (settings.calm) return;
-  const flavours = ["rainbow", "lime", "sunset", "blueberry", "orange"], { half } = arena;
+  // Nothing that means something in a round, so no stars and nothing golden.
+  const flavours = ["lime", "orange", "blueberry", "clementine", "dragon"], moulds = ["ring", "dome", "wheel"] as const, { half } = arena;
   flavours.forEach((flavour, i) => {
     const u = i / 2 - 1;
     arena.do({
       kind: "toss",
       toss: {
-        id: partyId++, mould: i % 2 ? "cube" : "star", flavour, liquid: null, size: 0.55, spin: u, hazard: false, delay: 0.09 * i,
+        id: partyId++, mould: moulds[i % moulds.length]!, flavour, liquid: null, size: 0.55, spin: u, hazard: false, delay: 0.09 * i,
         from: { x: 0.2 * u * half.x, y: -half.y - 0.7 }, peak: { x: 0.6 * u * half.x, y: (0.55 - 0.3 * Math.abs(u)) * half.y },
       },
     });
@@ -141,7 +188,9 @@ function fitted(command: Command): Command {
 
 /** Lets the world go on by so many seconds. */
 function advance(real: number): void {
-  const happened = page.frame(real), answer = rules.step(real, happened);
+  const happened = page.frame(real);
+  photo.look(real);
+  const answer = rules.step(real, happened);
   for (const command of answer.commands) {
     // What was cut to start the round falls out of the picture by itself.
     if (command.kind !== "clear") arena.do(fitted(command));
@@ -149,6 +198,7 @@ function advance(real: number): void {
   const events: readonly GameEvent[] = [...happened, ...answer.events];
   const cut = lobby.step(happened);
   if (cut) flow.cut(cut);
+  if (flow.scene === "play") photo.hear(events);
   page.show.hear(answer.events, 0);
   sound.hear(events, real);
   ui.hear(events);
@@ -156,9 +206,10 @@ function advance(real: number): void {
     const buzz = buzzFor(events);
     if (buzz) navigator.vibrate?.(buzz);
   }
-  if (!events.some((event) => event.kind === "round" && event.phase === "over")) return;
-  flow.over();
-  ui.finish({ tally: rules.tally, broken: rules.broken, before, best: rules.records.best, isDaily: played === "daily" });
+  for (const event of events) {
+    if (event.kind === "miss" || event.kind === "ouch") lostAt = event.at;
+    if (event.kind === "round" && event.phase === "over") flow.over();
+  }
 }
 
 function arrange(): void {
@@ -175,17 +226,23 @@ document.addEventListener("visibilitychange", () => document.hidden && isBusy() 
 for (const type of ["blur", "pagehide"]) addEventListener(type, () => isBusy() && flow.pause());
 screen.orientation?.addEventListener("change", () => isBusy() && flow.pause());
 
+/** Whether a finger or a button is down, also when the blade is blunt. */
+let isDown = false;
 /** Where a press began, to tell a tap from a swipe. */
-let pressed: { x: number; y: number; time: number } | null = null;
+let pressed: { x: number; y: number; time: number; scene: Scene } | null = null;
 addEventListener("pointerdown", ({ clientX: x, clientY: y, timeStamp: time }) => {
   sound.unlock();
-  pressed = { x, y, time };
+  pressed = { x, y, time, scene: flow.scene };
+  isDown = true;
 }, { capture: true });
+for (const type of ["pointerup", "pointercancel"]) addEventListener(type, () => (isDown = false), { capture: true });
 addEventListener("pointerup", ({ clientX: x, clientY: y, timeStamp: time, target }) => {
-  if (!pressed || target !== canvas || time - pressed.time > 350 || Math.hypot(x - pressed.x, y - pressed.y) > 10) return;
+  if (!pressed || target !== canvas || time - pressed.time > TAP.time || Math.hypot(x - pressed.x, y - pressed.y) > TAP.way) return;
+  const at: Spot = { x: ((2 * x) / innerWidth - 1) * arena.half.x, y: (1 - (2 * y) / innerHeight) * arena.half.y };
   if (ui.isPause(x, y)) flow.pause();
   // Who taps sees how it is done.
-  else strokeThrough(lobby.nearest(arena.blade.at));
+  else if (flow.scene === "lobby") pressed.scene === "lobby" && strokeThrough(lobby.nearest(at));
+  else if (flow.scene === "play" && pressed.scene === "play") tap(at);
 });
 keepStill(canvas);
 
@@ -195,12 +252,12 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
   const real = Math.min(LONGEST, Math.max(0, (now - last) / 1000));
   last = now;
-  const world = flow.step(real, arena.blade.down);
+  const world = flow.step(real, isDown);
   if (world > 0) advance(world);
   ui.frame(real, world);
 }
 
-setLevels(settings, false);
+setLevels(settings);
 page.show.still = settings.calm;
 arrange();
 await next("arena");
@@ -208,8 +265,10 @@ await Promise.race([page.ready, new Promise((done) => setTimeout(done, PATIENCE)
 await next("first");
 if (!isDriven) {
   gather(true);
+  arm(true);
   // The first pictures take longest, and nobody has to see that.
   for (let i = 0; i < 2; i++) advance(1 / 60);
+  photo.take();
   last = performance.now();
   requestAnimationFrame(frame);
 }
@@ -217,4 +276,4 @@ performance.mark("ready");
 openUp();
 if (import.meta.env.PROD) void navigator.serviceWorker?.register("./sw.js").catch(() => {});
 
-if (import.meta.env.DEV) Object.assign(window, { page, arena, rules, flow, ui, lobby });
+if (import.meta.env.DEV) Object.assign(window, { page, arena, rules, flow, ui, lobby, photo });
