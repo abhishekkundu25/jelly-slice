@@ -10,7 +10,7 @@ import { stiffnessOf, type Stiffness } from "../physics/material";
 import { FLAVOURS, LIQUIDS, type Flavour, type Sky } from "../render";
 import { Blade, type Slash, type Target } from "./blade";
 import * as feel from "./feel";
-import { Flight, type Flyer } from "./flight";
+import { Flight, type Flyer, type Launch } from "./flight";
 import { hasPocket, shapeOf } from "./moulds";
 
 /** What the arena shows itself on. */
@@ -52,6 +52,10 @@ interface Piece {
   readonly sides: readonly Side[];
   /** Where it goes to and hangs, if it was tossed without gravity. */
   goal: THREE.Vector3 | null;
+  /** When it was tossed or cut. */
+  readonly born: number;
+  /** Real seconds until it has shrunk to nothing, if it has to go. Then nothing can be done with it any more. */
+  fades: number;
 }
 
 interface Waiting {
@@ -82,7 +86,6 @@ export class JellyArena implements Arena {
   private heavy = true;
   /** Seconds until the blow of the gravity that came back is over. */
   private banged = 0;
-  private strokes = 0;
   /** Jellies that the stroke has touched or cut. */
   private readonly touched = new Set<JellyId>();
   private rehearsing = false;
@@ -99,6 +102,15 @@ export class JellyArena implements Arena {
     liquids.onGush = (at, strength) => this.gush(at, strength);
     this.look();
     scene.setLiquids(liquids);
+  }
+
+  get weightless(): boolean {
+    return !this.heavy;
+  }
+
+  /** How many jellies are ordered and not there yet. */
+  get expected(): number {
+    return this.waiting.length;
   }
 
   /** The picture has another size now. */
@@ -127,6 +139,8 @@ export class JellyArena implements Arena {
         return;
       case "gravity":
         if (command.on && !this.heavy) this.banged = feel.BANG_TIME;
+        // What has not come by now is not to come from below when everything falls.
+        if (command.on && !this.heavy) for (const { toss: { id, hazard } } of this.waiting.splice(0)) this.events.push({ kind: "lost", time: this.time, id, wasCut: false, hazard });
         this.heavy = command.on;
         if (command.on) for (const piece of this.pieces.values()) piece.goal = null;
         this.look();
@@ -152,7 +166,6 @@ export class JellyArena implements Arena {
     const { blade } = this;
     if (phase === "move") return blade.move(at);
     if (phase === "start") {
-      this.strokes++;
       this.touched.clear();
       this.bladeBeat = 0;
       blade.start(at);
@@ -161,7 +174,7 @@ export class JellyArena implements Arena {
       blade.move(at);
       blade.end();
     }
-    this.events.push({ kind: "stroke", time: this.time, stroke: this.strokes, phase, at });
+    this.events.push({ kind: "stroke", time: this.time, stroke: blade.stroke, phase, at });
   }
 
   step(real: number): readonly GameEvent[] {
@@ -206,7 +219,8 @@ export class JellyArena implements Arena {
     this.obey({ kind: "clear" });
     this.obey({ kind: "gravity", on: true });
     this.lead("end", this.blade.at);
-    Object.assign(this, { time: 0, strokes: 0, banged: 0, lateness: 0 });
+    Object.assign(this, { time: 0, banged: 0, lateness: 0 });
+    this.blade.stroke = 0;
     this.events = [];
   }
 
@@ -222,11 +236,12 @@ export class JellyArena implements Arena {
         const spent = performance.now() - start;
         return made++ === 0 || (spent * made) / (made - 1) < this.cutTime;
       };
-      blade.sweep(wait, Array.from(this.pieces.values(), (piece) => this.targetOf(piece, dt)), {
+      blade.sweep(wait, Array.from([...this.pieces.values()].filter(({ fades }) => fades === Infinity), (piece) => this.targetOf(piece, dt)), {
         cut: (slash) => this.cut(slash, dt), touch: (id, at, speed) => this.touch(id, at, speed), mayGoOn,
       });
       this.tellBlade(wait);
     }
+    this.thin(wait);
     if (dt > 0) this.move(dt);
     return this.events.splice(0);
   }
@@ -236,10 +251,11 @@ export class JellyArena implements Arena {
     const { flight, pieces, liquids } = this, hit = this.heavy && this.banged === feel.BANG_TIME;
     this.launch(dt);
     const fall = this.heavy ? gravityOf(this.half) * (this.banged > 0 ? feel.BANG_WEIGHT : 1) : 0;
-    for (const { state, goal } of pieces.values()) {
+    for (const { state, goal, share } of pieces.values()) {
       // What flies farther away falls as fast as it seems to fall in the plane of the blade.
       state.fall = fall / nearness(state.middle[2]);
       state.drag = this.heavy || goal ? 0 : feel.FLOAT_DRAG;
+      if (!this.heavy && share < 1) this.fallBack(state, dt);
       if (hit) flight.push(state, (_x, _y, _z, v, i) => (v[i + 1]! -= feel.BANG));
       if (goal) this.leadTo(goal, state);
       else if (!this.heavy) this.keepIn(state, dt);
@@ -251,6 +267,7 @@ export class JellyArena implements Arena {
       if (this.isGone(piece)) this.lose(piece);
       else {
         deformSurface(piece.state.shape, piece.state.position, piece.surface);
+        if (piece.fades < Infinity) shrink(piece);
         this.scene.updateBody(piece.state.id);
       }
     }
@@ -260,6 +277,30 @@ export class JellyArena implements Arena {
     // Then it stays so. A change to and fro would show.
     this.lateness = Math.max(0, this.lateness + dt * Math.sign(liquids.lag / dt - LATE));
     if (this.lateness > PATIENCE) liquids.grain = LESS;
+  }
+
+  /** Makes room: too many pieces only hide the jellies that are to be cut. */
+  private thin(wait: number): void {
+    const pieces = [...this.pieces.values()];
+    for (const piece of pieces) {
+      if (piece.fades === Infinity) continue;
+      piece.fades -= wait;
+      if (piece.fades <= 0) this.lose(piece);
+    }
+    const there = pieces.filter(({ share, fades }) => share < 1 && fades === Infinity), over = there.length - this.mostPieces;
+    if (over <= 0) return;
+    for (const piece of inOrderOfLeaving(there).filter(({ born }) => this.time - born > feel.FRESH).slice(0, over)) piece.fades = feel.FADE;
+  }
+
+  private get mostPieces(): number {
+    const { MOST_PIECES: [few, many], UPRIGHT, WIDE } = feel, wide = this.half.x / this.half.y;
+    return Math.round(few + (many - few) * clamp((wide - UPRIGHT) / (WIDE - UPRIGHT), 0, 1));
+  }
+
+  /** Pieces go to the back of the picture, but stay where one sees them. */
+  private fallBack(state: Flyer, dt: number): void {
+    const { middle: [x, y, z] } = state, push = Math.min(1, feel.FLOAT_AWAY * dt) * (feel.FLOAT_BACK - z), near = 1 / (feel.EYE - z);
+    this.flight.push(state, (_x, _y, _z, v, i) => ((v[i]! -= push * x * near), (v[i + 1]! -= push * y * near), (v[i + 2]! += push)));
   }
 
   /** Without gravity nothing leaves the picture. */
@@ -313,18 +354,24 @@ export class JellyArena implements Arena {
     const round = 6.3 * random(), axis = new THREE.Vector3(Math.cos(round) * Math.sin(feel.SPIN_LEAN), Math.sin(round) * Math.sin(feel.SPIN_LEAN), Math.cos(feel.SPIN_LEAN));
     axis.multiplyScalar(2 * Math.PI * spin);
     const p = new THREE.Vector3(), speed = new THREE.Vector3(), stretch = hazard ? 0 : feel.TOSS_STRETCH;
-    const state = this.flight.add(shape, size, (rest, x, v, at) => {
+    const launch: Launch = (rest, x, v, at) => {
       p.fromArray(rest).multiplyScalar(size).applyQuaternion(turn);
       speed.crossVectors(axis, p).add(velocity).addScaledVector(along, stretch * p.dot(along));
       p.add(start).toArray(x, at);
       speed.toArray(v, at);
-    });
+    };
+    let state = this.flight.add(shape, size, launch);
+    // A jelly that is due comes before any piece.
+    for (const piece of state ? [] : inOrderOfLeaving([...this.pieces.values()].filter(({ share }) => share < 1))) {
+      this.lose(piece);
+      if ((state = this.flight.add(shape, size, launch))) break;
+    }
     if (!state) return false;
     if (hazard) state.firm = feel.HARD;
     const jelly: Jelly = { toss, flavour: FLAVOURS.find((flavour) => flavour.id === toss.flavour) ?? FLAVOURS[0]!, filling, cuts: 0, pieces: 1 };
     this.jellies.set(id, jelly);
     if (filling) this.liquids.fill(state, mould, filling.id);
-    this.show({ state, surface: surfaceFor(shape), jelly, mould, share: 1, sides: [], goal: this.heavy ? null : new THREE.Vector3(peak.x * scale, peak.y * scale, z) });
+    this.show({ state, surface: surfaceFor(shape), jelly, mould, share: 1, sides: [], goal: this.heavy ? null : new THREE.Vector3(peak.x * scale, peak.y * scale, z), born: this.time, fades: Infinity });
     this.events.push({ kind: "tossed", time: this.time, id, at: from, size: toss.size, hazard });
     return true;
   }
@@ -369,9 +416,9 @@ export class JellyArena implements Arena {
     };
   }
 
-  private cut({ id, from, to, aside, speed }: Slash, dt: number): readonly Target[] | null {
+  private cut({ id, stroke, from, to, aside, speed }: Slash, dt: number): readonly Target[] | null {
     const piece = this.pieces.get(id)!, { state, jelly, share, mould } = piece, { toss, filling } = jelly;
-    const full = this.pieces.size >= feel.MOST_PIECES;
+    const full = this.pieces.size >= feel.CROWD;
     // Of a hazard only the first cut counts.
     if (share < (toss.hazard ? 1 : full ? feel.LARGE : feel.SMALLEST)) return null;
     // The plane goes through the eye, so that the cut is where the blade seems to be.
@@ -398,12 +445,12 @@ export class JellyArena implements Arena {
       const { side } = result.pieces[i]!;
       // The lighter side goes farther.
       this.kick(part, plane, along, side * (feel.PART + feel.PART_BY_SPEED * speed) * 2 * (1 - parts[side > 0 ? 0 : 1] / share), side, speed);
-      const one: Piece = { state: part, surface: surfaceFor(part.shape), jelly, mould, share: shares[i]!, sides: [...piece.sides, sides[i]!], goal: null };
+      const one: Piece = { state: part, surface: surfaceFor(part.shape), jelly, mould, share: shares[i]!, sides: [...piece.sides, sides[i]!], goal: null, born: this.time, fades: Infinity };
       this.show(one);
       return one;
     });
     const nick = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, at = { x: nick.x - aside.x, y: nick.y - aside.y };
-    const { time, strokes: stroke } = this;
+    const { time } = this;
     this.events.push(
       { kind: "cut", time, id: toss.id, stroke, at, speed, whole: share, parts, depth: jelly.cuts, liquid, flavour: toss.flavour, hazard: toss.hazard, spills, nick },
       { kind: "splash", time, at: to, liquid, strength: clamp((share * toss.size ** 2 * speed) / feel.BLADE_FASTEST, 0, 1) },
@@ -448,6 +495,15 @@ export class JellyArena implements Arena {
     }
     if (liquid) this.events.push({ kind: "gush", time: this.time, at, liquid, strength });
   }
+}
+
+/** Those that go already first, then the oldest. */
+const inOrderOfLeaving = (pieces: readonly Piece[]): Piece[] => [...pieces].sort((a, b) => a.fades - b.fades || a.born - b.born || a.share - b.share);
+
+/** Draws the surface of a piece together around its middle. */
+function shrink({ fades, surface: { position: p }, state: { middle: [x, y, z] } }: Piece): void {
+  const t = Math.max(0, fades / feel.FADE), size = t * (2 - t);
+  for (let i = 0; i < p.length; i += 3) (p[i] = x + size * (p[i]! - x)), (p[i + 1] = y + size * (p[i + 1]! - y)), (p[i + 2] = z + size * (p[i + 2]! - z));
 }
 
 function surfaceFor({ surface: { rest: { length } } }: BodyShape): DeformedSurface {

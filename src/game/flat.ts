@@ -36,6 +36,8 @@ const CRUMB = 0.05;
 const GRAZE = 0.7;
 /** Burrs are smaller to the blade than to the eye. */
 const BURR = 0.72;
+/** So many metres beside a jelly the blade still cuts it. */
+const NEAR = 0.16;
 /** Radius of the pocket with the liquid, as a part of that of the jelly. */
 const POCKET = 0.55;
 
@@ -98,7 +100,7 @@ export function createFlatArena(half: Spot): FlatArena {
     for (const disc of [...discs]) {
       const a = { x: from.x - disc.x, y: from.y - disc.y }, b = { x: to.x - disc.x, y: to.y - disc.y };
       const { hazard } = disc.toss;
-      const hit = crossing(a, b, hazard ? BURR * disc.r : disc.r), meets = hit && hit[0] <= 1 && hit[1] >= 0;
+      const hit = crossing(a, b, hazard ? BURR * disc.r : disc.r + NEAR), meets = hit && hit[0] <= 1 && hit[1] >= 0;
       if (hazard) {
         if (meets) cut(disc, a, b, speed);
         continue;

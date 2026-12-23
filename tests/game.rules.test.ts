@@ -306,3 +306,38 @@ it("fills the meter with what runs out, once, by whichever cut opens the pocket"
   expect(level()).toBeCloseTo(before + METER.rough, 6);
   expect(round.all("score").every(({ why }) => why === "cut" || why === "line")).toBe(true);
 });
+
+describe("a line", () => {
+  const at = { x: 0, y: 0 }, end = { kind: "stroke", time: 0, stroke: 1, phase: "end", at } as const;
+  const cut = (id: number) => ({ kind: "cut", time: 0, id, stroke: 1, at, speed: 20, whole: 1, parts: [0.3, 0.7], depth: 1, liquid: null, flavour: "", hazard: false, spills: false, nick: at }) as const;
+  /** Frames from the last of these until a line of two jellies is paid. Each list is what happens in a frame. */
+  function wait(happens: (one: GameEvent, two: GameEvent) => readonly (readonly GameEvent[])[]): number {
+    const game = createRules();
+    game.start("main", 3, HALF);
+    for (let i = 0; i < 6000; i++) {
+      const ids = game.step(FRAME, []).commands.flatMap((command) => (command.kind === "toss" ? [command.toss.id] : []));
+      if (ids.length < 2) {
+        for (const id of ids) game.step(FRAME, [{ kind: "lost", time: 0, id, wasCut: true, hazard: false }]);
+        continue;
+      }
+      const isPaid = (events: readonly GameEvent[]) => game.step(FRAME, events).events.some((event) => event.kind === "score" && event.why === "line");
+      const paid = happens(cut(ids[0]!), cut(ids[1]!)).map(isPaid);
+      if (paid.includes(true)) return 0;
+      for (let frame = 1; frame < 100; frame++) if (isPaid([])) return frame;
+    }
+    return Infinity;
+  }
+
+  it("is paid as soon as the blade is lifted, also when the last cut comes with that or after it", () => {
+    expect(wait((one, two) => [[one], [end, two]])).toBeLessThanOrEqual(6);
+    expect(wait((one, two) => [[one], [two, end]])).toBeLessThanOrEqual(6);
+    expect(wait((one, two) => [[one], [end], [two]])).toBeLessThanOrEqual(6);
+    expect(wait((one, two) => [[end], [one], [two]])).toBeLessThanOrEqual(6);
+  });
+
+  it("goes on for a while when the blade stays down", () => {
+    const frames = wait((one, two) => [[one], [two]]);
+    expect(frames).toBeGreaterThan(15);
+    expect(frames).toBeLessThan(30);
+  });
+});

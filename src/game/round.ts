@@ -1,6 +1,6 @@
 /** Plays a round without a page, and writes down what came of it. */
 import type { GameEvent, Spot } from "./contract.ts";
-import { createFlatArena } from "./flat.ts";
+import { createFlatArena, type FlatArena } from "./flat.ts";
 import type { Player } from "./players.ts";
 import { createRules } from "./rules.ts";
 
@@ -32,8 +32,8 @@ export interface Report {
 
 const FRAME = 1 / 60;
 
-export function playRound(player: Player, seed: number, half: Spot, mode = "main", longest = 900): Report {
-  const arena = createFlatArena(half), rules = createRules();
+export function playRound(player: Player, seed: number, half: Spot, mode = "main", longest = 900, arena: FlatArena = createFlatArena(half)): Report {
+  const rules = createRules();
   rules.start(mode, seed, half);
   let heard: readonly GameEvent[] = [];
   let seconds = 0, sky = 0, floating = false, over = false, healed = 0, lines = 0, quiet = 0, idle = 0, empty = 0, mostWhole = 0, inSky = 0;
