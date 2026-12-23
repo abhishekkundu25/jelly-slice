@@ -1,8 +1,9 @@
 import type { GameEvent, Spot } from "../game/contract";
 import type { MouldId } from "../core/types";
 import { createStage, type Stage } from "../render";
-import { JellyArena, prepareMoulds } from ".";
+import { JellyArena } from ".";
 import { EYE } from "./feel";
+import { prepareMoulds } from "./moulds";
 
 export interface ArenaPage {
   readonly arena: JellyArena;

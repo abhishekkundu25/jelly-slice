@@ -16,6 +16,9 @@ const TELL = 9;
 /** Real seconds in which a line of jellies is still the same one. */
 const LINE_LASTS = 0.7;
 
+/** Words are smaller where the picture is narrow. */
+const sized = (size: number): number => size * Math.min(1, Math.max(0.8, innerWidth / 520));
+
 const lineWords: readonly string[] = [...WORDS.lines, WORDS.sweethearts];
 
 /** Score, hearts, the meter, and what pops up at a cut. */
@@ -198,10 +201,10 @@ export class Hud {
     const line = this.line, paid = line && gain === COMBO.pays[Math.min(line.count - 2, COMBO.pays.length - 1)];
     if (line && (paid || (word && lineWords.includes(word)))) {
       this.line = null;
-      const lines: Line[] = [{ text: word ?? `×${line.count}`, size: word ? 0.34 : 0.4, tone: word ? "word" : "combo" }, { text: `+${gain}`, size: 0.21, tone: "gain" }];
+      const lines: Line[] = [{ text: word ?? `×${line.count}`, size: sized(word ? 0.34 : 0.4), tone: word ? "word" : "combo" }, { text: `+${gain}`, size: 0.21, tone: "gain" }];
       this.pops.show(lines, this.site(line.at, clear || this.clearOf(-1, 1)), word ? 1150 : 800, line.pop);
     } else if (word) {
-      const lines: Line[] = [{ text: word, size: 0.34, tone: "word" }];
+      const lines: Line[] = [{ text: word, size: sized(0.34), tone: "word" }];
       if (gain) lines.push({ text: `+${gain}`, size: 0.21, tone: "gain" });
       this.pops.show(lines, this.site(at, clear), 1050);
       // In a line only the line counts.
@@ -211,7 +214,7 @@ export class Hud {
   private combo(count: number, at: Spot, clear: number): void {
     const again = this.line?.pop ?? null;
     // It grows with the line, up to where it would be in the way.
-    const pop = this.pops.show([{ text: `×${count}`, size: Math.min(0.62, 0.3 + 0.06 * count), tone: "combo" }], this.site(at, clear), 750, again);
+    const pop = this.pops.show([{ text: `×${count}`, size: sized(Math.min(0.62, 0.3 + 0.06 * count)), tone: "combo" }], this.site(at, clear), 750, again);
     this.line = { count, pop, at, until: this.clock + LINE_LASTS };
   }
 
@@ -266,6 +269,7 @@ export class Hud {
 
   private count(cuts: number): void {
     this.sky.set(cuts);
+    this.root.classList.toggle("cutting", cuts > 0);
     if (cuts && !isCalm()) play(this.sky.root, thud(0.25), { duration: 380 });
   }
 

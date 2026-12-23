@@ -56,6 +56,7 @@
 .digits .row {
   position: absolute;
   inset: 0;
+  transform-origin: 0 48%;
 }
 .digits .cell {
   position: absolute;
@@ -173,7 +174,7 @@
   opacity: 0;
   transition: opacity 0.3s;
 }
-.hud.floating .sky {
+.hud.floating.cutting .sky {
   opacity: 0.95;
 }
 .hud.floating .score,

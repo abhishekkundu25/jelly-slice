@@ -1,4 +1,6 @@
 import "./style.css";
+import { next, openUp } from "./app/loading";
+import { orderMoulds, prepareMoulds } from "./arena/moulds";
 import { openArena } from "./arena/page";
 import type { MouldId } from "./core/types";
 import type { Command, GameEvent, Spot } from "./game/contract";
@@ -8,25 +10,37 @@ import { createRules } from "./game/rules";
 import { createSound } from "./sound";
 import { createUi, shapeOf } from "./ui";
 import { Flow, type Mode } from "./ui/flow";
-import { Lobby } from "./ui/lobby";
+import { Lobby, START } from "./ui/lobby";
 import { buzzFor, keepStill } from "./ui/phone";
 import { placesOf } from "./ui/places";
 import { readSettings, safely, writeSettings, type Settings } from "./ui/settings";
 
-const MOULDS: readonly MouldId[] = ["pudding", "cube", "ring", "heart", "star", "dome", "bear", "bunny", "duck", "octopus", "wedge", "wheel"];
+/** In the order in which they are needed. The first one waits on the title. */
+const MOULDS: readonly MouldId[] = [START.mould, "cube", "ring", "dome", "wheel", "wedge", "bear", "star", "heart", "bunny", "duck", "octopus"];
 const RECORDS = "jelly-slice.records";
 /** A frame that took longer than this makes the game slower, and nobody loses a jelly to it. */
 const LONGEST = 1 / 30;
+/** Milliseconds in which the first jelly has to come from the other thread. */
+const PATIENCE = 250;
 /** The music while the game stands still. */
 const HUSHED = 0.3;
 
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 const keep = safely(() => localStorage);
 const settings = readSettings(keep, matchMedia("(prefers-reduced-motion: reduce)").matches);
-const page = openArena(canvas, MOULDS), { arena } = page;
+const ready = new Set<MouldId>();
+const firstMould = orderMoulds(MOULDS, ready);
+
+await next("stage");
+const page = openArena(canvas, []), { arena } = page;
+await next("jelly");
+// It is nearly there by now. If not, it is made here.
+await Promise.race([firstMould, new Promise((done) => setTimeout(done, PATIENCE))]);
+prepareMoulds([START.mould]);
+await next("page");
 const rules = createRules({ read: () => keep.read(RECORDS), write: (text) => keep.write(RECORDS, text) });
 const sound = createSound();
-const lobby = new Lobby(arena);
+const lobby = new Lobby(arena, ready);
 
 const today = (): number => {
   const now = new Date();
@@ -192,9 +206,16 @@ function frame(now: number): void {
 
 setLevels(settings, false);
 arrange();
+await next("first");
 if (!isDriven) {
   gather(true);
+  // The first pictures take longest, and nobody has to see that.
+  for (let i = 0; i < 2; i++) advance(1 / 60);
+  last = performance.now();
   requestAnimationFrame(frame);
 }
+performance.mark("ready");
+openUp();
+if (import.meta.env.PROD) void navigator.serviceWorker?.register("./sw.js").catch(() => {});
 
-if (import.meta.env.DEV) Object.assign(window, { page, arena, rules, flow });
+if (import.meta.env.DEV) Object.assign(window, { page, arena, rules, flow, ui, lobby });

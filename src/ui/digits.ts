@@ -2,6 +2,8 @@ import { add } from "./dom";
 import { digitStrip, TINTS } from "./jelly";
 
 const PLACES = 7;
+/** A number at the side of the picture gets no longer than so many digits. */
+const ROOM = 4.5;
 const strips = new Map<string, string>();
 const stripOf = (look: "plain" | "jelly"): string => {
   if (!strips.has(look)) strips.set(look, digitStrip(look === "jelly" ? TINTS.berry : null));
@@ -42,8 +44,8 @@ export class Digits {
     const length = lengthOf(value);
     if (length !== this.length) {
       this.length = length;
-      const empty = (PLACES - length) / PLACES;
-      this.row.style.transform = `translateX(${this.align === "left" ? -100 * empty : -50 * empty}%)`;
+      const empty = (PLACES - length) / PLACES, isLeft = this.align === "left";
+      this.row.style.transform = `scale(${isLeft ? Math.min(1, ROOM / length) : 1}) translateX(${(isLeft ? -100 : -50) * empty}%)`;
       this.cells.forEach((cell, place) => (cell.style.opacity = place < length ? "1" : "0"));
     }
     this.cells.forEach((cell, place) => {

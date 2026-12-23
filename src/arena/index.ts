@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { BodyShape, CutPlane, DeformedSurface, MouldId, Vec3 } from "../core/types";
 import type { Arena, Command, GameEvent, JellyId, LiquidId, Spot, Toss } from "../game/contract";
-import { createFilled, createMould, cutBody, deformSurface } from "../geometry";
+import { cutBody, deformSurface } from "../geometry";
 import { poseOf, sidesOf, type Side } from "../liquid";
 import type { Level } from "../liquid/loose";
 import { RemoteLiquids } from "../liquid/remote";
@@ -10,12 +10,11 @@ import { FLAVOURS, LIQUIDS, type Flavour, type Stage } from "../render";
 import { Blade, type Slash, type Target } from "./blade";
 import * as feel from "./feel";
 import { Flight, type Flyer } from "./flight";
+import { shapeOf } from "./moulds";
 
 /** What the arena shows itself on. */
 export type Scene = Pick<Stage, "addBody" | "updateBody" | "removeBody" | "setLiquids">;
 
-/** Edge of the cells of the lattice, and of the triangles of the surface. A jelly is small on the screen here. */
-const CELL = 0.24, SPACING = 0.045;
 /** The particles of loose liquid. */
 const LEVEL: Level = { scale: 1.6, pace: 2.1, most: 2400 };
 /** A frame never counts as longer than this. */
@@ -354,13 +353,6 @@ export class JellyArena implements Arena {
     }
     if (liquid) this.events.push({ kind: "gush", time: this.time, at, liquid, strength });
   }
-}
-
-const shapeOf = (mould: MouldId, filled: boolean): BodyShape => (filled ? createFilled : createMould)(mould, CELL, SPACING);
-
-/** Makes the shapes of these moulds, which takes too long while somebody plays. */
-export function prepareMoulds(moulds: readonly MouldId[]): void {
-  for (const mould of moulds) shapeOf(mould, true);
 }
 
 function surfaceFor({ surface: { rest: { length } } }: BodyShape): DeformedSurface {

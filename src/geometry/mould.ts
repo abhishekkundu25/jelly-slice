@@ -50,8 +50,8 @@ export function createFilled(id: MouldId, cell = DEFAULT_CELL_SIZE, spacing = SU
 }
 
 /** Takes over a mould that another thread has made. */
-export function rememberMould(id: MouldId, shape: BodyShape): void {
-  const key = `${id}/${DEFAULT_CELL_SIZE}/${SURFACE_SPACING}`;
+export function rememberMould(id: MouldId, shape: BodyShape, cellSize = DEFAULT_CELL_SIZE, spacing = SURFACE_SPACING): void {
+  const key = `${id}/${cellSize}/${spacing}${shape.lattice.liquid ? "/filled" : ""}`;
   if (!cache.has(key)) cache.set(key, shape);
 }
 

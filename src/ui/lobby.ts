@@ -1,5 +1,6 @@
 import type { JellyArena } from "../arena";
 import type { Flyer } from "../arena/flight";
+import type { MouldId } from "../core/types";
 import type { GameEvent, JellyId, Spot, Toss } from "../game/contract";
 import type { Mode } from "./flow";
 import type { Place, placesOf } from "./places";
@@ -45,7 +46,8 @@ export class Lobby {
   private nextPass = 0;
   private lane = 0;
 
-  constructor(private readonly arena: JellyArena) {}
+  /** `ready` are the moulds that can be tossed without a pause. */
+  constructor(private readonly arena: JellyArena, private readonly ready: ReadonlySet<MouldId>) {}
 
   /** Puts out the jelly to be cut. `isThere` if it is not to come up from below, `daily` with the one of the day. */
   open({ start, day }: ReturnType<typeof placesOf>, { isThere = false, daily = false, passing = false } = {}): void {
@@ -129,8 +131,10 @@ export class Lobby {
   /** Now and then one more drifts through the picture. */
   private pass(): void {
     if (this.clock < this.nextPass || [...this.held.values()].filter(({ role }) => role === "passing").length >= MOST) return;
+    const { moulds, flavours } = PASSING;
+    if (!this.ready.has(moulds[this.lane % moulds.length]!)) return;
     this.nextPass = this.clock + BETWEEN;
-    const i = this.lane++, { moulds, flavours } = PASSING, { half } = this.arena, size = 0.62, side = i % 2 ? 1 : -1;
+    const i = this.lane++, { half } = this.arena, size = 0.62, side = i % 2 ? 1 : -1;
     const at = { x: side * (half.x + 1.1 * size), y: LANES[i % LANES.length]! * half.y };
     this.toss("passing", { at, size }, { mould: moulds[i % moulds.length]!, flavour: flavours[i % flavours.length]!, liquid: null }, true, -side * SPEED);
   }

@@ -4,7 +4,7 @@ import { Card, type Result } from "./card";
 import { add } from "./dom";
 import { Hud } from "./hud";
 import { jellyLine, TINTS } from "./jelly";
-import { isCalm, jellyAt, play, setCalm } from "./motion";
+import { isCalm, jellyAt, play, setCalm, spring } from "./motion";
 import { Panel } from "./panel";
 import { shapeOf, type Shape } from "./places";
 import type { Settings } from "./settings";
@@ -126,6 +126,7 @@ export function createUi(root: HTMLElement, settings: Settings, half: () => Spot
     invite(isTitle, day) {
       name(false);
       title.classList.toggle("shown", isTitle);
+      if (isTitle && !isCalm()) letters.forEach((letter, i) => play(letter, spring((p) => ({ transform: `translateY(${-60 * (1 - p)}%) scale(${p}, ${2 * p - p * p})` }), 1.4), { duration: 760, delay: 28 * i, fill: "backwards" }));
       root.classList.toggle("over", !isTitle);
       label.textContent = isTitle ? "Cut me" : "Again";
       start.setAttribute("aria-label", isTitle ? "Play" : "Play again");
