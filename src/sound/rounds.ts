@@ -42,8 +42,14 @@ export function script(name: string) {
   } else if (name === "cuts") {
     for (let i = 0; i < 20; i++) strike(0.2 + i * 0.82, i + 1, i, (i % 4 - 1.5) * 1.36, 1 + Math.floor(i / 4));
   } else if (name === "combo") {
-    for (let i = 0; i < 8; i++) strike(0.24 + i * 0.18, i + 1, 1, (i - 3.5) * 0.72, 1 + i % 2);
-    add(1.56, { kind: "combo", count: 8, at: spot(2.5) });
+    for (const [i, frame] of [0, 1, 1, 2, 3].entries()) {
+      const at = { x: (i - 2) * 1.2, y: 0.6 }, time = 0.25 + frame / 60;
+      add(time, { kind: "cut", time, id: i + 1, at, nick: at, stroke: 1, speed: 45, whole: 1, parts: [0.49, 0.51],
+        depth: 1, liquid: "cherry", spills: true, hazard: false, flavour: "lime" });
+      if (i === 3) add(time, { kind: "charge", level: 0.84 });
+    }
+    for (let i = 0; i < 8; i++) strike(2 + i * 0.18, i + 6, 2, (i - 3.5) * 0.72, 1 + i % 2);
+    add(3.32, { kind: "combo", count: 8, at: spot(2.5) });
   } else if (name === "storm") {
     add(0, start);
     add(0, { kind: "heat", level: 1 });
@@ -85,6 +91,7 @@ export function script(name: string) {
     for (const t of [10.2, 20.3, 45.1]) {
       add(t, { kind: "tossed", time: t, id: 200, hazard: true, at: spot(-2.1), size: 1 });
       if (t === 20.3) {
+        strike(21, 3, 120, -1.2, 2);
         strike(21, 200, 120, -1.5, 1, true);
         add(21, { kind: "ouch", at: spot(-1.5), left: 2 });
       }

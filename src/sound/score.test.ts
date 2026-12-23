@@ -177,3 +177,42 @@ it("marks a slow touch, but stays out of the way of an immediate cut", () => {
   score.hear([contact, cut(1, 2)], 1);
   expect(out.play.mock.calls.filter(([name]) => name === "contact")).toHaveLength(1);
 });
+
+it("fits the five notes into 160 ms, cancels the meter and leaves the tears on contact", () => {
+  const { score, out, notes } = setup();
+  const frames = [0, 1, 1, 2, 3];
+  for (let f = 0; f <= 3; f++) {
+    const time = f / 60;
+    const batch: GameEvent[] = frames.filter(n => n === f).map(() => ({
+      ...cut(time, 1), depth: 1, parts: [0.24, 0.26],
+    }));
+    if (f === 0 || f === 2) batch.push({ kind: "charge", level: 0.82 });
+    score.hear(batch, time);
+  }
+  const hits = out.play.mock.calls.filter(([name]) => name === "cherry");
+  expect(hits.map(n => n[1])).toEqual(frames.map(f => f / 60));
+  const line = notes().filter(n => n[6] === "run");
+  expect(line).toHaveLength(5);
+  for (const [i, note] of line.entries()) {
+    expect(note[1]).toBeCloseTo(i * 0.038, 6);
+    if (i) expect(note[3]).toBeGreaterThan(line[i - 1][3]);
+  }
+  const meter = notes().filter(n => n[6] === "meter");
+  expect(meter[0][1]).toBeGreaterThan(1 / 60);
+  expect(out.cancel).toHaveBeenCalledWith("meter", 1 / 60);
+  expect(out.cancel).toHaveBeenCalledWith("reply", 1 / 60);
+});
+
+it("gives the burr the first 80 ms even if the other piece was cut first", () => {
+  const { score, out, notes } = setup();
+  const splash = { kind: "splash", at, time: 1, strength: 1, liquid: "cherry" } as const;
+  score.hear([cut(1, 1), splash, { ...cut(1, 1), hazard: true }, { kind: "ouch", left: 1, at }], 1);
+  score.hear([cut(1.07, 1), splash], 1.07);
+  expect(notes()).toHaveLength(0);
+  expect(out.play.mock.calls.filter(n => n[0] === "cherry").every(n => n[2] <= mix.snap * 0.1)).toBe(true);
+  expect(out.play.mock.calls.filter(n => n[0] === "warning")[0][1]).toBe(1);
+  expect(out.play.mock.calls.some(n => n[0] === "pour")).toBe(false);
+  score.hear([cut(1.09, 2), splash], 1.09);
+  expect(notes()).toHaveLength(1);
+  expect(out.play.mock.calls.some(n => n[0] === "pour")).toBe(true);
+});
