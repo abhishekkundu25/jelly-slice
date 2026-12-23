@@ -14,7 +14,7 @@ const { default: play } = await import(resolve(args[0]));
 
 const server = await createServer({ root: resolve(import.meta.dirname, ".."), server: { port, strictPort: true }, logLevel: "silent" });
 await server.listen();
-const browser = kind === "webkit" ? await webkit.launch() : await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const browser = kind === "webkit" ? await webkit.launch() : await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio"] });
 try {
   const page = await browser.newPage({ viewport: { width, height } });
   page.on("pageerror", (error) => console.log("error:", error.stack));

@@ -64,7 +64,7 @@ function patterns(x, y, w, h) {
 const legend = WHO.map(([who, colour], i) => `<rect x="${40 + i * 110}" y="14" width="12" height="12" rx="3" fill="${colour}"/>` + text(58 + i * 110, 24, who, { fill: INK, size: 13 })).join("");
 const W = 1180, H = 800;
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" font-family="system-ui, sans-serif"><rect width="100%" height="100%" fill="#fff"/>${legend}${lasting(76, 116, 540, 250)}${scores(110, 500, 506, 220)}${patterns(770, 116, 340, 604)}</svg>`;
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch({ channel: "chrome", args: ["--mute-audio"] });
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1.5 });
 await page.setContent(`<body style="margin:0">${svg}`);
 await page.screenshot({ path: new URL("../docs/rules-curves.png", import.meta.url).pathname });

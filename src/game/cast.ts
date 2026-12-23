@@ -3,7 +3,7 @@ import type { MouldId } from "../core/types.ts";
 import type { LiquidId } from "./contract.ts";
 import type { Random } from "./random.ts";
 
-export type Kind = "plain" | "small" | "giant" | "bear" | "bunny" | "duck" | "octopus" | "heart" | "star" | "gold" | "burr";
+export type Kind = "plain" | "small" | "giant" | "bear" | "bunny" | "duck" | "octopus" | "heart" | "star" | "gold" | "burr" | "medusa";
 
 interface Role {
   readonly moulds: readonly MouldId[];
@@ -35,6 +35,8 @@ export const CAST: Record<Kind, Role> = {
   duck: { moulds: ["duck"], flavours: ["lime", "blueberry", "orange"], liquid: "raspberry", size: 0.95, spin: 0.1 },
   /** Whirls, and every piece of it is worth double. */
   octopus: { moulds: ["octopus"], flavours: ["pinwheel", "dragon"], liquid: null, size: 1.05, spin: 1.1 },
+  /** Rises straight up with others of its kind, one after the other, and trails its arms. */
+  medusa: { moulds: ["medusa"], flavours: ["medusa"], liquid: null, size: 1.1, spin: 0.04 },
   /** Only ever two, which want one stroke. */
   heart: { moulds: ["heart"], flavours: ["strawberry"], liquid: "cherry", size: 0.95, spin: 0, gift: true },
   /** Starts weightless. Nothing else is a star, and nothing else has all the colours. */
@@ -51,19 +53,73 @@ export const FILLING: LiquidId = "cherry";
 /** Kinds that may be filled when a wave asks for it. */
 export const FILLABLE: readonly Kind[] = ["plain", "small", "octopus", "bunny"];
 
-/** What the ordinary jellies of some waves have in common, so that one can say what these were like. */
+/** Moulds of others that come later. Each has a colour that only it has, and shows inside what it is. */
+const OWN: Partial<Record<MouldId, string>> = { roll: "roulade", cat: "ginger", avocado: "avocado", cake: "gateau", planet: "saturn", medusa: "medusa", egg: "lychee" };
+/** Colours that lie in shells or in a windmill, where no pocket of liquid can be. */
+const SOLID: readonly string[] = ["candy", "mango", "peppermint", "truffle"];
+
+/** Whether liquid can be in it. */
+export const holds = (mould: MouldId, flavour: string): boolean => mould === "egg" || (!OWN[mould] && !SOLID.includes(flavour));
+
+/** Somebody who is there from a certain round on: a colour for ordinary jellies, or a mould. */
+interface Guest {
+  /** The first round of somebody in which it can come. In that one it does. */
+  readonly round: number;
+  readonly colour?: string;
+  readonly mould?: MouldId;
+  /** In whose place it comes, if that is not an ordinary one, and the pattern in which one meets it. */
+  readonly kind?: Kind;
+  readonly pattern?: "picnic" | "bloom" | "giant";
+}
+
+/** Nothing tells that they come, and nothing has to be done for it. One only meets somebody new now and then, for a long time. */
+export const GUESTS: readonly Guest[] = [
+  { round: 2, colour: "candy" },
+  { round: 3, mould: "roll" },
+  { round: 4, colour: "mango" },
+  // It is full of honey like a bear, and as slow.
+  { round: 5, mould: "egg", kind: "bear", pattern: "picnic" },
+  { round: 7, colour: "peppermint" },
+  { round: 8, mould: "avocado" },
+  { round: 10, mould: "cat" },
+  { round: 12, colour: "floss" },
+  { round: 15, mould: "medusa", kind: "medusa", pattern: "bloom" },
+  { round: 18, colour: "truffle" },
+  { round: 22, mould: "cake" },
+  { round: 26, colour: "galaxy" },
+  { round: 30, mould: "planet", kind: "giant", pattern: "giant" },
+];
+
+/** What the jellies of some waves have in common, so that one can say what these were like. */
 export interface Face {
   readonly moulds: readonly MouldId[];
   readonly flavours: readonly string[];
+  /** Who has come. */
+  readonly guests: readonly Guest[];
 }
 
-export const faceOf = (dice: Random): Face => ({
-  moulds: dice.shuffle(CAST.plain.moulds).slice(0, 2),
-  flavours: dice.shuffle(CAST.plain.flavours).slice(0, dice.chance(0.5) ? 2 : 3),
-});
+/** `round` is that of somebody. With `isFirst` whoever comes for the first time in this round does so now. */
+export function faceOf(dice: Random, round: number, isFirst: boolean): Face {
+  const moulds = dice.shuffle(CAST.plain.moulds).slice(0, 2), flavours = dice.shuffle(CAST.plain.flavours).slice(0, dice.chance(0.5) ? 2 : 3);
+  const there = GUESTS.filter((guest) => guest.round <= round), fresh = isFirst ? there.filter((guest) => guest.round === round) : [];
+  const invite = (chance: number, list: readonly Guest[]) => {
+    const comes = dice.chance(chance), one = dice.next();
+    return fresh.find((guest) => list.includes(guest)) ?? (comes && list.length ? list[Math.floor(one * list.length)]! : null);
+  };
+  const colour = invite(0.75, there.filter((guest) => guest.colour)), other = invite(0.8, colour && fresh.includes(colour) ? [] : there.filter((guest) => guest.mould));
+  // There is always an old one, which can hold liquid. A new colour has the ordinary ones for itself.
+  if (colour) flavours[0] = colour.colour!;
+  if (other && !other.kind) moulds[0] = other.mould!;
+  return { moulds, flavours, guests: [colour, other].filter((guest) => guest !== null) };
+}
 
-/** All others keep their own looks, by which one knows them. */
-export const dress = (kind: Kind, dice: Random, face: Face | null = null): { mould: MouldId; flavour: string } => {
-  const { moulds, flavours } = (kind === "plain" && face) || CAST[kind];
-  return { mould: dice.pick(moulds), flavour: dice.pick(flavours) };
-};
+/** Animals and all that means something keep their own looks, by which one knows them. */
+export function dress(kind: Kind, dice: Random, face: Face | null = null, isFilled = false): { mould: MouldId; flavour: string } {
+  const guest = face?.guests.find((one) => one.kind === kind && one.mould), colour = face?.guests.find((one) => one.colour)?.colour;
+  let { moulds, flavours } = (kind === "plain" && face) || CAST[kind];
+  if (guest) moulds = [guest.mould!];
+  else if (colour && !isFilled && (kind === "bunny" || kind === "octopus")) flavours = [colour];
+  if (isFilled) [moulds, flavours] = [moulds.filter((mould) => holds(mould, "")), flavours.filter((flavour) => !SOLID.includes(flavour))];
+  const mould = dice.pick(moulds), flavour = dice.pick(flavours);
+  return { mould, flavour: OWN[mould] ?? flavour };
+}

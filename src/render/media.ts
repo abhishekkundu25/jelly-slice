@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { MouldId } from "../core/types";
+import { SurfaceKind, type MouldId, type SurfaceMesh } from "../core/types";
 import { BANDS, MEDIA, PATTERNS, type Pattern } from "./flavours";
 
 type Rgb = readonly [number, number, number];
@@ -68,6 +68,13 @@ const FRAMES: Record<MouldId, Frame> = {
   duck: { radius: 0.85 },
   octopus: { radius: 0.92 },
   burr: { radius: 1.05 },
+  roll: { radius: 1 },
+  cat: { radius: 0.95 },
+  planet: { radius: 1.1 },
+  avocado: { radius: 0.72 },
+  egg: { radius: 0.68 },
+  medusa: { radius: 0.76 },
+  cake: { radius: 0.86 },
 };
 
 /** The space in which the patterns lie: that of the mould at rest, or for a fruit one in which its rind is at 1. */
@@ -83,6 +90,17 @@ export function grainOf(pattern: Pattern | undefined, mould: MouldId | undefined
   if (!pattern?.fruit || !mould) return PLAIN;
   const { at: [x, z] = [0, 0], radius, taper = 0 } = FRAMES[mould];
   return { middle: [x, 0, z], scale: 1 / radius, taper };
+}
+
+/** Where the colour of each vertex is among the bands of its pattern. */
+export function laidOut({ rest, kind }: Pick<SurfaceMesh, "rest" | "kind">, pattern: Pattern | undefined, mould: MouldId | undefined, grain: Grain): Float32Array {
+  if (!pattern?.lay || !mould) return intoGrain(rest, grain);
+  const out = new Float32Array(rest.length), place: [number, number, number] = [0, 0, 0];
+  for (let i = 0; i < rest.length; i += 3) {
+    pattern.lay(rest[i]!, rest[i + 1]!, rest[i + 2]!, kind[i / 3] === SurfaceKind.Skin, mould, place);
+    out[i] = place[0], out[i + 1] = place[1], out[i + 2] = place[2];
+  }
+  return out;
 }
 
 export function intoGrain(rest: Float32Array, { middle: [x, y, z], scale, taper }: Grain): Float32Array {

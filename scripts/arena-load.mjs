@@ -1,7 +1,7 @@
 // Usage: node scripts/arena-load.mjs [--whole 6] [--pieces 20] [--cuts 8] [--seconds 10] [--slow 1] [--size 1440x900] [--ratio 2]
-//        [--solid] [--profile [--under function] [--heavy 6]] [--shot file.png] [--no-build] [--port 5301]
+//        [--solid] [--later] [--profile [--under function] [--heavy 6]] [--shot file.png] [--no-build] [--port 5301]
 // Keeps so many jellies in the air and cuts so often in a second, in the built page, paced by the screen, and tells what a
-// frame costs. --slow 4 slows the page and its workers four times. All times are milliseconds.
+// frame costs. --later throws what comes later in the game. --slow 4 slows the page and its workers four times. All times are milliseconds.
 import { createReadStream, existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, resolve } from "node:path";
@@ -11,7 +11,7 @@ import { build } from "vite";
 const args = process.argv.slice(2);
 const option = (name, fallback) => (args.includes(name) ? args.splice(args.indexOf(name), 2)[1] : fallback);
 const flag = (name) => args.includes(name);
-const load = { whole: +option("--whole", 6), pieces: +option("--pieces", 20), cuts: +option("--cuts", 8), seconds: +option("--seconds", 10), solid: flag("--solid") };
+const load = { whole: +option("--whole", 6), pieces: +option("--pieces", 20), cuts: +option("--cuts", 8), seconds: +option("--seconds", 10), solid: flag("--solid"), later: flag("--later") };
 const slow = +option("--slow", 1), port = +option("--port", 5301), ratio = +option("--ratio", 2), shot = option("--shot", null), under = option("--under", null), heavy = +option("--heavy", 0);
 const [width, height] = option("--size", "1440x900").split("x").map(Number);
 const root = resolve(import.meta.dirname, ".."), folder = join(root, ".arena/build");
@@ -44,8 +44,10 @@ function slowWorkers(times) {
 }
 
 /** Runs in the page. */
-function play({ whole, pieces, cuts, seconds, solid }) {
+function play({ whole, pieces, cuts, seconds, solid, later }) {
   const { arena, page } = window, { half } = arena, moulds = ["pudding", "cube", "ring", "heart", "star", "dome", "bear", "bunny", "duck", "octopus", "wedge", "wheel"];
+  /** What comes later in the game, in its own colours. */
+  const guests = [["roll", "roulade"], ["cat", "ginger"], ["planet", "saturn"], ["avocado", "avocado"], ["egg", "lychee"], ["medusa", "medusa"], ["cake", "gateau"], ...["candy", "mango", "peppermint", "floss", "truffle", "galaxy"].map((flavour) => [null, flavour])];
   let seed = 11, id = 1000, cutsMade = 0, tosses = 0, last = 0;
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647, pick = (list) => list[Math.floor(random() * list.length)];
   const frames = [], early = [], WARM = 3;
@@ -65,7 +67,8 @@ function play({ whole, pieces, cuts, seconds, solid }) {
       if (wholes.length + arena.waiting.length < whole && time > tosses) {
         tosses = time + 0.12;
         const x = (random() - 0.5) * 1.5 * half.x;
-        arena.do({ kind: "toss", toss: { id: id++, mould: pick(moulds), flavour: pick(["strawberry", "lime", "orange", "blueberry", "rainbow"]), liquid: solid ? null : pick(["honey", "cherry", "raspberry"]), size: 0.8 + 0.3 * random(), from: { x, y: -half.y - 1.4 }, peak: { x: x * 0.5, y: half.y * (0.2 + 0.6 * random()) }, spin: 0.2 + 0.4 * random(), hazard: false, delay: 0 } });
+        const [own, colour] = later ? pick(guests) : [null, null], isHollow = !solid && (!later || own === "egg" || colour === "floss" || colour === "galaxy");
+        arena.do({ kind: "toss", toss: { id: id++, mould: own ?? pick(moulds), flavour: colour ?? pick(["strawberry", "lime", "orange", "blueberry", "rainbow"]), liquid: isHollow ? pick(["honey", "cherry", "raspberry"]) : null, size: 0.8 + 0.3 * random(), from: { x, y: -half.y - 1.4 }, peak: { x: x * 0.5, y: half.y * (0.2 + 0.6 * random()) }, spin: 0.2 + 0.4 * random(), hazard: false, delay: 0 } });
       }
       let made = 0;
       if (cutsMade < cuts * time) {
@@ -93,7 +96,7 @@ function play({ whole, pieces, cuts, seconds, solid }) {
   });
 }
 
-const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio"] });
 const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: ratio });
 page.on("pageerror", (error) => console.log("error:", error.stack));
 page.on("console", (message) => message.type() === "error" && console.log(message.text().slice(0, 1000)));

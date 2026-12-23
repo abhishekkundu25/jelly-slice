@@ -28,8 +28,15 @@ export const CORES: Record<MouldId, readonly Blob[]> = {
   duck: [blob(-0.27, 0.41, -0.15, 0.36, 0.23, 0.34), blob(0.06, 0.42, 0.09, 0.36, 0.24, 0.34), blob(0.23, 1.04, 0.22, 0.22, 0.2, 0.22)],
   wedge: [blob(-0.05, 0.34, 0.13, 0.5, 0.18, 0.5)],
   wheel: [blob(0, 0.29, 0, 0.72, 0.15, 0.72)],
-  // Nothing is in it.
+  // Nothing is in these.
   burr: [],
+  planet: [],
+  medusa: [],
+  avocado: [],
+  roll: [],
+  cat: [],
+  cake: [],
+  egg: [blob(0, 0.72, 0, 0.45, 0.45, 0.45)],
   octopus: [blob(0, 0.93, -0.03, 0.38, 0.32, 0.34), blob(0, 0.55, 0, 0.27, 0.24, 0.27)],
 };
 

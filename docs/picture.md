@@ -24,6 +24,11 @@ Every vertex knows how much life is in it (`gap` in the herd): 1 for a whole jel
 
 **A piece that is nearly all of its jelly** (`NICKED` in `src/arena/index.ts`) looks whole, and one would go for it again. So its colour goes out within 0.3 seconds, and what is left is glass in the light of the night. Another good cut brings the colour back.
 
+## Colours that show only in the cut
+The shader knows flat bands along y that repeat, may wind around the middle, or lie as rings around it. It knows nothing else, and must not grow. But it gets the place of each vertex at rest from the page, and may be told another one. So `lays.ts` puts every vertex where its colour lies among the bands, once, when a piece is made: shells that follow the shape of the mould, a spiral, the face of a cat across a loaf, a stone. Outside and inside can differ, as a vertex knows whether it is skin. Neighbours in the jelly must be neighbours among the bands, or all colours between them show in a thin line. x and z stay where they are, because the shader compares distances. What has a lay cannot hold liquid, as the formula of the pocket needs the real place.
+
+Seen from the side a cut shows nothing, so such halves open towards the eye like a book (`OPEN` in `src/arena/feel.ts`), and some moulds are tossed so that one sees their good side (`POSES`). New colours cost the GPU as much as the fruits or less. There is room for 32 media, and 30 are taken.
+
 ## The rim of the world
 It smoulders with the heat of the round, beats while one heart is left, shines where pieces come down, and is gold for a moment at the second at which the best round so far has ended, if somebody sets `page.show.record`.
 

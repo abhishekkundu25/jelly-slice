@@ -10,7 +10,7 @@ const HALF: Spot = { x: 8, y: 5 }, FRAME = 1 / 60;
 type Of<K extends GameEvent["kind"]> = Extract<GameEvent, { kind: K }>;
 
 const kindOf = (toss: Toss): Kind =>
-  toss.hazard ? "burr" : (Object.keys(CAST) as Kind[]).find((kind) => kind !== "burr" && CAST[kind].moulds.includes(toss.mould) && CAST[kind].flavours.includes(toss.flavour))!;
+  toss.hazard ? "burr" : (Object.keys(CAST) as Kind[]).find((kind) => kind !== "burr" && CAST[kind].moulds.includes(toss.mould) && CAST[kind].flavours.includes(toss.flavour)) ?? "plain";
 
 /** A round in which the test decides what happens to every jelly. */
 function table(mode = "main", seed = 5, game: Game = createRules(seasoned)) {

@@ -39,7 +39,7 @@ export interface Report {
 const FRAME = 1 / 60;
 
 /** The memory of somebody who has played for a while and usually makes so many points. */
-export const used = (score: number): Keep => ({ read: () => JSON.stringify({ rounds: 9, best: { score }, last: [score, score, score] }), write() {} });
+export const used = (score: number): Keep => ({ read: () => JSON.stringify({ rounds: 40, best: { score }, last: [score, score, score] }), write() {} });
 /** Gets no help, and starts cold. */
 export const seasoned = used(NEW.score);
 

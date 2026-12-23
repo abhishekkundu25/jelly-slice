@@ -1,3 +1,5 @@
+import { bell, face, globe, rolled, shells, stoned, tiered, windmill, type Lay } from "./lays";
+
 type Rgb = readonly [number, number, number];
 
 /** What light meets inside. */
@@ -21,6 +23,8 @@ export interface Pattern {
   readonly soft: number;
   /** Makes the bands rings around the vertical, from the middle to the rind. The outer ones are thinner. */
   readonly fruit?: Fruit;
+  /** Where the bands are, if they are not flat. Such a jelly cannot hold liquid. */
+  readonly lay?: Lay;
 }
 
 /** What a fruit has besides its rings. Lengths are parts of its radius. */
@@ -164,8 +168,56 @@ const FRUITS: readonly Flavour[] = [
   ),
 ];
 
+const COCOA: Dye = { absorb: [2.6, 6, 10], scatter: [0.5, 0.22, 0.12] };
+const GINGER: Dye = { absorb: [0.1, 0.85, 2.7], scatter: [2.7, 1.35, 0.4] };
+const VANILLA: Dye = { absorb: [0.06, 0.22, 0.7], scatter: [4.4, 4.0, 3.1] };
+const RASPBERRY: Dye = { absorb: [0.14, 2.0, 1.0], scatter: [2.0, 0.35, 0.7] };
+const MINT: Dye = { absorb: [1.0, 0.14, 0.42], scatter: [1.0, 2.3, 1.8] };
+const MANGO: Dye = { absorb: [0.05, 0.5, 3.2], scatter: [0.9, 0.5, 0.04] };
+const SKY: Dye = { absorb: [1.3, 0.35, 0.08], scatter: [1.0, 1.9, 2.7] };
+const ROSE: Dye = { absorb: [0.08, 0.85, 0.35], scatter: [2.8, 1.5, 2.2] };
+const LAVA: Dye = { absorb: [0.05, 1.6, 7], scatter: [3.6, 0.8, 0.03] };
+const GLOW: Dye = { absorb: [0.02, 0.3, 2.6], scatter: [4.4, 3.2, 0.6] };
+const TEALISH: Dye = { absorb: [2.4, 0.35, 0.5], scatter: [0.2, 1.5, 1.5] };
+const PEEL: Dye = { absorb: [2.6, 0.75, 5], scatter: [0.7, 1.5, 0.25] };
+const PULP: Dye = { absorb: [0.75, 0.14, 2.0], scatter: [1.7, 2.6, 0.5] };
+const BUTTER: Dye = { absorb: [0.14, 0.12, 1.3], scatter: [3.2, 3.2, 1.2] };
+const STONE: Dye = { absorb: [1.6, 4.2, 8], scatter: [1.5, 0.5, 0.15] };
+const GRAPE: Dye = { absorb: [0.8, 2.6, 0.35], scatter: [0.8, 0.2, 1.6] };
+const CHERRY: Dye = { absorb: [0.3, 4.2, 3.6], scatter: [0.9, 0.05, 0.06] };
+const LEMON: Dye = { absorb: [0.06, 0.16, 3.4], scatter: [1.6, 1.35, 0.06] };
+const NIGHT: Dye = { absorb: [1.5, 2.0, 0.5], scatter: [0.35, 0.2, 1.0] };
+const NEBULA: Dye = { absorb: [0.35, 2.0, 0.4], scatter: [1.6, 0.25, 1.5] };
+
+const DEEP: Dye = { absorb: [2.4, 1.8, 0.4], scatter: [0.1, 0.14, 0.9] };
+
+const laid = (id: string, name: string, swatch: string, juice: string, bands: readonly Dye[], lay: Lay, more: Partial<Pattern> = {}): Flavour =>
+  mixed({ id, name, swatch, juice, haze: 1.2, bubbles: 0, anisotropy: 0.4 }, { bands, soft: 0.02, rounds: [0, 1, 0], lay, ...more });
+
+/** Those that come later, and show what they are when they are cut. */
+const SWEETS: readonly Flavour[] = [
+  laid("mango", "Mango and milk", "#ffa51f", "orange", [MANGO, MANGO, CREAM, CREAM, CREAM, CREAM, CREAM, MANGO], shells(0.1, 0.2, 0.3)),
+  laid("candy", "Candy shells", "#35c9b4", "lychee", [MINT, CREAM, ROSE, CREAM, LEMON, CREAM, GRAPE, MINT], shells(0.08, 0.14, 0.22, 0.28, 0.36, 0.42)),
+  laid("truffle", "Raspberry truffle", "#e2386e", "strawberry", [RASPBERRY, COCOA, CREAM, ROSE, CREAM, CREAM, RASPBERRY, RASPBERRY], shells(0.11, 0.2, 0.31, 0.39)),
+  laid("roulade", "Roulade", "#e8508a", "strawberry", [RASPBERRY, RASPBERRY, RASPBERRY, RASPBERRY, RASPBERRY, CREAM, CREAM, CREAM], rolled, { rounds: [0, 1 / 0.33, 0], spin: 1 }),
+  laid("ginger", "Ginger cat", "#f2a052", "orange", [GINGER, GINGER, VANILLA, VANILLA, GINGER, GINGER, COCOA, COCOA], face),
+  laid("saturn", "Planet", "#3aa7a0", "blueberry", [ROSE, TEALISH, SKY, COCOA, LAVA, LAVA, GLOW, GLOW], globe),
+  laid("avocado", "Avocado", "#7fae3a", "lime", [PEEL, PULP, PULP, BUTTER, BUTTER, STONE, STONE, PEEL], stoned),
+  laid("gateau", "Layer cake", "#f0c7a0", "strawberry", [CHERRY, CREAM, CREAM, GINGER, GINGER, CREAM, RASPBERRY, RASPBERRY], tiered),
+  laid("peppermint", "Peppermint", "#f0405a", "strawberry", [CREAM, CREAM, CREAM, CREAM, CHERRY, CHERRY, CHERRY, CHERRY], windmill, { rounds: [0, 0.9, 0], spin: 6 }),
+  mixed(
+    { id: "floss", name: "Cotton candy", swatch: "#f7a8d8", haze: 2, bubbles: 0, anisotropy: 0.4 },
+    { bands: [ROSE, ROSE, ROSE, CREAM, SKY, SKY, SKY, CREAM], rounds: [0.2, 0.55, 0.1], swirl: 0.24, soft: 0.1 },
+  ),
+  fruit(
+    "galaxy", "Galaxy", "#5b3fc4", "", "blueberry", [NEBULA, NEBULA, NEBULA, NIGHT, NIGHT, NIGHT, DEEP, DEEP],
+    { seeds: { color: [2.6, 2.5, 3.0], length: 0.016, width: 0.016, cell: 0.15, share: 0.42, from: 0, to: 0.97 } },
+  ),
+  laid("medusa", "Moon jelly", "#c08cf0", "blueberry", [NIGHT, NIGHT, NIGHT, NEBULA, NEBULA, ROSE, SKY, SKY], bell),
+];
+
 /** What the jelly itself can be made of. */
-export const FLAVOURS: readonly Flavour[] = [...SOLID, ...FRUITS];
+export const FLAVOURS: readonly Flavour[] = [...SOLID, ...FRUITS, ...SWEETS];
 
 /** Those of one colour. */
 export const PLAIN: readonly Flavour[] = FLAVOURS.filter(({ pattern }) => !pattern);

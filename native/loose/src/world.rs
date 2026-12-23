@@ -15,7 +15,7 @@ pub const MOST_PAIRS: usize = 30 * MOST;
 pub const MOST_KINDS: usize = 8;
 pub const MOST_SOLIDS: usize = 128;
 pub const MOST_SIDES: usize = 2048;
-pub const MOST_MOULDS: usize = 16;
+pub const MOST_MOULDS: usize = 24;
 /// Walls that one particle can feel: two of jelly, and the table.
 pub const WALLS: usize = 3;
 pub const TABLE: usize = 2;

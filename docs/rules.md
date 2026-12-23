@@ -51,6 +51,21 @@ A mould of its own means a behaviour of its own, so that one can read a wave fro
 | Star (`rainbow`) | Starts weightless. It hangs in the upper middle, not behind the meter. Nothing else is a star or has all the colours |
 | Burr | Must not be cut |
 
+**Others come later** (`GUESTS` in `cast.ts`), so that one still meets somebody new in the tenth round and in the thirtieth. Nothing is locked, nothing tells of it, and nothing has to be done for it. A set of waves may bring one mould and one colour among the old ones. In the round in which somebody can come for the first time, the first set that has a face brings them. The round of the day may bring anybody, and the same to everybody.
+
+| From round | Who | What it does |
+|---|---|---|
+| 2, 4, 7, 12, 18, 26 | The colours candy shells, mango and milk, peppermint, cotton candy, raspberry truffle, galaxy | For ordinary jellies, bunnies and octopuses |
+| 3 | Roulade | Ordinary. Every slice is a spiral |
+| 5 | Egg | In the place of a bear: slow, heavy, always full of honey, which is its yolk |
+| 8 | Avocado | Ordinary. Has a stone |
+| 10 | Cat loaf | Ordinary. Every slice is a cat |
+| 15 | Moon jelly | A pattern of its own, `bloom`: three or four rise straight up side by side, each a little later |
+| 22 | Layer cake | Ordinary |
+| 30 | Planet | In the place of a giant: stays long and takes many cuts. Has a hot core, but no honey |
+
+In shells and in moulds that have a colour of their own there is no pocket. When a wave wants a filled jelly, an old one takes it. With all of them about a third of what flies is new, and rounds last as long and bring as much as without them.
+
 What shines is a gift and costs nothing when it falls. The three rare things (golden duck, two hearts, a parade of all animals) come out of a bag: exactly one in every 15 waves, so nobody waits for one that never comes.
 
 **The burr** is the opposite of jelly: hard, matt, dark with glowing tips, full of thorns, and it does not wobble. The silhouette alone has to tell it, also on a small phone and to the colour-blind. It flies in front of everything else, so nothing ever hides it. It sleeps for the first 0.6 seconds after it enters: whoever cuts it then breaks it, and nothing happens. An eye and a hand need that long to call off a stroke. The event `awake` tells when it counts. Before that, with 0.3 seconds, half of all burr hits were no mistake of the player. When it is hit it falls to pieces that are gone after 0.4 seconds.

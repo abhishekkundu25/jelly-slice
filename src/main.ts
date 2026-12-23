@@ -19,7 +19,7 @@ import { fountainOf, placesOf } from "./ui/places";
 import { readSettings, safely, writeSettings, type Settings } from "./ui/settings";
 
 /** In the order in which they are needed. The first one waits on the title. */
-const MOULDS: readonly MouldId[] = [START.mould, "cube", "ring", "dome", "wheel", "wedge", "bear", "star", "heart", "bunny", "duck", "octopus", "burr"];
+const MOULDS: readonly MouldId[] = [START.mould, "cube", "ring", "dome", "wheel", "wedge", "bear", "star", "heart", "bunny", "duck", "octopus", "burr", "roll", "egg", "avocado", "cat", "medusa", "cake", "planet"];
 const RECORDS = "jelly-slice.records";
 /** A frame that took longer than this makes the game slower, and nobody loses a jelly to it. */
 const LONGEST = 1 / 30;

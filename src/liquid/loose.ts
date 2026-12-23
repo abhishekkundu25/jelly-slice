@@ -40,6 +40,8 @@ const NOWHERE = -1e6;
 export const CLING = 48;
 /** Whole numbers for a particle in a snapshot, and their units. */
 const WORDS = 8, PLACE = 4e-4, SPEED = 2e-3, VOLUME = PARTICLE / 4000;
+/** The same as in native/loose/src/world.rs. */
+const MOST_MOULDS = 24;
 /** The grids of distances to the surface of a mould. Liquid feels a wall from `REACH` on. */
 const CELL = 0.07, STEPS = 32000;
 
@@ -458,7 +460,9 @@ export class Loose {
   mould(id: MouldId): number {
     const known = this.moulds.get(id);
     if (known !== undefined) return known;
-    const number = this.moulds.size, at = this.kernel.moulds() + number * this.kernel.mould_size(), { buffer } = this.kernel.memory;
+    const number = this.moulds.size;
+    if (number >= MOST_MOULDS) throw new RangeError("the kernel has no room for another mould");
+    const at = this.kernel.moulds() + number * this.kernel.mould_size(), { buffer } = this.kernel.memory;
     const { field, low, high } = MOULD_FIELDS[id], { scale } = this.now, reach = scale * REACH, from = low.map((a) => a - reach), blobs = CORES[id];
     const size = low.map((a, k) => Math.ceil((high[k]! - a + 2 * reach) / CELL) + 1) as [number, number, number], [nx, ny, nz] = size;
     new Float32Array(buffer, at, HEAD).set([...from, CELL].map((a) => a / scale));

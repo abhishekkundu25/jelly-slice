@@ -202,6 +202,67 @@ const burr: Field = (x, worldY, z) => {
   return smoothMin(r - BALL, thorn, 0.08);
 };
 
+/** From one ball to another, and all that is between them. */
+function bone(x: number, y: number, z: number, a: readonly number[], b: readonly number[], ra: number, rb: number): number {
+  const [ax, ay, az] = a as [number, number, number], dx = b[0]! - ax, dy = b[1]! - ay, dz = b[2]! - az;
+  const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / (dx * dx + dy * dy + dz * dz)));
+  return Math.hypot(x - ax - t * dx, y - ay - t * dy, z - az - t * dz) - ra - t * (rb - ra);
+}
+
+/** A thick roll that lies along x. */
+export const ROLL = { radius: 0.72, half: 0.86 } as const;
+const roll: Field = (x, y, z) => smoothMax(Math.hypot(y - ROLL.radius, z) - ROLL.radius, Math.abs(x) - ROLL.half, 0.2);
+
+/** The head of a cat, as long as a loaf: every slice is one again. It lies along x and looks both ways. */
+const cat: Field = (x, y, z) => {
+  const aside = Math.abs(z), head = ellipsoid(aside, y, 0, 0, 0.62, 0, 0.76, 0.62, 1);
+  const ear = bone(aside, y, 0, [0.42, 0.88, 0], [0.56, 1.36, 0], 0.27, 0.07);
+  return smoothMax(smoothMin(head, ear, 0.1), Math.abs(x) - 0.7, 0.2);
+};
+
+/** Where its middle is, and the radius of the ball. */
+export const PLANET = { middle: 0.74, radius: 0.72 } as const;
+const planet: Field = (x, y, z) => {
+  const wide = Math.hypot(x, z), up = y - PLANET.middle;
+  const ring = Math.hypot(Math.max(Math.abs(wide - 0.86) - 0.22, 0), Math.max(Math.abs(up) - 0.012, 0)) - 0.05;
+  return smoothMin(Math.hypot(wide, up) - PLANET.radius, ring, 0.05);
+};
+
+const avocado: Field = (x, y, z) => {
+  const wide = Math.hypot(x, z);
+  return smoothMin(Math.hypot(wide, y - 0.7) - 0.7, Math.hypot(wide, y - 1.42) - 0.36, 0.75);
+};
+
+const egg: Field = (x, y, z) => {
+  const slim = 1 + 0.17 * (y - 0.82);
+  return ellipsoid(x * slim, y, z * slim, 0, 0.82, 0, 0.66, 0.82, 0.66);
+};
+
+/** So many arms hang from its bell, and one that is thick in the middle. */
+const ARMS = 6;
+export const MEDUSA = 0.88;
+const medusa: Field = (nearX, low, nearZ) => {
+  // Drawn larger than it is, or it would have more triangles than any other.
+  const x = nearX / MEDUSA, y = low / MEDUSA, z = nearZ / MEDUSA;
+  const wide = Math.hypot(x, z), angle = Math.atan2(z, x), hem = 0.05 * Math.cos(2 * ARMS * angle) * smoothStep(1.45, 1.1, y);
+  let d = smoothMax(ellipsoid(wide - hem, y, 0, 0, 1.2, 0, 0.84, 0.74, 1), 1.14 - y, 0.14);
+  d = smoothMax(d, -ellipsoid(x, y, z, 0, 1.08, 0, 0.56, 0.3, 0.56), 0.1);
+  const turn = (Math.PI * 2) / ARMS, near = Math.round(angle / turn) * turn, sway = 0.1 * Math.sin(4.6 * y + 2.4 * near);
+  const along = wide * Math.cos(angle - near) - 0.6 + 0.1 * (1.2 - y) * Math.cos(3 * near), aside = wide * Math.sin(angle - near) - sway;
+  const arm = 0.94 * Math.hypot(along, aside, Math.max(0.08 - y, y - 1.28, 0)) - 0.05 - 0.05 * y;
+  const heart = Math.hypot(x - 0.05 * Math.sin(5 * y), z - 0.05 * Math.cos(5 * y), Math.max(0.42 - y, y - 1.4, 0)) - 0.14 - 0.05 * Math.cos(14 * y);
+  return MEDUSA * smoothMin(d, smoothMin(arm, heart, 0.05), 0.09);
+};
+
+/** Blobs of cream around the rim of the cake, and the cherry on it. */
+export const CAKE = { height: 1.0, radius: 0.84, blobs: 9, cherry: 1.28 } as const;
+const cake: Field = (x, y, z) => {
+  const wide = Math.hypot(x, z), turn = (Math.PI * 2) / CAKE.blobs, off = Math.atan2(z, x), near = off - Math.round(off / turn) * turn;
+  let d = smoothMax(wide - CAKE.radius, Math.abs(y - CAKE.height / 2) - CAKE.height / 2, 0.16);
+  d = smoothMin(d, ellipsoid(wide * Math.cos(near), y, wide * Math.sin(near), 0.62, CAKE.height + 0.03, 0, 0.2, 0.17, 0.2), 0.05);
+  return smoothMin(d, Math.hypot(wide, y - CAKE.cherry) - 0.27, 0.04);
+};
+
 function around(field: Field, radius: number, height: number): MouldField {
   return { field, low: [-radius, -0.1, -radius], high: [radius, height + 0.1, radius] };
 }
@@ -220,4 +281,11 @@ export const MOULD_FIELDS: Record<MouldId, MouldField> = {
   wedge: around(wedge, 1.5, 0.68),
   wheel: around(wheel, 1.15, 0.58),
   burr: around(burr, 1.15, 2 * BURR_MIDDLE),
+  roll: around(roll, 0.95, 1.44),
+  cat: around(cat, 0.9, 1.5),
+  planet: around(planet, 1.2, 1.5),
+  avocado: around(avocado, 0.8, 1.85),
+  egg: around(egg, 0.75, 1.7),
+  medusa: around(medusa, 0.88, 1.72),
+  cake: around(cake, 0.95, 1.6),
 };

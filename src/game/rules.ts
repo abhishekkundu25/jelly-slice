@@ -1,4 +1,4 @@
-import { CAST, dress, FILLING } from "./cast.ts";
+import { CAST, dress, FILLING, holds } from "./cast.ts";
 import type { Command, GameEvent, JellyId, LiquidId, Rules, Spot, Why } from "./contract.ts";
 import { createDirector, heatAt, mix, paceAt, type Director, type Wave } from "./director.ts";
 import { fair } from "./fair.ts";
@@ -412,8 +412,8 @@ export function createRules(keep?: Keep): Game {
     size = 0;
     wave.slots.forEach(({ kind, filled }, i) => {
       const path = paths[i]!, id = nextId++, { size: _, spin } = CAST[kind];
-      const { mould, flavour } = dress(kind, dice, wave.face);
-      const liquid = CAST[kind].liquid ?? (filled ? FILLING : null);
+      const wants = CAST[kind].liquid ?? (filled ? FILLING : null), { mould, flavour } = dress(kind, dice, wave.face, filled);
+      const liquid = holds(mould, flavour) ? wants : null;
       if (kind !== "burr") size++;
       flyers.set(id, { id, wave: waveId, liquid, path, tossed: false, cuts: 0, free: teaching() && kind !== "burr", hangs: null });
       commands.push({
@@ -555,7 +555,7 @@ export function createRules(keep?: Keep): Game {
     start(newMode, newSeed, newHalf) {
       [mode, seed, half] = [newMode, newSeed, newHalf];
       field = fieldOf(half);
-      director = createDirector(seed, field);
+      director = createDirector(seed, field, mode === "daily" ? Infinity : records.rounds + 1);
       dice = random(seed, 99);
       best = records.bestOf(mode, seed);
       isPractice = mode === "daily" && records.dayOf(seed) !== null;

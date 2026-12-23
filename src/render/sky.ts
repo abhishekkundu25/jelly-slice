@@ -6,7 +6,7 @@ import { Cores } from "./cores";
 import { HAZARD, LIQUIDS, MEDIA, mediumIndex } from "./flavours";
 import { lookThrough } from "./eye";
 import { Herd } from "./herd";
-import { grainOf, intoGrain, mediumUniforms } from "./media";
+import { grainOf, laidOut, mediumUniforms } from "./media";
 import { clear, drawsFloats, floatTarget, screenMesh, ScreenPass, screenShader, shader, type Uniforms } from "./passes";
 import { Skin } from "./skin";
 import { Lights, Spark } from "./lights";
@@ -556,7 +556,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
       const whole = grainOf(flavour.pattern, mould);
       // The pocket is only known in straight coordinates.
       const grain = isClear ? { ...whole, taper: 0 } : whole, medium = mediumIndex(look.hazard ? HAZARD : flavour);
-      const isWhole = !kind.includes(SurfaceKind.Cut), rest = look.hazard ? tipsOf(shape.surface.rest, isWhole) : intoGrain(shape.surface.rest, grain);
+      const isWhole = !kind.includes(SurfaceKind.Cut), rest = look.hazard ? tipsOf(shape.surface.rest, isWhole) : laidOut(shape.surface, flavour.pattern, mould, grain);
       const core = filling && mould && !look.hazard ? cores.add(id, mould, grain, filling, medium) : 0;
       const base = core > 0 ? 1025 + 4 * (core - 1) : 1 + 4 * medium;
       const code = Float32Array.from(kind, (k) => (isClear ? -1 : 1) * (base + k));
