@@ -202,6 +202,10 @@ const burr: Field = (x, worldY, z) => {
   return smoothMin(r - BALL, thorn, 0.08);
 };
 
+/** A thick roll that lies along x. */
+export const ROLL = { radius: 0.72, half: 0.86 } as const;
+const roll: Field = (x, y, z) => smoothMax(Math.hypot(y - ROLL.radius, z) - ROLL.radius, Math.abs(x) - ROLL.half, 0.2);
+
 function around(field: Field, radius: number, height: number): MouldField {
   return { field, low: [-radius, -0.1, -radius], high: [radius, height + 0.1, radius] };
 }
@@ -220,4 +224,5 @@ export const MOULD_FIELDS: Record<MouldId, MouldField> = {
   wedge: around(wedge, 1.5, 0.68),
   wheel: around(wheel, 1.15, 0.58),
   burr: around(burr, 1.15, 2 * BURR_MIDDLE),
+  roll: around(roll, 0.95, 1.44),
 };

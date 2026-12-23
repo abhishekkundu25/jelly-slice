@@ -405,8 +405,9 @@ export class JellyArena implements Arena {
     const start = new THREE.Vector3(from.x * scale, from.y * scale, z), way = new THREE.Vector3(peak.x * scale, peak.y * scale, z).sub(start);
     const velocity = this.throwFor(way, scale), along = velocity.clone().normalize();
     // A little from above, and never the same.
-    const hasFace = mould === "star", tip = hasFace ? feel.FACE.tip + feel.FACE.vary * (random() - 0.5) : 0.35 + 0.5 * random(), lean = hasFace ? feel.FACE.lean : feel.SPIN_LEAN;
-    const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(tip, 6.3 * random(), hasFace ? 0 : 0.5 * random() - 0.25));
+    const hasFace = mould === "star", pose = feel.POSES[mould], tip = hasFace ? feel.FACE.tip + feel.FACE.vary * (random() - 0.5) : pose ? pose.tip + pose.vary * (random() - 0.5) : 0.35 + 0.5 * random();
+    const lean = hasFace ? feel.FACE.lean : (pose?.lean ?? feel.SPIN_LEAN), any = random(), aside = pose?.turn ? (any < 0.5 ? -1 : 1) * (pose.turn + pose.vary * (random() - 0.5)) : 6.3 * any;
+    const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(tip, aside, hasFace ? 0 : 0.5 * random() - 0.25));
     const round = 6.3 * random(), axis = new THREE.Vector3(Math.cos(round) * Math.sin(lean), Math.sin(round) * Math.sin(lean), Math.cos(lean));
     axis.multiplyScalar(2 * Math.PI * spin);
     const p = new THREE.Vector3(), speed = new THREE.Vector3(), stretch = hazard ? 0 : feel.TOSS_STRETCH, stretched = along.clone();
@@ -501,7 +502,9 @@ export class JellyArena implements Arena {
     const made = states.map((part, i): Piece => {
       const { side } = result.pieces[i]!;
       // The lighter side goes farther.
-      this.kick(part, plane, along, side * (feel.PART + feel.PART_BY_SPEED * speed) * 2 * (1 - parts[side > 0 ? 0 : 1] / share), side, speed);
+      // Where the colours only show in the cut, its face turns to the eye. Not again and again, or small pieces would spin.
+      const opens = jelly.flavour.pattern?.lay && jelly.cuts <= 2 ? feel.OPEN : 0;
+      this.kick(part, plane, along, side * (feel.PART + feel.PART_BY_SPEED * speed) * 2 * (1 - parts[side > 0 ? 0 : 1] / share), side, speed, opens);
       const one: Piece = { state: part, surface: surfaceFor(part.shape), jelly, mould, share: shares[i]!, sides: [...piece.sides, sides[i]!], goal: null, born: this.time, fades: toss.hazard ? feel.BURN : Infinity, fade: feel.BURN };
       this.show(one);
       return one;
@@ -523,15 +526,16 @@ export class JellyArena implements Arena {
     this.events.push({ kind: "touch", time: this.time, id: toss.id, at, speed });
   }
 
-  /** Drives a part away from the cut and along with the blade, what is near the cut most of all. */
-  private kick(part: Flyer, { origin, normal }: CutPlane, along: THREE.Vector3, away: number, side: number, speed: number): void {
+  /** Drives a part away from the cut and along with the blade, what is near the cut most of all. `opens` is how fast its face turns to the eye, like a book. */
+  private kick(part: Flyer, { origin, normal }: CutPlane, along: THREE.Vector3, away: number, side: number, speed: number, opens: number): void {
+    const [mx, my, mz] = part.middle, tx = -side * opens * normal[1], ty = side * opens * normal[0];
     const [ox, oy, oz] = origin, [nx, ny, nz] = normal, sweep = feel.SWEEP * speed, deep = feel.RIPPLE_DEPTH * part.size;
     this.flight.push(part, (x, y, z, v, i) => {
       const near = Math.exp(-Math.abs((x - ox) * nx + (y - oy) * ny + (z - oz) * nz) / deep);
       const out = away + side * feel.RIPPLE * near, drawn = sweep * (1 + near);
-      v[i]! += nx * out + along.x * drawn;
-      v[i + 1]! += ny * out + along.y * drawn + (this.heavy ? feel.LIFT : 0);
-      v[i + 2]! += nz * out;
+      v[i]! += nx * out + along.x * drawn + ty * (z - mz);
+      v[i + 1]! += ny * out + along.y * drawn + (this.heavy ? feel.LIFT : 0) - tx * (z - mz);
+      v[i + 2]! += nz * out + tx * (y - my) - ty * (x - mx);
     });
   }
 

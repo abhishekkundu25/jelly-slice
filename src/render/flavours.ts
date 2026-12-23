@@ -1,3 +1,5 @@
+import { rolled, type Lay } from "./lays";
+
 type Rgb = readonly [number, number, number];
 
 /** What light meets inside. */
@@ -21,6 +23,8 @@ export interface Pattern {
   readonly soft: number;
   /** Makes the bands rings around the vertical, from the middle to the rind. The outer ones are thinner. */
   readonly fruit?: Fruit;
+  /** Where the bands are, if they are not flat. Such a jelly cannot hold liquid. */
+  readonly lay?: Lay;
 }
 
 /** What a fruit has besides its rings. Lengths are parts of its radius. */
@@ -164,8 +168,19 @@ const FRUITS: readonly Flavour[] = [
   ),
 ];
 
+const RASPBERRY: Dye = { absorb: [0.14, 2.0, 1.0], scatter: [2.0, 0.35, 0.7] };
+
+
+const laid = (id: string, name: string, swatch: string, juice: string, bands: readonly Dye[], lay: Lay, more: Partial<Pattern> = {}): Flavour =>
+  mixed({ id, name, swatch, juice, haze: 1.2, bubbles: 0, anisotropy: 0.4 }, { bands, soft: 0.02, rounds: [0, 1, 0], lay, ...more });
+
+/** Those that come later, and show what they are when they are cut. */
+const SWEETS: readonly Flavour[] = [
+  laid("roulade", "Roulade", "#e8508a", "strawberry", [RASPBERRY, RASPBERRY, RASPBERRY, RASPBERRY, RASPBERRY, CREAM, CREAM, CREAM], rolled, { rounds: [0, 1 / 0.33, 0], spin: 1 }),
+];
+
 /** What the jelly itself can be made of. */
-export const FLAVOURS: readonly Flavour[] = [...SOLID, ...FRUITS];
+export const FLAVOURS: readonly Flavour[] = [...SOLID, ...FRUITS, ...SWEETS];
 
 /** Those of one colour. */
 export const PLAIN: readonly Flavour[] = FLAVOURS.filter(({ pattern }) => !pattern);

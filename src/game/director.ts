@@ -37,10 +37,14 @@ export interface Director {
   sky(index: number, page: number, taken: readonly Spot[], many: number): Wave;
 }
 
-export function createDirector(seed: number, field: Field): Director {
+/** `round` is how many rounds somebody has begun, which tells who may come. In the round of the day it is not asked. */
+export function createDirector(seed: number, field: Field, round = Infinity): Director {
   const recent: PatternId[] = [];
   /** The set of waves that is on: its number, what it looks like, and the two patterns that come back in it. */
   let set: { readonly number: number; readonly face: Face | null; readonly patterns: readonly PatternId[] } = { number: -1, face: null, patterns: [] };
+
+  /** Whether there was a set with a face yet. */
+  let isFirst = true;
 
   const isOpen = (id: PatternId, heat: number) => heat >= PATTERNS[id].heat[0] && heat <= PATTERNS[id].heat[1];
 
@@ -84,11 +88,13 @@ export function createDirector(seed: number, field: Field): Director {
 
   /** Two patterns that take turns, and few looks, or every round would be a bit of everything. */
   const setAt = (number: number, heat: number): typeof set => {
-    const dice = random(seed, Stream.Set, number), open = (Object.keys(PATTERNS) as PatternId[]).filter((id) => id !== "solo" && isOpen(id, heat));
+    const dice = random(seed, Stream.Set, number), open = (Object.keys(PATTERNS) as PatternId[]).filter((id) => id !== "solo" && PATTERNS[id].weight > 0 && isOpen(id, heat));
     // At the very start there are too few to leave any out.
     if (open.length < SETS.least) return { number, face: null, patterns: [] };
     const first = choose(dice, heat, open.filter((id) => !set.patterns.includes(id))), second = choose(dice, heat, open.filter((id) => id !== first && !set.patterns.includes(id)));
-    return { number, face: faceOf(dice), patterns: [first, second] };
+    const face = faceOf(dice, round, isFirst), own = face.guests.find(({ pattern }) => pattern && isOpen(pattern, heat) && !set.patterns.includes(pattern))?.pattern;
+    isFirst = false;
+    return { number, face, patterns: own ? [own, first === own ? second : first] : [first, second] };
   };
 
   const remember = (id: PatternId) => {

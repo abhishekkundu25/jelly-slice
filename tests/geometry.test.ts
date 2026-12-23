@@ -5,6 +5,9 @@ import { createMould, cutBody, deformSurface, surfaceVolume } from "../src/geome
 
 const MOULDS: MouldId[] = ["pudding", "cube", "ring", "heart", "star", "dome", "bear", "bunny", "duck", "octopus"];
 
+/** Those that come later in the game, as coarse as they are there. */
+const LATER: MouldId[] = ["roll"];
+
 function createRandom(seed: number): () => number {
   let state = seed;
   return () => {
@@ -415,17 +418,22 @@ describe("cutBody", () => {
 });
 
 describe("repeated cuts in deformed states", () => {
-  it.each(MOULDS.map((id, i) => [id, i + 1] as const))("%s survives 90 random cuts", (id, seed) => {
+  const boxOf = ({ surface: { rest } }: BodyShape): number[] => [0, 1, 2].flatMap((k) => {
+    const list = Array.from({ length: rest.length / 3 }, (_, i) => rest[3 * i + k]!);
+    return [Math.min(...list), -Math.max(...list)];
+  });
+  const all = [...MOULDS.map((id, i) => [id, i + 1, createMould(id)] as const), ...LATER.map((id, i) => [id, i + 21, createMould(id, 0.24, 0.06)] as const)];
+  it.each(all)("%s survives 100 random cuts", (id, seed, shape) => {
     const random = createRandom(seed * 1009);
-    const shape = createMould(id);
+    expect(findDefects(shape)).toEqual([]);
     let bodies = [{ shape, position: warp(shape.lattice.nodeRest, random), depth: 0 }];
     let cuts = 0;
     let deepest = 0;
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 100; i++) {
       const picked = Math.floor(random() * bodies.length);
       const body = bodies[picked];
       const position = random() < 0.6 ? warp(body.position, random) : body.position;
-      const surface = deform(body.shape, position).position;
+      const surface = deform(body.shape, position).position, box = boxOf(body.shape);
       const a = Math.floor((random() * surface.length) / 3) * 3;
       const b = Math.floor((random() * surface.length) / 3) * 3;
       const origin = [0, 1, 2].map((k) => (surface[a + k] + surface[b + k]) / 2) as [number, number, number];
@@ -437,9 +445,11 @@ describe("repeated cuts in deformed states", () => {
         continue;
       }
       cuts++;
-      expect(Math.abs(totalVolume(result) - body.shape.volume)).toBeLessThan(0.01 * body.shape.volume);
+      expect(Math.abs(totalVolume(result) - body.shape.volume)).toBeLessThan(Math.max(0.01 * body.shape.volume, 2e-4));
       const parts = result.pieces.map((piece) => {
-        expect(findDefects(piece.shape), `cut ${i}`).toEqual([]);
+        expect(findDefects(piece.shape), `cut ${i} of a ${id}`).toEqual([]);
+        // No spikes: nothing stands out of what was cut.
+        boxOf(piece.shape).forEach((side, k) => expect(side).toBeGreaterThan(box[k]! - 1e-3));
         const inherited = inheritedPosition(position, piece.sourceNode);
         const deformed = deform(piece.shape, inherited);
         expect(deformed.position.every(Number.isFinite) && deformed.normal.every(Number.isFinite)).toBe(true);
