@@ -20,6 +20,18 @@ All times are `TIMES` in `flow.ts`. For 0.7 seconds the picture nearly stands st
 ## Taps
 A tap on the title cuts the jelly that waits. A tap in play makes a short stroke through the place of the finger, so it cuts one jelly and never a line.
 
+A stroke belongs to one finger, see `src/arena/fingers.ts`. Another one gets the blade when the first is lifted or has rested for 80 ms, so a thumb on the edge of the phone stops nobody. In a pause and while it counts down the blade stands still as well (`page.halt`).
+
+## When things go wrong
+- **A file does not come.** The page loads itself again twice, then says so and waits for a tap. The script in `index.html` that does this has to run in old browsers too.
+- **The browser or its GPU is too old.** The page says so. Without threads, worklets, storage or sound the game still runs.
+- **The GPU is taken away**, as phones do with a page in the background. The round pauses, and `sky.ts` draws again what it draws only once. After 4 seconds without a GPU the page is loaded again.
+- **Every frame fails** for a second. "The jelly got stuck" offers to start again.
+- **A new version.** A visit always gets the newest page, and the stored one only if the net or the server fails or takes longer than 4 seconds. A page that stays open asks for a new version when somebody comes back to it (`src/app/version.ts`), and loads that when nobody plays.
+- **Nobody is there.** The title is drawn 30 times a second after 8 seconds without a touch, and not at all after two minutes. In a pause nothing is drawn.
+
+`node scripts/tough.mjs` tries all of this without a window in two minutes, `--in webkit` or `--in firefox` in other browsers.
+
 ## Rules it keeps
 - While somebody plays, only transforms and opacities change. Digits are strips that move, and words are drawn once on a small canvas.
 - `clear` of the rules is not passed on to the arena. What was cut to start the round falls out of the picture by itself.
@@ -32,4 +44,4 @@ A tap on the title cuts the jelly that waits. A tap in play makes a short stroke
 - **The first jelly, or how jelly looks**: run `node scripts/pictures.mjs`. The game then draws the jelly of the loading screen and its icons again.
 - **The start**: each part begins with `await next(...)`, see `src/app/loading.ts`. Moulds are made on another thread, in the order of `MOULDS` in `main.ts`.
 
-`src/sw.js` keeps the built game for when there is no net. It only runs in a build, and only on https or localhost.
+`src/sw.js` keeps the built game for when there is no net, without the large icons. It only runs in a build, and only on https or localhost.

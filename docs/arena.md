@@ -1,6 +1,6 @@
 # The arena
 
-`src/arena` tosses, flies, cuts and pours real jelly. `JellyArena` implements `Arena` of `src/game/contract.ts`. `openArena` in `page.ts` puts it on a canvas and makes every pointer a blade.
+`src/arena` tosses, flies, cuts and pours real jelly. `JellyArena` implements `Arena` of `src/game/contract.ts`. `openArena` in `page.ts` puts it on a canvas and lets one finger at a time hold the blade (`fingers.ts`).
 
 ## Places
 A metre of the arena is a unit of the engine. A jelly of size 1 is about 2 wide. The eye is at (0, 0, `EYE`) and looks at (0, 0, 0). A `Spot` lies in the plane z = 0. `half` follows the window: 4.5 high, or 4 wide on a phone that is held upright.

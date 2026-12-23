@@ -34,7 +34,7 @@ The renderer writes down what is where in the picture (`sight.ts`). The page rea
 Numbers to tune by hand are in `src/show/feel.ts`.
 
 ## When a machine is too slow
-`DETAILS` in `sky.ts` has five steps. They take away resolution of the jelly first, then seeds, bubbles and exact rays, and in the last two the jelly that shows through other jelly, which is half of all triangles, and triangles of the liquid. The blade, the drops and the number of jellies always stay. `src/app/governor.ts` goes down after 0.6 seconds of late frames, by two steps if they are far off, and tries a better one again after 30 seconds. Phones begin at the second step.
+`DETAILS` in `sky.ts` has five steps. They take away resolution of the jelly first, then seeds, bubbles and exact rays, and in the last two the jelly that shows through other jelly, which is half of all triangles, and triangles of the liquid. The blade, the drops and the number of jellies always stay. `src/app/governor.ts` goes down after 0.6 seconds of late frames, by two steps if they are far off, and tries a better one again after 30 seconds. Phones begin at the second step. It has to be told how late a picture really was (`gap`), because the world never goes on by more than 1/30 s at once.
 
 ## GPU time
 A frame alone after the GPU has rested, least of 25, on an M6 with four other programs at work. "Before" is the renderer of Jelly Lab, which is gone now.
