@@ -216,3 +216,34 @@ it("gives the burr the first 80 ms even if the other piece was cut first", () =>
   expect(notes()).toHaveLength(1);
   expect(out.play.mock.calls.some(n => n[0] === "pour")).toBe(true);
 });
+
+it("places three short descending notes against the drop and cancels them on an early exit", () => {
+  const { score, out, notes } = setup();
+  score.hear([{ kind: "rush", phase: "start", seconds: 7.6 }], 0);
+  score.hear([{ kind: "rush", phase: "ending", seconds: 1.7 }], 6.3);
+  const count = notes();
+  expect(count).toHaveLength(3);
+  for (const [i, note] of count.entries()) {
+    expect(note[0]).toBe("note");
+    expect(note[6]).toBe("count");
+    expect(8 - note[1]).toBeCloseTo((3 - i) * 0.24);
+    if (i) expect(note[3]).toBeLessThan(count[i - 1][3]);
+  }
+  score.hear([{ kind: "ouch", at, left: 1 }, { kind: "rush", phase: "end", seconds: 0 }], 7.4);
+  expect(out.cancel).toHaveBeenCalledWith("count", 7.4);
+  expect(out.play.mock.calls.find(n => n[0] === "fall")![1]).toBe(7.4);
+});
+
+it("leaves a quarter second for the last spatial heart before either ending", () => {
+  for (const kind of ["ouch", "miss"] as const) {
+    const { score, out, notes } = setup();
+    score.hear([start], 0);
+    score.hear([{ kind, left: 0, at }, { ...start, phase: "over", score: kind === "ouch" ? 40 : 50 }], 2);
+    const losses = out.play.mock.calls.filter(n => n[0] === "heart");
+    expect(losses).toHaveLength(1);
+    expect(losses[0][1]).toBe(2);
+    expect(losses[0][3]).toBe(kind === "ouch" ? 0.84 : 1);
+    expect(losses[0][4]).toBeLessThan(0);
+    expect(notes()[0][1]).toBe(2.25);
+  }
+});

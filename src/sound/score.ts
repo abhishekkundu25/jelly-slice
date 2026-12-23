@@ -52,7 +52,7 @@ export class Score {
   private phrase(time: number, notes: number[], spacing: number, gain: number, side = 0, part?: Part) {
     for (let i = 0; i < notes.length; i++) {
       const end = i === notes.length - 1;
-      this.out.play(end ? "ring" : "note", time + i * spacing, gain * (end ? 1 : 0.86),
+      this.out.play(end && part !== "count" ? "ring" : "note", time + i * spacing, gain * (end ? 1 : 0.86),
         pitch(notes[i]), side + 0.09 * (i % 2 ? -1 : 1), 4, part);
     }
   }
@@ -145,7 +145,12 @@ export class Score {
 
   hear(events: readonly GameEvent[], time: number) {
     const { out, song } = this;
-    if (events.some(e => (e.kind === "cut" && e.hazard) || e.kind === "ouch")) {
+    const ending = events.some(e => e.kind === "round" && e.phase === "over");
+    if (ending) {
+      // Clear the bed before the fatal hit so its heart keeps its position and pitch.
+      out.quiet(time);
+      this.whiff = undefined;
+    } else if (events.some(e => (e.kind === "cut" && e.hazard) || e.kind === "ouch")) {
       this.burrUntil = time + touch.burrLead;
       this.whiff = undefined;
       out.blade(time, 0, 0);
@@ -160,13 +165,11 @@ export class Score {
         if (e.phase === "ready" && events.some(other => other.kind === "round" && other.phase === "start")) continue;
         this.phase = e.phase;
         if (e.phase === "over") {
-          this.whiff = undefined;
           const record = e.score > this.best;
-          out.quiet(time);
-          if (time === this.hurt) out.play("heart", time, mix.heart, 0.94, 0, 5);
-          this.phrase(time + 0.18, record ? pulse.best : pulse.over, record ? 0.112 : 0.148, mix.chime);
-          out.play("keys", time + 0.62, mix.keys, 0.5, 0, 3);
-          out.play("keys", time + 0.65, mix.keys, pitch(-5), 0.18, 3);
+          const at = time + pulse.break;
+          this.phrase(at, record ? pulse.best : pulse.over, record ? pulse.bestStep : pulse.endStep, mix.chime);
+          out.play("keys", at + 0.44, mix.keys, 0.5, 0, 3);
+          out.play("keys", at + 0.47, mix.keys, pitch(-5), 0.18, 3);
         } else {
           this.reset(time);
           this.best = e.best;
@@ -175,6 +178,7 @@ export class Score {
         continue;
       }
       if (this.phase === "over") continue;
+      if (ending && e.kind !== "miss" && e.kind !== "ouch" && !(e.kind === "cut" && e.hazard)) continue;
       switch (e.kind) {
         case "heat":
           song.heat = unit(e.level);
@@ -241,8 +245,12 @@ export class Score {
           if (e.level < 0.4) this.charged = false;
           break;
         case "rush":
+          out.cancel("count", time);
+          out.cancel("meter", time);
           if (e.phase === "ending") {
-            this.phrase(time, pulse.warning, Math.min(0.24, e.seconds / 3), mix.chime);
+            const step = Math.min(pulse.countStep, e.seconds / pulse.warning.length);
+            const first = time + e.seconds - step * pulse.warning.length;
+            this.phrase(first, pulse.warning, step, mix.chime, 0, "count");
           } else {
             song.floating = e.phase === "start";
             out.float(time, song.floating);

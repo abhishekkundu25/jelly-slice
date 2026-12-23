@@ -43,6 +43,7 @@ export const pulse = {
   bpm: 112, swing: 0.092, snap: 0.005, chain: 0.63, ahead: 0.075,
   scale: [0, 2, 4, 7, 9],
   steps: 0.038, latest: 0.16, meterDelay: 0.1, replyDelay: 0.052, replyGap: 0.18,
+  countStep: 0.24, break: 0.25, bestStep: 0.112, endStep: 0.148,
   layers: { brush: 0.12, bass: 0.25, keys: 0.27, hat: 0.3, kick: 0.46, reply: 0.48, doubles: 0.68, fill: 0.75 },
   rise: [7, 14], warning: [14, 9, 7], heart: [4, 7, 12], record: [9, 14, 19],
   // Bass, then three upper voices. All pitches are semitones from E flat.

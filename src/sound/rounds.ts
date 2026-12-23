@@ -101,7 +101,7 @@ export function script(name: string) {
     add(13.2, { kind: "stroke", phase: "end", at: spot(2), stroke: 130, time: 13.2 });
     add(28.6, { kind: "charge", level: 0.82 });
     add(31, { kind: "rush", phase: "start", seconds: 8 });
-    add(38, { kind: "rush", phase: "ending", seconds: 1 });
+    add(37.3, { kind: "rush", phase: "ending", seconds: 1.7 });
     add(39, { kind: "heart", left: 3, at: spot(0) });
     add(39, { kind: "rush", phase: "end", seconds: 0 });
     add(46.1, { kind: "miss", left: 2, at: spot(-0.85) });
