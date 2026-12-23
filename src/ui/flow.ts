@@ -16,7 +16,7 @@ export interface Hooks {
   recover(): void;
   /** The jelly for the next round may come. */
   gather(): void;
-  /** Everything stands still, or goes on. */
+  /** Everything stands still, or goes on. It can be told to stand still again while it counts down. */
   halt(on: boolean): void;
   /** 3, 2, 1 and null. */
   count(left: number | null): void;
@@ -64,7 +64,7 @@ export class Flow {
     const counted = this.halted === "counting";
     this.halted = "paused";
     if (counted) this.hooks.count(null);
-    else this.hooks.halt(true);
+    this.hooks.halt(true);
   }
 
   /** Counts down where somebody plays, and goes on at once elsewhere. */

@@ -66,7 +66,7 @@ test("a pause stops the world, counts down, and can be paused again", () => {
   expect(run(2)).toBe(0);
   flow.resume();
   run(TIMES.beat * 3 + 0.05);
-  expect(said).toEqual(["halt true", "count 3", "count 2", "count null", "count 3", "count 2", "count 1", "count null", "halt false"]);
+  expect(said).toEqual(["halt true", "count 3", "count 2", "count null", "halt true", "count 3", "count 2", "count 1", "count null", "halt false"]);
   expect(run(1)).toBeCloseTo(1, 1);
 });
 
