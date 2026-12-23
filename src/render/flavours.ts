@@ -174,6 +174,7 @@ const VANILLA: Dye = { absorb: [0.06, 0.22, 0.7], scatter: [4.4, 4.0, 3.1] };
 const RASPBERRY: Dye = { absorb: [0.14, 2.0, 1.0], scatter: [2.0, 0.35, 0.7] };
 const MINT: Dye = { absorb: [1.0, 0.14, 0.42], scatter: [1.0, 2.3, 1.8] };
 const MANGO: Dye = { absorb: [0.05, 0.5, 3.2], scatter: [0.9, 0.5, 0.04] };
+const SKY: Dye = { absorb: [1.3, 0.35, 0.08], scatter: [1.0, 1.9, 2.7] };
 const ROSE: Dye = { absorb: [0.08, 0.85, 0.35], scatter: [2.8, 1.5, 2.2] };
 const PEEL: Dye = { absorb: [2.6, 0.75, 5], scatter: [0.7, 1.5, 0.25] };
 const PULP: Dye = { absorb: [0.75, 0.14, 2.0], scatter: [1.7, 2.6, 0.5] };
@@ -195,6 +196,10 @@ const SWEETS: readonly Flavour[] = [
   laid("ginger", "Ginger cat", "#f2a052", "orange", [GINGER, GINGER, VANILLA, VANILLA, GINGER, GINGER, COCOA, COCOA], face),
   laid("avocado", "Avocado", "#7fae3a", "lime", [PEEL, PULP, PULP, BUTTER, BUTTER, STONE, STONE, PEEL], stoned),
   laid("peppermint", "Peppermint", "#f0405a", "strawberry", [CREAM, CREAM, CREAM, CREAM, CHERRY, CHERRY, CHERRY, CHERRY], windmill, { rounds: [0, 0.9, 0], spin: 6 }),
+  mixed(
+    { id: "floss", name: "Cotton candy", swatch: "#f7a8d8", haze: 2, bubbles: 0, anisotropy: 0.4 },
+    { bands: [ROSE, ROSE, ROSE, CREAM, SKY, SKY, SKY, CREAM], rounds: [0.2, 0.55, 0.1], swirl: 0.24, soft: 0.1 },
+  ),
 ];
 
 /** What the jelly itself can be made of. */
