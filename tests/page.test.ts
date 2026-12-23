@@ -203,7 +203,9 @@ test("a card says one great thing and one next thing, and never the same twice",
 
 test("a feat that is done does not sound like one that is still to do", () => {
   for (const { id } of STEPS) expect(doneName(id), id).toMatch(/^([0-9]|You |The |A |Nothing |Two |Just |Today|Weightless )/);
-  expect(hardestOf(["line2", "gold", "line4"])).toBe("You caught the golden duck");
+  // The later one in the ladder, however they came.
+  const [early, late] = [STEPS[1]!.id, STEPS.at(-1)!.id];
+  expect(hardestOf([late, early])).toBe(doneName(late));
   expect(hardestOf(["day"])).toBeNull();
 });
 
