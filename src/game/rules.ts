@@ -6,7 +6,7 @@ import { at, fieldOf, pathOf, type Field, type Path } from "./field.ts";
 import { LESSONS } from "./lessons.ts";
 import { random, type Random } from "./random.ts";
 import { createRecords, type Keep, type Records, type Tally } from "./records.ts";
-import { BURRS, CLEAN, COMBO, HEARTS, HEAT, LATE, MERCY, METER, NEW, OVER, POINTS, RUSH, SIZE, STAR, WAVES, WORDS } from "./tuning.ts";
+import { BURRS, CLEAN, COMBO, HEARTS, HEAT, LATE, MERCY, METER, NEW, OVER, POINTS, RUSH, SIZE, STAR, WARM, WAVES, WORDS } from "./tuning.ts";
 
 type Cut = Extract<GameEvent, { kind: "cut" }>;
 
@@ -75,7 +75,7 @@ export function createRules(keep?: Keep): Game {
   let pace = 1, goal = 1, change = 0;
   let nextId = 1;
   let tally: Tally, broken: readonly string[] = [], waves: Wave["name"][] = [];
-  /** Has yet to see what the game is about. */
+  /** Usually makes few points, and gets some help. */
   let isNew = false;
   let hearts = HEARTS, mercy = 0, best = 0, praised = false;
   let charge = 0, starWaits = 0, feasts = 0;
@@ -476,9 +476,9 @@ export function createRules(keep?: Keep): Game {
 
   function open(): void {
     commands.push({ kind: "clear" }, { kind: "gravity", on: true });
-    pace = paceAt(0);
+    pace = paceAt(progress);
     setPace(pace, 0);
-    events.push({ kind: "round", phase: "ready", score: 0, best }, { kind: "round", phase: "start", score: 0, best }, { kind: "charge", level: charge }, { kind: "heat", level: 0 });
+    events.push({ kind: "round", phase: "ready", score: 0, best }, { kind: "round", phase: "start", score: 0, best }, { kind: "charge", level: charge }, { kind: "heat", level: heat() });
     phase = "play";
   }
 
@@ -508,10 +508,12 @@ export function createRules(keep?: Keep): Game {
       clearing = null;
       [tally, broken, waves] = [empty(), [], []];
       [phase, clock, hearts, mercy, praised] = ["ready", 0, HEARTS, 0, false];
-      isNew = mode === "main" && records.best.score < NEW.score;
+      const usual = mode === "main" ? (records.usual ?? 0) : null;
+      isNew = usual !== null && usual < NEW.score;
       [charge, starWaits, feasts] = [mode === "first" ? METER.first : isNew ? NEW.meter : METER.start, 0, 0];
       [line, stroke, lifted, clean, rush, wakes] = [null, 0, 0, 0, null, Infinity];
-      [progress, waveIndex, waveId, next, feast] = [0, 0, 0, null, null];
+      [waveIndex, waveId, next, feast] = [0, 0, null, null];
+      progress = usual !== null && usual >= WARM.from ? Math.min(WARM.most, usual / WARM.points) : 0;
       [hurt, lined, size, lesson, repeats, dropped] = [false, 0, 0, 0, 0, false];
       [readyAt, restsUntil, haste] = [0, 0, 0];
     },

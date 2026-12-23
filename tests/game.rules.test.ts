@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { CAST, type Kind } from "../src/game/cast.ts";
 import type { Command, GameEvent, Spot, Toss } from "../src/game/contract.ts";
 import { createRecords, seedOfDay } from "../src/game/records.ts";
-import { seasoned } from "../src/game/round.ts";
+import { seasoned, used } from "../src/game/round.ts";
 import { createRules, type Game } from "../src/game/rules.ts";
-import { BURRS, COMBO, HEARTS, LATE, METER, NEW, POINTS, RUSH } from "../src/game/tuning.ts";
+import { BURRS, COMBO, HEARTS, HEAT, LATE, METER, NEW, POINTS, RUSH, WARM } from "../src/game/tuning.ts";
 
 const HALF: Spot = { x: 8, y: 5 }, FRAME = 1 / 60;
 type Of<K extends GameEvent["kind"]> = Extract<GameEvent, { kind: K }>;
@@ -405,9 +405,9 @@ it("tells how many the star would catch, for each jelly that comes while it flie
 });
 
 describe("somebody new", () => {
-  const start = (score: number) => table("main", 5, createRules({ read: () => JSON.stringify({ rounds: 2, best: { score } }), write() {} }));
+  const start = (score: number, mode = "main") => table(mode, 5, createRules(used(score)));
 
-  it("loses nothing before three were cut, and has a fuller meter, until a thousand points were made once", () => {
+  it("loses nothing before three were cut, and has a fuller meter, while a round usually brings less than a thousand points", () => {
     for (const [score, helps] of [[NEW.score - 1, true], [NEW.score, false]] as const) {
       const round = start(score);
       round.lose(round.until(ordinary, 5));
@@ -446,6 +446,42 @@ it("brings the star nearer with a line, more with a longer one, but not while no
   round.wait(0.4);
   expect(round.all("combo").length).toBeGreaterThan(0);
   expect(round.all("charge").at(-1)!.level).toBe(0);
+});
+
+it("starts warmer for who has earned it, but not in the round of the day", () => {
+  const heat = (score: number, mode = "main") => {
+    const round = table(mode, 5, createRules(used(score)));
+    round.wait(0.05);
+    return round.all("heat")[0]!.level;
+  };
+  expect(heat(NEW.score)).toBe(0);
+  expect(heat(WARM.from)).toBeGreaterThan(0);
+  expect(heat(5000)).toBeGreaterThan(heat(WARM.from));
+  expect(heat(90000)).toBe(WARM.most / HEAT.waves);
+  expect(heat(90000, "daily")).toBe(0);
+});
+
+it("knows what somebody usually makes from the last three ordinary rounds", () => {
+  let text: string | null = null;
+  const records = () => createRecords({ read: () => text, write: (next) => void (text = next) });
+  const play = (score: number, mode = "main") => void records().add(mode, 7, { score, seconds: 9, line: 0, sky: 0, rushes: 0, clean: 0, cut: 0, waves: 0 });
+  expect(records().usual).toBeNull();
+  // The first round, with its lessons, is another game.
+  play(4000, "first");
+  expect(records().usual).toBeNull();
+  play(500);
+  // One lucky round, also of a day, changes nothing.
+  play(3000);
+  play(9000, "daily");
+  expect(records().usual).toBe(500);
+  play(400);
+  expect(records().usual).toBe(500);
+  play(5000);
+  play(6000);
+  expect(records().usual).toBe(5000);
+  // From before that was kept, and nonsense.
+  expect(createRecords({ read: () => "{\"best\":{\"score\":3000}}", write() {} }).usual).toBe(3000);
+  expect(createRecords({ read: () => "{\"last\":[\"x\",null,-4,2]}", write() {} }).usual).toBe(0);
 });
 
 it("sends the next wave as soon as the picture is empty", () => {

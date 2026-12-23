@@ -255,3 +255,8 @@ export function createSwinger(skill: Skill, dice: Random): Player {
 export type Who = SkillId | "scribbler" | "wild" | "swinger";
 export const playerOf = (who: Who, dice: Random): Player =>
   who === "scribbler" ? createScribbler() : who === "wild" ? createWild(dice) : who === "swinger" ? createSwinger(SKILLS.good, dice) : createPlayer(SKILLS[who], dice);
+
+/** About what they make in a round, which decides how a round starts for them. */
+export const USUAL: Readonly<Record<Who, number>> = {
+  child: 300, beginner: 1400, average: 6000, good: 25000, single: 25000, mincer: 25000, liner: 25000, greedy: 15000, perfect: 25000, scribbler: 700, wild: 1000, swinger: 12000,
+};

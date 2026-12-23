@@ -36,8 +36,10 @@ export interface Report {
 
 const FRAME = 1 / 60;
 
-/** The memory of somebody who has played for a while, so that the rules do not help any more. */
-export const seasoned: Keep = { read: () => JSON.stringify({ rounds: 9, best: { score: NEW.score } }), write() {} };
+/** The memory of somebody who has played for a while and usually makes so many points. */
+export const used = (score: number): Keep => ({ read: () => JSON.stringify({ rounds: 9, best: { score }, last: [score, score, score] }), write() {} });
+/** Gets no help, and starts cold. */
+export const seasoned = used(NEW.score);
 
 export function playRound(player: Player, seed: number, half: Spot, mode = "main", longest = 900, arena: FlatArena = createFlatArena(half), keep: Keep | undefined = seasoned): Report {
   const rules = createRules(keep);

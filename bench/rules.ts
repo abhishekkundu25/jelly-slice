@@ -5,9 +5,9 @@
 import { writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { isMainThread, parentPort, Worker } from "node:worker_threads";
-import { playerOf, type Who } from "../src/game/players.ts";
+import { playerOf, USUAL, type Who } from "../src/game/players.ts";
 import { random } from "../src/game/random.ts";
-import { playRound, type Report } from "../src/game/round.ts";
+import { playRound, used, type Report } from "../src/game/round.ts";
 
 /** As the real arena has them, see bench/rules-real.mjs. */
 const HALVES = { phone: { x: 4.05, y: 8.77 }, computer: { x: 7.18, y: 4.49 } };
@@ -15,7 +15,7 @@ export type Picture = keyof typeof HALVES;
 const WHO: readonly Who[] = ["scribbler", "wild", "swinger", "beginner", "average", "good", "greedy"];
 
 function rounds(who: Who, picture: Picture, mode: string, seeds: readonly number[], longest: number): Report[] {
-  return seeds.map((seed) => playRound(playerOf(who, random(seed, 7)), seed, HALVES[picture], mode, longest));
+  return seeds.map((seed) => playRound(playerOf(who, random(seed, 7)), seed, HALVES[picture], mode, longest, undefined, used(USUAL[who])));
 }
 
 export const at = (sorted: readonly number[], share: number): number => sorted[Math.min(sorted.length - 1, Math.floor(share * sorted.length))] ?? NaN;

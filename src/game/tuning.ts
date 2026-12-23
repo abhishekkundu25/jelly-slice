@@ -84,8 +84,14 @@ export const METER = {
   hanging: 0.2,
 } as const;
 
-/** Until somebody has made so many points once, falling costs nothing before so many were cut, and the meter starts higher. */
+/** While somebody usually makes fewer points than this, falling costs nothing before so many were cut, and the meter starts higher. */
 export const NEW = { score: 1000, cuts: 3, meter: 0.85 } as const;
+
+/**
+ * Who usually makes at least `from` points starts as if so many waves had gone by: one for each `points`, up to `most`.
+ * It never happens in the round of the day.
+ */
+export const WARM = { from: 2000, points: 1000, most: 14 } as const;
 
 /** Weightless. */
 export const RUSH = {
