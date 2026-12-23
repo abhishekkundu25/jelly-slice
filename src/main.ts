@@ -6,6 +6,7 @@ import type { MouldId } from "./core/types";
 import type { Command, GameEvent, Spot } from "./game/contract";
 import { fieldOf } from "./game/field";
 import { createRules } from "./game/rules";
+import { STEPS } from "./game/steps";
 import { createSound } from "./sound";
 import { createUi, shapeOf, type DayOffer } from "./ui";
 import { number, type DayResult } from "./ui/card";
@@ -81,7 +82,7 @@ function gather(isTitle: boolean): void {
 function arm(isTitle: boolean): void {
   page.sharpen(true);
   const { score } = rules.records.best;
-  ui.invite(isTitle, isTitle && score ? `Best ${number(score)}` : "", isDayOpen(isTitle) ? offer(isTitle) : null, steps());
+  ui.invite(isTitle, isTitle && score ? `Best ${number(score)}` : "", isDayOpen(isTitle) ? offer(isTitle) : null, rules.steps.done.filter(Boolean).length);
 }
 
 function offer(isTitle: boolean): DayOffer {
@@ -96,7 +97,11 @@ function dayResult(): DayResult {
   return { week: begun.map((day) => ({ ...day, score: dayOf(day.seed) })), counts: begun.at(-1)!.score === null };
 }
 
-const steps = (): number => 0;
+/** What the card says of the small feats: of several that were done in a round the hardest, and the one to try next. */
+function featsOf(): { done: string | null; next: string | null } {
+  const { fresh, next } = rules.steps, hardest = [...STEPS].reverse().find((step) => fresh.includes(step) && step.id !== "day");
+  return { done: hardest?.text ?? null, next: next?.text ?? null };
+}
 
 const places = () => placesOf(shapeOf(innerWidth, innerHeight), arena.half);
 
@@ -116,7 +121,7 @@ const flow = new Flow({
     page.sharpen(false);
     arena.do({ kind: "time", pace: 1, over: 0.1 });
     lobby.sweep(OFF.end);
-    return ui.finish({ tally: rules.tally, broken: rules.broken, before, best: rules.records.best, done: null, next: null, day: played === "daily" ? dayResult() : null }, photo.count);
+    return ui.finish({ tally: rules.tally, broken: rules.broken, before, best: rules.records.best, ...featsOf(), day: played === "daily" ? dayResult() : null }, photo.count);
   },
   gather() {
     // What the rules had ordered for later does not come any more.
@@ -222,6 +227,7 @@ function advance(real: number, gap = real): void {
   }
   for (const event of events) {
     if (event.kind === "miss" || event.kind === "ouch") lostAt = event.at;
+    if (event.kind === "step") ui.praise(event.text);
     if (event.kind === "round" && event.phase === "over") flow.over();
   }
 }

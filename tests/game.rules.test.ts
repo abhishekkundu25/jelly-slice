@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { CAST, type Kind } from "../src/game/cast.ts";
 import type { Command, GameEvent, Spot, Toss } from "../src/game/contract.ts";
 import { createRecords, seedOfDay } from "../src/game/records.ts";
-import { seasoned } from "../src/game/round.ts";
+import { seasoned, used } from "../src/game/round.ts";
 import { createRules, type Game } from "../src/game/rules.ts";
-import { COMBO, HEARTS, LATE, METER, NEW, POINTS, RUSH } from "../src/game/tuning.ts";
+import { BURRS, COMBO, HEARTS, HEAT, LATE, METER, NEW, POINTS, RUSH, WARM } from "../src/game/tuning.ts";
 
 const HALF: Spot = { x: 8, y: 5 }, FRAME = 1 / 60;
 type Of<K extends GameEvent["kind"]> = Extract<GameEvent, { kind: K }>;
@@ -131,7 +131,11 @@ describe("a round", () => {
     early.wait(0.1);
     expect(early.all("ouch")).toHaveLength(0);
     const late = table(), burr = late.until(({ hazard }) => hazard);
-    late.wait(0.6);
+    late.wait(BURRS.asleep - 0.1);
+    expect(late.all("awake")).toHaveLength(0);
+    // The first waves run slower than real time.
+    late.wait(0.3);
+    expect(late.all("awake")).toMatchObject([{ id: burr.id }]);
     late.cut([burr]);
     late.wait(0.1);
     expect(late.all("ouch")).toMatchObject([{ left: HEARTS - 1 }]);
@@ -234,7 +238,7 @@ describe("weightless", () => {
     const second = round.until((toss) => isStar(toss) && toss !== star);
     round.cut([second]);
     const burr = round.until(({ hazard }) => hazard, 5);
-    round.wait(0.5);
+    round.wait(BURRS.asleep + 0.1);
     round.cut([burr]);
     round.wait(0.05);
     expect(round.all("ouch")).toMatchObject([{ left: HEARTS }]);
@@ -354,7 +358,7 @@ describe("weightless", () => {
     return round;
   }
 
-  it("pays more for each stroke in a row that opens a whole jelly, and hardly anything for pieces", () => {
+  it("pays more for each stroke in a row that opens a whole jelly, which pieces do not end but a stroke through nothing does", () => {
     const round = floating(5), gains: number[] = [];
     const cut = (tosses: readonly Toss[]) => {
       const from = round.events.length;
@@ -369,8 +373,10 @@ describe("weightless", () => {
     cut([next()]);
     cut([first]);
     cut([next()]);
-    const [one, two, three, piece, again] = gains;
-    expect([two! - one!, three! - one!, piece, again]).toEqual([RUSH.opens, 2 * RUSH.opens, RUSH.piece, one]);
+    cut([]);
+    cut([next()]);
+    const [one, two, three, piece, four, nothing, again] = gains;
+    expect([two! - one!, three! - one!, piece, four! - one!, nothing, again]).toEqual([RUSH.opens, 2 * RUSH.opens, RUSH.piece, 3 * RUSH.opens, 0, one]);
   });
 
   it("is told with what was cut in it", () => {
@@ -399,9 +405,9 @@ it("tells how many the star would catch, for each jelly that comes while it flie
 });
 
 describe("somebody new", () => {
-  const start = (score: number) => table("main", 5, createRules({ read: () => JSON.stringify({ rounds: 2, best: { score } }), write() {} }));
+  const start = (score: number, mode = "main") => table(mode, 5, createRules(used(score)));
 
-  it("loses nothing before three were cut, and has a fuller meter, until a thousand points were made once", () => {
+  it("loses nothing before three were cut, and has a fuller meter, while a round usually brings less than a thousand points", () => {
     for (const [score, helps] of [[NEW.score - 1, true], [NEW.score, false]] as const) {
       const round = start(score);
       round.lose(round.until(ordinary, 5));
@@ -420,6 +426,62 @@ describe("somebody new", () => {
     round.wait(0.1);
     expect(round.all("miss")).toHaveLength(1);
   });
+});
+
+it("brings the star nearer with a line, more with a longer one, but not while nothing falls", () => {
+  const fills = (many: number) => {
+    const round = table("main", 3);
+    round.until((toss) => ordinary(toss) && round.air.filter(ordinary).length >= many);
+    const level = () => round.all("charge").at(-1)!.level, before = level();
+    round.cut(round.air.filter(ordinary).slice(0, many), 0.3, 0, false);
+    round.wait(0.4);
+    return level() - before;
+  };
+  expect(fills(1)).toBe(0);
+  expect(fills(2)).toBeCloseTo(METER.line, 6);
+  const round = table("main", 5);
+  round.cut([round.until(isStar)]);
+  round.wait(1.2);
+  round.cut(round.air.filter(ordinary).slice(0, 2), 0.3, 0, false);
+  round.wait(0.4);
+  expect(round.all("combo").length).toBeGreaterThan(0);
+  expect(round.all("charge").at(-1)!.level).toBe(0);
+});
+
+it("starts warmer for who has earned it, but not in the round of the day", () => {
+  const heat = (score: number, mode = "main") => {
+    const round = table(mode, 5, createRules(used(score)));
+    round.wait(0.05);
+    return round.all("heat")[0]!.level;
+  };
+  expect(heat(NEW.score)).toBe(0);
+  expect(heat(WARM.from)).toBeGreaterThan(0);
+  expect(heat(5000)).toBeGreaterThan(heat(WARM.from));
+  expect(heat(90000)).toBe(WARM.most / HEAT.waves);
+  expect(heat(90000, "daily")).toBe(0);
+});
+
+it("knows what somebody usually makes from the last three ordinary rounds", () => {
+  let text: string | null = null;
+  const records = () => createRecords({ read: () => text, write: (next) => void (text = next) });
+  const play = (score: number, mode = "main") => void records().add(mode, 7, { score, seconds: 9, line: 0, sky: 0, rushes: 0, clean: 0, cut: 0, waves: 0 });
+  expect(records().usual).toBeNull();
+  // The first round, with its lessons, is another game.
+  play(4000, "first");
+  expect(records().usual).toBeNull();
+  play(500);
+  // One lucky round, also of a day, changes nothing.
+  play(3000);
+  play(9000, "daily");
+  expect(records().usual).toBe(500);
+  play(400);
+  expect(records().usual).toBe(500);
+  play(5000);
+  play(6000);
+  expect(records().usual).toBe(5000);
+  // From before that was kept, and nonsense.
+  expect(createRecords({ read: () => "{\"best\":{\"score\":3000}}", write() {} }).usual).toBe(3000);
+  expect(createRecords({ read: () => "{\"last\":[\"x\",null,-4,2]}", write() {} }).usual).toBe(0);
 });
 
 it("sends the next wave as soon as the picture is empty", () => {

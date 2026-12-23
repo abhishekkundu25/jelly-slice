@@ -35,6 +35,8 @@ for (const name of who) {
   console.log(`  caught ${mean(all((r) => r.caught)).toFixed(1)}   lost to burrs ${((100 * losses.filter(({ to }) => to === "ouch").length) / losses.length).toFixed(0)}%   lines a minute ${((60 * mean(all((r) => r.lines))) / mean(all((r) => r.seconds))).toFixed(1)}   hearts back ${mean(all((r) => r.healed)).toFixed(1)}   sky left clear ${((100 * mean(all((r) => r.words["Clear sky"] ?? 0))) / mean(all((r) => r.rushes))).toFixed(0)}%   points from weightless ${(mean(all((r) => r.sky)) / mean(all((r) => r.rushes))).toFixed(0)} each time, ${((100 * mean(all((r) => r.sky))) / mean(all((r) => r.score))).toFixed(0)}%`);
   console.log(`  nothing whole to cut ${(100 * mean(all((r) => r.empty))).toFixed(0)}% of the time   five or more at once ${(100 * mean(all((r) => r.stormy))).toFixed(1)}%`);
   console.log(`  tossed late by ${Math.max(...all((r) => r.late)).toFixed(3)} s at most   pieces at once ${Math.max(...all((r) => r.mostPieces))}   whole ones ${Math.max(...all((r) => r.mostWhole))}`);
+  const names = all((r) => r.steps), share = (name) => Math.round((100 * names.filter((one) => one === name).length) / reports.length);
+  console.log(`  steps in % of rounds: ${[...new Set(names)].sort((a, b) => share(b) - share(a)).map((name) => `${name} ${share(name)}`).join(", ")}`);
   console.log(`  after gravity: empty after ${three(all((r) => r.falls), 2)} s, and for ${three(all((r) => r.rests), 2)} s`);
 }
 // Players of one run after the other end up in one file, for bench/rules-picture.mjs.

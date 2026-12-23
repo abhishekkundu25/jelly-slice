@@ -31,13 +31,17 @@ export interface Report {
   readonly stormy: number;
   readonly mostWhole: number;
   readonly waves: readonly string[];
+  /** The small feats that it would have been enough for. */
+  readonly steps: readonly string[];
   readonly over: boolean;
 }
 
 const FRAME = 1 / 60;
 
-/** The memory of somebody who has played for a while, so that the rules do not help any more. */
-export const seasoned: Keep = { read: () => JSON.stringify({ rounds: 9, best: { score: NEW.score } }), write() {} };
+/** The memory of somebody who has played for a while and usually makes so many points. */
+export const used = (score: number): Keep => ({ read: () => JSON.stringify({ rounds: 9, best: { score }, last: [score, score, score] }), write() {} });
+/** Gets no help, and starts cold. */
+export const seasoned = used(NEW.score);
 
 export function playRound(player: Player, seed: number, half: Spot, mode = "main", longest = 900, arena: FlatArena = createFlatArena(half), keep: Keep | undefined = seasoned): Report {
   const rules = createRules(keep);
@@ -88,6 +92,6 @@ export function playRound(player: Player, seed: number, half: Spot, mode = "main
   const { score, rushes, line } = rules.tally;
   return {
     mode, seconds, score, sky, rushes, firstRush: starts[0] ?? null, gaps: starts.slice(1).map((at, i) => at - starts[i]!), caught, cuts, line, lines,
-    losses, healed, words, idle, empty: empty / falling, stormy: storms / falling, mostWhole, waves: rules.waves, over,
+    losses, healed, words, idle, empty: empty / falling, stormy: storms / falling, mostWhole, waves: rules.waves, steps: rules.steps.fresh.map(({ id }) => id), over,
   };
 }

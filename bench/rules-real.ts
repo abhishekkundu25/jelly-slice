@@ -6,9 +6,9 @@ import { parentPort } from "node:worker_threads";
 import { asFlat } from "../src/arena/discs.ts";
 import { JellyArena } from "../src/arena/index.ts";
 import type { Spot } from "../src/game/contract.ts";
-import { playerOf, type Who } from "../src/game/players.ts";
+import { playerOf, USUAL, type Who } from "../src/game/players.ts";
 import { random } from "../src/game/random.ts";
-import { playRound, type Report } from "../src/game/round.ts";
+import { playRound, used, type Report } from "../src/game/round.ts";
 
 export interface Job {
   readonly who: Who;
@@ -16,7 +16,7 @@ export interface Job {
   readonly mode: string;
   readonly seed: number;
   readonly longest: number;
-  /** Somebody who has not made many points yet. */
+  /** Somebody who has not played an ordinary round yet. */
   readonly isNew: boolean;
 }
 
@@ -55,7 +55,7 @@ function play({ who, half, mode, seed, longest, isNew }: Job): RealReport {
     }
     return events;
   };
-  return { ...playRound(playerOf(who, random(seed, 7)), seed, half, mode, longest, arena, isNew ? { read: () => null, write() {} } : undefined), late, mostPieces, falls, rests };
+  return { ...playRound(playerOf(who, random(seed, 7)), seed, half, mode, longest, arena, isNew ? { read: () => null, write() {} } : used(USUAL[who])), late, mostPieces, falls, rests };
 }
 
 parentPort!.on("message", (job: Job) => parentPort!.postMessage(play(job)));
