@@ -8,7 +8,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="icon" href="./icon-192.png" />
+    <link rel="icon" href="./icon-48.png" />
     <link rel="apple-touch-icon" href="./icon-180.png" />
     <title>Jelly Slice</title>
     <style>
@@ -105,6 +105,7 @@
     <div id="ui"></div>
     <script>
       // Fills the jelly for every file that arrives. src/app/loading.ts takes over from there.
+      // An old browser gets here as well, and has to be told so. So nothing newer than from 2020 in here.
       (() => {
         /** How long the game takes to start on a fast computer when the files are here, in milliseconds. */
         const START = 200;
@@ -118,14 +119,14 @@
         const at = (p) => EMPTY + (FULL - EMPTY) * p;
         function full() {
           const time = performance.now() - began, next = way.findIndex(([when]) => when > time);
-          if (next < 1) return next < 0 ? way.at(-1)[1] : way[0][1];
+          if (next < 1) return way[next < 0 ? way.length - 1 : 0][1];
           const [[a, p], [b, q]] = way.slice(next - 1, next + 1);
           return p + ((q - p) * (time - a)) / (b - a);
         }
         function follow(points) {
           way = points;
           began = performance.now();
-          const [length] = way.at(-1), old = running;
+          const [length] = way[way.length - 1], old = running;
           running = [[level, 1], [bright, -1]].map(([node, side]) =>
             node.animate(way.map(([time, p]) => ({ offset: time / length, transform: `translateY(${side * at(p)}px)` })), { duration: length, fill: "both" }));
           for (const one of old) one.cancel();
@@ -147,7 +148,12 @@
           arrive: () => files.disconnect(),
           /** Call it when the game has started. From then on an error is no reason to stop. */
           stop() {
-            for (const type of ["error", "unhandledrejection"]) removeEventListener(type, fail, true);
+            try {
+              sessionStorage.removeItem(TRIED);
+            } catch (error) {
+              // Then nothing was kept either.
+            }
+            listen(removeEventListener);
           },
         });
 
@@ -160,10 +166,28 @@
           place.style.visibility = "visible";
           place.style.transform = `translate(${(width * (1 + x)) / 2 - 210 * scale}px, ${(height * (1 - y)) / 2 - 180 * scale}px) scale(${scale})`;
         }
-        function fail() {
-          loading.stop();
+        const listen = (how) => ["error", "unhandledrejection"].forEach((type) => how(type, fail, true));
+        /** How often a page whose files did not come loads itself again, and after how many milliseconds. */
+        const TRIES = 2, PAUSE = 1500, TRIED = "jelly-slice.tried";
+        function fail({ target }) {
+          // Only a file has an element. Anything else is a browser that cannot do it.
+          const isLost = target instanceof Element && (target.src || target.rel === "stylesheet");
+          loading.isLost = !!isLost;
+          listen(removeEventListener);
           follow([[0, full()], [900, 0]]);
-          message.textContent = "The jelly did not set. It needs a recent browser with WebGL 2. Reload the page to try again.";
+          if (isLost) {
+            let tried = TRIES;
+            try {
+              tried = +sessionStorage.getItem(TRIED);
+              sessionStorage.setItem(TRIED, tried + 1);
+            } catch (error) {
+              // Without a memory it could go on for ever.
+            }
+            if (tried < TRIES) return setTimeout(() => location.reload(), PAUSE);
+          }
+          message.textContent = isLost ? "The jelly did not arrive. Tap to try again." : "The jelly did not set. It needs a recent browser with WebGL 2. Tap to try again.";
+          root.style.pointerEvents = "auto";
+          root.onclick = () => location.reload();
         }
 
         // How long the rest will take is known from how long the files took that are here. This page was the first.
@@ -192,7 +216,7 @@
           plan();
         });
         addEventListener("resize", stand);
-        for (const type of ["error", "unhandledrejection"]) addEventListener(type, fail, true);
+        listen(addEventListener);
         stand();
         plan();
         files.observe({ type: "resource", buffered: true });

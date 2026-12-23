@@ -85,6 +85,12 @@ function scissor(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget 
   }
 }
 
+/** Whether anything can be drawn with more than 8 bits, or all would be black. A few old phones have WebGL 2 without that. */
+export function drawsFloats(renderer: THREE.WebGLRenderer): boolean {
+  const context = renderer.getContext();
+  return ["EXT_color_buffer_float", "EXT_color_buffer_half_float"].some((name) => context.getExtension(name));
+}
+
 export function floatTarget(width: number, height: number, options: THREE.RenderTargetOptions = {}): THREE.WebGLRenderTarget {
   return new THREE.WebGLRenderTarget(width, height, {
     type: THREE.HalfFloatType,

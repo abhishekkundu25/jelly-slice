@@ -7,7 +7,7 @@ import { HAZARD, LIQUIDS, MEDIA, mediumIndex } from "./flavours";
 import { lookThrough } from "./eye";
 import { Herd } from "./herd";
 import { grainOf, intoGrain, mediumUniforms } from "./media";
-import { clear, floatTarget, screenMesh, ScreenPass, screenShader, shader, type Uniforms } from "./passes";
+import { clear, drawsFloats, floatTarget, screenMesh, ScreenPass, screenShader, shader, type Uniforms } from "./passes";
 import { Skin } from "./skin";
 import { Lights, Spark } from "./lights";
 import type { Look } from "./look";
@@ -199,6 +199,7 @@ function tipsOf(rest: Float32Array, isWhole: boolean): Float32Array {
 /** Jelly and liquid in front of deep space, seen from `eye` metres before the plane in which the blade moves, whose trail has so many `samples`. */
 export function createSky(canvas: HTMLCanvasElement, eye: number, samples: number): Sky {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, powerPreference: "high-performance" });
+  if (!drawsFloats(renderer)) throw new Error("This GPU cannot draw the jelly");
   renderer.autoClear = false;
   const camera = new THREE.PerspectiveCamera(VERTICAL_FOV, 1, 0.2, 60);
   camera.position.set(0, 0, eye);

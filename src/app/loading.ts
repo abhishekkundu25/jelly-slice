@@ -9,6 +9,8 @@ interface Loading {
   arrive(): void;
   /** Stops waiting for errors. */
   stop(): void;
+  /** A file did not come, so the page loads itself again, or waits for a tap. */
+  isLost?: boolean;
 }
 declare global {
   interface Window {
@@ -43,6 +45,8 @@ const breathe = (): Promise<void> =>
 export async function next(part: Part): Promise<void> {
   const { loading } = window;
   if (!loading) return;
+  // The game without its styles would be no game.
+  if (loading.isLost) await new Promise(() => {});
   const now = performance.now();
   if (current < 0) {
     loading.arrive();
