@@ -323,7 +323,7 @@ void main() {
   float stretch = length(ray), eyeDistance = stretch * (front.w + uFocusZ);
   vec3 view = ray / stretch, point = uEye + view * eyeDistance;
   float straight = max(backHere.w - front.w, 0.0) * stretch;
-  vec3 aura = min(textureLod(uAura, vUv + 0.07 * front.xy, 0.0).rgb, vec3(0.5));
+  vec3 aura = min(textureLod(uAura, vUv + 0.07 * normalize(front.xyz).xy, 0.0).rgb, vec3(0.35));
   vec3 light;
 
   if (kind == DROP) {
