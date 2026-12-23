@@ -35,3 +35,11 @@ export const CLEAN = { size: 0.072, fast: 17, life: 0.42, star: 0.8, stays: 0.24
 export const TOUCH = { size: 0.34, life: 0.15, lamp: 0.42 } as const;
 /** From so far on, the blade and the cut are joined by an arc, for so long. */
 export const NICK = { far: 0.14, life: 0.066 } as const;
+/** When weight comes back: seconds in which pieces sink into the world, how bright one lights it, and how soon that is gone. */
+export const LANDING = { lasts: 1.4, power: 1.05, fades: 3.6, drops: 3, up: 5.5 } as const;
+/** Beams of the star come and go with this. */
+export const HOLD = 9;
+/** The last heart: beats in a second, and how strong. */
+export const HEART = { rate: 1.05, power: 0.75 } as const;
+/** Seconds for which the rim is gold where the best round has ended. */
+export const GOLD = 1.6;

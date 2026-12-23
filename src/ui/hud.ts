@@ -1,9 +1,10 @@
 import type { GameEvent, LiquidId, Spot } from "../game/contract";
-import { HEARTS, POINTS, SIZE, WORDS } from "../game/tuning";
+import { GRAVITY, HEARTS, POINTS, SIZE, WORDS } from "../game/tuning";
+import { sight, type Seen } from "../render";
 import { Digits } from "./digits";
 import { add } from "./dom";
 import { isCalm, jellyAt, play, spring, thud } from "./motion";
-import { Pops, type Line, type Point, type Pop, type Site } from "./pops";
+import { Pops, type Danger, type Line, type Point, type Pop, type Site } from "./pops";
 import { CRACK, HEART, STAR } from "./shapes";
 
 /** Drops of each liquid, as they look with light behind them. */
@@ -15,6 +16,14 @@ const DROPS: Record<LiquidId, string> = { cherry: "#ff3560", honey: "#ffb52e", r
 const POUR = 420, POUR_AFTER = 100;
 /** The liquid in the air goes with the blade by this part of its speed, and falls so many metres, until one has read a number. */
 const DRAWN = 0.022, FALLS = 0.5;
+/** Beams that the star has gathered fly to the meter when it is cut. */
+const BEAMS = 5, BEAM = "#ffe7a0";
+/** Seconds ahead for which a hazard must stay free of numbers. */
+const AHEAD = [0, 0.25, 0.5];
+/** The number of cuts when weight comes back: how many are worth it, how long it swells, stands and flies to the score, and how small it is before and after. */
+const FINALE = { least: 5, swells: 260, stands: 560, flies: 330, small: 0.3 } as const;
+/** How much larger than the meter something counts as behind it. */
+const BEHIND = 1.25;
 /** How long a heart takes to break. */
 const BREAKS = 500;
 /** Seconds in which a heart comes back. */
@@ -45,6 +54,8 @@ export class Hud {
   private readonly flash: HTMLElement;
   private readonly losses: HTMLElement[];
   private readonly drops: HTMLElement[][];
+  private readonly beams: HTMLElement[];
+  private readonly finale: Digits;
   private readonly pops: Pops;
 
   /** Hearts that are shown, and those there are. One that comes back is still on its way. */
@@ -60,7 +71,7 @@ export class Hud {
   private lost = 0;
   private clock = 0;
   /** The line of jellies that is being cut. */
-  private line: { count: number; pop: Pop; site: Site; until: number } | null = null;
+  private line: { count: number; pop: Pop | null; site: Site; until: number } | null = null;
   /** How large each jelly in the air is, in metres. */
   private readonly sizes = new Map<number, number>();
   /** Where the blade was last, and where it goes, one long. */
@@ -68,7 +79,14 @@ export class Hud {
   private way: Point = { x: 1, y: 0 };
   private readonly timers = new Set<{ left: number; run(): void }>();
   private starAt: Point = { x: 0, y: 0 };
+  private starSize = 0;
   private top = 0;
+  /** Jellies that the star would catch now, and where it is. */
+  private held = 0;
+  private heldAt: Spot = { x: 0, y: 0 };
+  /** Where each hazard was in the last picture, to know where it goes. */
+  private readonly feared = new WeakMap<Seen, { x: number; y: number; vx: number; vy: number }>();
+  private covered = false;
 
   constructor(parent: Element, private readonly half: () => Spot) {
     this.flash = add(parent, "flash");
@@ -96,6 +114,8 @@ export class Hud {
 
     this.pops = new Pops(pops);
     this.drops = Array.from({ length: POURS }, () => Array.from({ length: DROPS_EACH }, () => add(pops, "drop")));
+    this.beams = Array.from({ length: BEAMS }, () => add(pops, "drop beam"));
+    this.finale = new Digits(pops, "finale", "plain", "centre");
     this.reset();
     this.fit();
   }
@@ -104,6 +124,7 @@ export class Hud {
   fit(): void {
     const box = this.star.getBoundingClientRect();
     this.starAt = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    this.starSize = box.width;
     this.top = box.bottom;
   }
 
@@ -123,6 +144,7 @@ export class Hud {
   /** `real` seconds that the world went on, so that nothing comes while it stands still. */
   frame(real: number): void {
     this.clock += real;
+    if (real > 0) this.watch(real);
     if (this.line && this.clock > this.line.until) this.line = null;
     if (this.floating && this.lasts > 0) {
       // By the clock of the game, and so that it is empty at the end, whatever happens on the way.
@@ -138,8 +160,29 @@ export class Hud {
     }
   }
 
+  /** Keeps out of the way of what flies. */
+  private watch(real: number): void {
+    const half = this.half(), metre = innerHeight / (2 * half.y), dangers: Danger[] = [];
+    let covered = false;
+    for (let i = 0; i < sight.count; i++) {
+      const one = sight.all[i]!, { x, y, reach, isWhole, isHazard } = one;
+      if (!isWhole) continue;
+      const at = this.pointOf(one);
+      covered ||= Math.hypot(at.x - this.starAt.x, at.y - this.starAt.y) < (reach * metre + this.starSize / 2) / BEHIND;
+      if (!isHazard) continue;
+      const last = this.feared.get(one), near = last && Math.hypot(x - last.x, y - last.y) < 0.6, vx = near ? (x - last.x) / real : 0, vy = near ? (y - last.y) / real : 0;
+      this.feared.set(one, { x, y, vx, vy });
+      const falls = this.floating ? 0 : GRAVITY * half.y;
+      for (const t of AHEAD) dangers.push({ ...this.pointOf({ x: x + vx * t, y: y + vy * t - (falls * t * t) / 2 }), reach: reach * metre });
+    }
+    this.pops.avoid(dangers);
+    if (covered === this.covered) return;
+    this.covered = covered;
+    this.root.classList.toggle("covered", covered);
+  }
+
   hear(events: readonly GameEvent[]): void {
-    let site: Site | null = null, wasCut: Extract<GameEvent, { kind: "cut" }> | null = null;
+    let isOver = false, site: Site | null = null, wasCut: Extract<GameEvent, { kind: "cut" }> | null = null;
     for (const event of events) {
       switch (event.kind) {
         case "tossed":
@@ -160,6 +203,7 @@ export class Hud {
           break;
         case "round":
           if (event.phase === "ready") this.reset();
+          if (event.phase === "over") isOver = true;
           break;
         case "score":
           this.gain(event, site ?? this.site(event.at, this.clearOf(-1, 1)));
@@ -167,11 +211,15 @@ export class Hud {
         case "combo":
           this.combo(event.count, site ?? this.site(event.at, this.clearOf(-1, 1)));
           break;
+        case "hold":
+          this.held = Math.min(BEAMS, event.count);
+          this.heldAt = event.at;
+          break;
         case "charge":
           this.fill(event.level, wasCut);
           break;
         case "rush":
-          this.rush(event.phase, event.seconds);
+          this.rush(event.phase, event.seconds, event.cuts ?? this.skyCuts, wasCut);
           break;
         case "miss":
         case "ouch":
@@ -182,6 +230,16 @@ export class Hud {
           break;
       }
     }
+    // The card says it all now.
+    if (isOver) this.quiet();
+  }
+
+  /** Takes away what still speaks of the moment before. */
+  private quiet(): void {
+    this.line = null;
+    this.timers.clear();
+    this.pops.clear();
+    for (const one of this.finale.root.getAnimations()) one.cancel();
   }
 
   /** Pixels around a cut that the jelly may fill. */
@@ -205,9 +263,9 @@ export class Hud {
 
   /** As it is before a round. */
   reset(): void {
-    this.timers.clear();
+    this.quiet();
     this.sizes.clear();
-    this.line = null;
+    this.held = 0;
     this.score.set(0);
     this.charge = 0;
     this.floating = false;
@@ -221,24 +279,29 @@ export class Hud {
   private gain({ score, gain, word, why }: Extract<GameEvent, { kind: "score" }>, site: Site): void {
     this.score.set(score);
     if (gain > 0) play(this.score.root, isCalm() ? [] : thud(Math.min(0.3, 0.05 + gain / 400)), { duration: 420 });
-    const line = this.line, told = (text: string, size: number, tone: "word" | "combo"): Line[] => {
-      const lines: Line[] = [{ text, size: sized(size), tone }];
-      if (gain) lines.push({ text: `+${gain}`, size: 0.21, tone: "gain" });
-      return lines;
-    };
-    if (why === "line" && line) {
+    const line = this.line, isLine = why === "line" && line !== null;
+    // Weightless, the number of cuts is the only one that counts.
+    const more: Line[] = gain && (!this.floating || why === "catch") ? [{ text: `+${gain}`, size: 0.21, tone: "gain" }] : [];
+    if (isLine) {
       this.line = null;
-      this.pops.show(told(word ?? `×${line.count}`, word ? 0.34 : 0.4, word ? "word" : "combo"), line.site, word ? 1150 : 800, line.pop);
-    } else if (why === "catch") this.pops.show(told(word ?? CAUGHT, 0.34, "word"), site, 1150);
-    else if (word) this.pops.show(told(word, 0.34, "word"), site, 1050);
+      const text = word ?? `×${line.count}`;
+      if (word || !this.floating) this.pops.show([{ text, size: sized(word ? 0.34 : 0.4), tone: word ? "word" : "combo" }, ...more], line.site, word ? 1150 : 800, line.pop);
+    } else if (word || why === "catch") this.tell([{ text: word ?? CAUGHT, size: sized(0.34), tone: "word" }, ...more], site);
     // In a line only the line counts.
     else if (gain > TELL && !this.floating && !line) this.pops.show([{ text: `+${gain}`, size: 0.2, tone: "gain" }], site, 620);
   }
 
+  /** A word waits until the one before it could be read. */
+  private tell(lines: readonly Line[], site: Site): void {
+    const { wait } = this.pops;
+    if (wait > 0) this.after(wait / 1000, () => this.pops.show(lines, site, 1050));
+    else this.pops.show(lines, site, 1050);
+  }
+
   private combo(count: number, site: Site): void {
     const again = this.line?.pop ?? null;
-    // It grows with the line, up to where it would be in the way.
-    const pop = this.pops.show([{ text: `×${count}`, size: sized(Math.min(0.62, 0.3 + 0.06 * count)), tone: "combo" }], site, 750, again);
+    // It grows with the line, up to where it would be in the way. Two are nothing special where everything hangs.
+    const pop = this.floating && count < 3 ? null : this.pops.show([{ text: `×${count}`, size: sized(Math.min(0.62, 0.3 + 0.06 * count)), tone: "combo" }], site, 750, again);
     this.line = { count, pop, site, until: this.clock + LINE_LASTS };
   }
 
@@ -276,8 +339,9 @@ export class Hud {
   }
 
   /** While nothing falls, the star runs out, and tells how long it lasts. */
-  private rush(phase: "start" | "ending" | "end", seconds: number): void {
+  private rush(phase: "start" | "ending" | "end", seconds: number, cuts: number, cut: { nick: Spot } | null): void {
     if (phase === "start") {
+      this.gather(cut);
       this.floating = true;
       this.skyCuts = 0;
       this.count(0);
@@ -290,9 +354,37 @@ export class Hud {
     else {
       this.floating = false;
       this.show(this.charge, 700);
+      this.sum(cuts);
     }
     this.root.classList.toggle("floating", this.floating);
     this.root.classList.toggle("ending", phase === "ending");
+  }
+
+  /** The beams that the star had fly to the meter, which lasts longer for each. */
+  private gather(cut: { nick: Spot } | null): void {
+    const beams = this.beams.slice(0, this.held);
+    this.held = 0;
+    if (beams.length === 0) return;
+    this.pops.pour(this.pointOf(cut?.nick ?? this.heldAt), this.starAt, BEAM, beams, POUR, 0);
+    beams.forEach((_, i) => this.after((POUR + 45 * i) / 1000, () => isCalm() || play(this.star, thud(0.18), { duration: 420 })));
+  }
+
+  /** What it was good for: the number of cuts swells in the middle, and goes into the score. */
+  private sum(cuts: number): void {
+    if (cuts < FINALE.least) return;
+    const { finale, score } = this, { swells, stands, flies, small } = FINALE, all = swells + stands + flies;
+    this.pops.clear();
+    finale.set(cuts);
+    const from = this.starAt, middle = { x: innerWidth / 2, y: innerHeight * 0.42 }, box = score.root.getBoundingClientRect(), to = { x: box.x + 0.15 * box.width, y: box.y + box.height / 2 };
+    const at = (x: number, y: number, large: number, opacity = 1): Keyframe => ({ transform: `translate(${x}px, ${y}px) scale(${large})`, opacity });
+    if (isCalm()) return void play(finale.root, [at(middle.x, middle.y, 1, 0), { ...at(middle.x, middle.y, 1), offset: 0.15 }, { ...at(middle.x, middle.y, 1), offset: 0.8 }, at(middle.x, middle.y, 1, 0)], { duration: all });
+    const frames = Array.from({ length: 49 }, (_, i): Keyframe => {
+      const now = (all * i) / 48, up = jellyAt(Math.min(1, now / (swells + 0.7 * stands)), 1.6), go = Math.max(0, (now - swells - stands) / flies) ** 2;
+      const x = from.x + (middle.x - from.x) * Math.min(1, up), y = from.y + (middle.y - from.y) * Math.min(1, up);
+      return at(x + (to.x - x) * go, y + (to.y - y) * go, (small + (1 - small) * up) * (1 - go) + small * go, go > 0.96 ? 0 : 1);
+    });
+    play(finale.root, frames, { duration: all });
+    this.after(all / 1000, () => play(score.root, thud(0.42), { duration: 620 }));
   }
 
   private count(cuts: number): void {

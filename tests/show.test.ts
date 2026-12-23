@@ -3,22 +3,23 @@ import { describe, expect, test } from "vitest";
 import type { GameEvent } from "../src/game/contract";
 import { Lights, Spark } from "../src/render/lights";
 import { lookThrough } from "../src/render/eye";
-import type { Mood, Sky } from "../src/render/sky";
+import type { Landing, Mood, Sky } from "../src/render/sky";
 import { Show } from "../src/show";
 import { LIFE, NUMBERS, SAMPLES, Trail } from "../src/show/trail";
 
 const FRAME = 1 / 60;
 
-function open(): { show: Show; mood: Mood; lights: Lights; sparks: () => number } {
+function open(): { landings: Landing[]; show: Show; mood: Mood; lights: Lights; sparks: () => number } {
   const light = () => ({ at: new THREE.Vector3(), color: new THREE.Color(0) });
   const mood: Mood = {
-    clock: 0, heat: 0, calm: 0, bang: 0, gloom: 0, eye: new THREE.Vector2(), push: 0, streak: new THREE.Vector2(), lit: new THREE.Color(0),
+    clock: 0, plunge: false, hold: 0, beat: 0, gold: 0, blows: [0, 1].map(() => new THREE.Vector4(0, 0, 0, 0)), heat: 0, calm: 0, bang: 0, gloom: 0, eye: new THREE.Vector2(), push: 0, streak: new THREE.Vector2(), lit: new THREE.Color(0),
     lamps: [light(), light(), light()], breaths: [0, 1, 2].map(() => ({ at: new THREE.Vector2(), reach: 1, color: new THREE.Color(0) })),
   };
   const half = new THREE.Vector2(7, 4.5), lights = new Lights(half, SAMPLES), add = lights.add.bind(lights);
+  const landings: Landing[] = [];
   let many = 0;
   lights.add = (spark) => (many++, add(spark));
-  return { show: new Show({ mood, lights, half } as unknown as Sky), mood, lights, sparks: () => many };
+  return { landings, show: new Show({ mood, lights, half, landings } as unknown as Sky), mood, lights, sparks: () => many };
 }
 
 const cut = { kind: "cut", time: 0, id: 1, stroke: 1, at: { x: 1, y: 1 }, speed: 30, whole: 1, parts: [0.5, 0.5], depth: 1, liquid: "honey", flavour: "lime", hazard: false, spills: true, nick: { x: 1, y: 1 } } satisfies GameEvent;

@@ -183,6 +183,14 @@
 .hud.floating .hearts {
   opacity: 0.45;
 }
+/* Something flies behind it, and that matters more. */
+.hud.covered .star,
+.hud.floating.covered .sky {
+  opacity: 0.22;
+}
+.hud .star {
+  transition: opacity 0.18s;
+}
 .hud .score,
 .hud .hearts {
   transition: opacity 0.5s;
@@ -235,6 +243,16 @@
   margin: calc(-6px * var(--k));
   border-radius: 50%;
   background: radial-gradient(circle at 36% 30%, #fff 0 14%, currentColor 38%);
+}
+.pops .beam {
+  width: calc(17px * var(--k));
+  height: calc(17px * var(--k));
+  margin: calc(-8px * var(--k));
+  background: radial-gradient(circle, #fff 0 18%, currentColor 34%, transparent 70%);
+}
+.pops .finale {
+  --s: calc(0.82px * var(--k));
+  margin: calc(-78 * var(--s)) 0 0 calc(-329 * var(--s));
 }
 .flash {
   inset: 0;

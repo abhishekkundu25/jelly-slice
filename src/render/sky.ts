@@ -11,6 +11,7 @@ import { clear, floatTarget, screenMesh, ScreenPass, screenShader, shader, type 
 import { Skin } from "./skin";
 import { Lights, Spark } from "./lights";
 import type { Look } from "./look";
+import { see, sight } from "./sight";
 import { Governor } from "../app/governor";
 import mediumChunk from "./shaders/medium.glsl?raw";
 import coreChunk from "./shaders/core.glsl?raw";
@@ -19,6 +20,7 @@ import surfaceVertex from "./shaders/air/surface.vert.glsl?raw";
 import surfaceFragment from "./shaders/air/surface.frag.glsl?raw";
 import roomFragment from "./shaders/air/room.frag.glsl?raw";
 import mistFragment from "./shaders/air/mist.frag.glsl?raw";
+import worldChunk from "./shaders/air/world.glsl?raw";
 import skyChunk from "./shaders/air/sky.glsl?raw";
 import skyFragment from "./shaders/air/sky.frag.glsl?raw";
 import starVertex from "./shaders/air/star.vert.glsl?raw";
@@ -55,12 +57,31 @@ export interface Mood {
   /** Small lights that jelly catches: the tip of the blade, the last cut, and what the blade has just come over. */
   readonly lamps: readonly { readonly at: THREE.Vector3; readonly color: THREE.Color }[];
   /** Soft light behind the jelly, for a moment. */
+  /** Where something has hit the world below, in metres from the middle, and what light that gives. */
+  readonly blows: readonly THREE.Vector4[];
+  /** Whether pieces that fall sink into the world, instead of falling past it. */
+  plunge: boolean;
+  /** How many jellies the star would catch now, up to five. Each lights a beam on it. */
+  hold: number;
+  /** 0 to 1: the last heart beats in the rim of the world. */
+  beat: number;
+  /** 0 to 1: the rim is gold for a moment. */
+  gold: number;
   readonly breaths: readonly { readonly at: THREE.Vector2; reach: number; readonly color: THREE.Color }[];
+}
+
+export interface Landing {
+  readonly x: number;
+  readonly y: number;
+  readonly reach: number;
+  readonly flavour: string;
 }
 
 export interface Sky {
   readonly camera: THREE.PerspectiveCamera;
   readonly mood: Mood;
+  /** Pieces that have hit the world since somebody has last taken them out of this list. */
+  readonly landings: Landing[];
   /** What is drawn over the picture. */
   readonly lights: Lights;
   /** Call it once before the first picture, or that stalls. The browser compiles shaders from `createSky` on, so the later the shorter. */
@@ -105,9 +126,9 @@ const PATIENCE = 0.6;
 /** More pixels than this for each one of the page cannot be seen while things fly. */
 const MOST_RATIO = 2;
 const MOST_PIXELS = 4.2e6;
-const LAMPS = 3, BREATHS = 3, HALOS = 14, STARS = 170;
+const LAMPS = 3, BREATHS = 3, HALOS = 14, BLOWS = 8, STARS = 170;
 /** Of light behind what is special, see halo.frag.glsl. */
-const Halo = { Hazard: 0, Star: 1, Gold: 2, Heart: 3, Breath: 4, Whole: 5 } as const;
+const Halo = { Hazard: 0, Star: 1, Gold: 2, Heart: 3, Breath: 4, Whole: 5, Shard: 6 } as const;
 /** How far it shines, in radii. */
 const HALO_REACH = 2.6;
 /** For all jelly at once, so that no buffer has to grow while somebody plays. */
@@ -116,6 +137,10 @@ const ROOM = { vertices: 90_000, indices: 540_000 };
 const COOLS = { after: 0.45, over: 1.1, steps: 6 } as const;
 /** The life of a fresh piece. 1 is for what is whole. */
 const PIECE = 0.95;
+/** What is left of a hazard is gone after so many seconds, or one would fear it once more. */
+const CRUMBLES = 0.4;
+/** The world below: how large it is, and where its top is, in heights. */
+const WORLD = { WORLD_RADIUS: "3.4", WORLD_TOP: "-0.80" };
 const NOTHING_IN_FRONT = 100;
 /** What is seen from the eye across the picture, and at least so much from side to side. */
 const VERTICAL_FOV = 28, MIN_HORIZONTAL_TANGENT = 0.225;
@@ -131,14 +156,19 @@ interface Body {
   readonly halo: number;
   /** For each vertex how much life is in it, see COOLS. Null for what is whole. */
   readonly life: Float32Array | null;
-  /** Seconds for which it has been a piece without weight. */
+  /** Seconds for which it has been a piece without weight, or a piece of a hazard at all. */
   age: number;
+  readonly flavour: string;
+  /** Whether it was above the world in the last picture. */
+  flies: boolean;
+  /** Nothing is left to be drawn. */
+  gone: boolean;
 }
 
 /** Everything that shines or must not be touched has a light behind it. */
 function haloOf({ hazard, flavour, mould }: Look, isWhole: boolean): number {
+  if (hazard) return isWhole ? Halo.Hazard : Halo.Shard;
   if (!isWhole) return -1;
-  if (hazard) return Halo.Hazard;
   if (flavour.id === "rainbow") return Halo.Star;
   if (flavour.id === "sunset") return Halo.Gold;
   return mould === "heart" ? Halo.Heart : Halo.Whole;
@@ -176,7 +206,9 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
   clouds.draw(renderer, mist);
   clouds.dispose();
 
+  const landings: Landing[] = [];
   const mood: Mood = {
+    plunge: false, hold: 0, beat: 0, gold: 0, blows: Array.from({ length: BLOWS }, () => new THREE.Vector4(0, 0, 0, 0)),
     clock: 0, heat: 0, calm: 0, bang: 0, gloom: 0, eye: new THREE.Vector2(), push: 0, streak: new THREE.Vector2(), lit: new THREE.Color(0),
     lamps: Array.from({ length: LAMPS }, () => ({ at: new THREE.Vector3(0, 0, 1), color: new THREE.Color(0) })),
     breaths: Array.from({ length: BREATHS }, () => ({ at: new THREE.Vector2(), reach: 1, color: new THREE.Color(0) })),
@@ -210,7 +242,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     uClock: { value: 0 }, uHeat: { value: 0 }, uCalm: { value: 0 }, uBang: { value: 0 }, uPulse: { value: 0 }, uPixel: { value: 0.01 },
     uMist: { value: mist.texture }, uHalos: { value: halos }, uHaloLight: { value: haloLights },
     uEnvironment: { value: room.texture }, uToKey: { value: TO_KEY }, uRoom: { value: new THREE.Color(1, 1, 1) },
-    uGlowAt: { value: mood.lamps.map(({ at }) => at) }, uGlow: { value: mood.lamps.map(({ color }) => color) }, uGlowing: { value: false },
+    uGlowAt: { value: mood.lamps.map(({ at }) => at) }, uGlow: { value: mood.lamps.map(({ color }) => color) }, uGlowing: { value: false }, uBlows: { value: mood.blows }, uBlowing: { value: false }, uBeat: { value: 0 }, uGold: { value: 0 }, uHold: { value: 0 }, uPlunge: { value: false },
     uTexture: { value: MEDIA.map((f) => new THREE.Vector4(f.haze, f.bubbles, f.anisotropy, 1)) },
     uAura: { value: bloom[2]!.texture }, uScene: { value: behind.texture }, uFine: { value: true },
     uViewProjection: { value: new THREE.Matrix4() }, uEye: { value: camera.position }, uForward: { value: new THREE.Vector3() },
@@ -218,8 +250,8 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
   } satisfies Uniforms;
 
   const add = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthTest: false, depthWrite: false } as const;
-  const backdrop = new THREE.Scene(), space = screenMesh(screenShader(`${skyChunk}\n${skyFragment}`, shared));
-  const squares = (vertex: string, fragment: string, count: number, defines: Record<string, number> = {}) => {
+  const backdrop = new THREE.Scene(), space = screenMesh(screenShader(`${worldChunk}\n${skyChunk}\n${skyFragment}`, shared, { BLOWS, ...WORLD }));
+  const squares = (vertex: string, fragment: string, count: number, defines: Record<string, number | string> = {}) => {
     const geometry = new THREE.InstancedBufferGeometry();
     geometry.setDrawRange(0, 6);
     geometry.setIndex([0, 1, 2, 2, 1, 3]);
@@ -228,14 +260,14 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     mesh.frustumCulled = false;
     return mesh;
   };
-  const stars = squares(`precision highp float;\n${skyChunk}\n${starVertex}`, starFragment, STARS);
+  const stars = squares(`precision highp float;\n${worldChunk}\n${starVertex}`, starFragment, STARS, WORLD);
   const glows = squares(haloVertex, haloFragment, 0, { HALOS, HAZARD: Halo.Hazard, RAINBOW: Halo.Star, GOLD: Halo.Gold, BREATH: Halo.Breath, WHOLE: Halo.Whole });
   space.renderOrder = -2;
   stars.renderOrder = -1;
   backdrop.add(space, stars, glows);
 
-  const peeling = { ...shared, uPrevious: { value: null as THREE.Texture | null }, uPreviousRest: { value: null as THREE.Texture | null }, uPreviousScale: { value: new THREE.Vector2() } };
-  const surface = (defines: Record<string, number>, side: THREE.Side) => shader({ vertex: surfaceVertex, fragment: surfaceFragment, uniforms: peeling, defines, side });
+  const peeling = { ...shared, uPrevious: { value: null as THREE.Texture | null }, uPreviousRest: { value: null as THREE.Texture | null }, uPreviousScale: { value: new THREE.Vector2() }, uTargetSize: { value: new THREE.Vector2() } };
+  const surface = (defines: Record<string, number>, side: THREE.Side) => shader({ vertex: surfaceVertex, fragment: `${worldChunk}\n${surfaceFragment}`, uniforms: peeling, defines: { ...WORLD, BURR: MEDIA.indexOf(HAZARD), ...defines }, side });
   const firstFront = surface({ FRONT: 1 }, THREE.FrontSide), nextFront = surface({ FRONT: 1, BEHIND: 1 }, THREE.FrontSide), nextBack = surface({ BEHIND: 1 }, THREE.BackSide);
 
   const jellyShader = [lightChunk, toneChunk, mediumChunk, pocketsChunk, coreChunk, jellyFragment].join("\n");
@@ -282,45 +314,64 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     peeling.uPrevious.value = previous?.textures[0] ?? null;
     peeling.uPreviousRest.value = previous?.textures[1] ?? null;
     if (previous) peeling.uPreviousScale.value.set(previous.width / target.width, previous.height / target.height);
+    peeling.uTargetSize.value.set(target.width, target.height);
     clear(renderer, target, empty);
     jelly.overrideMaterial = material;
     renderer.render(jelly, camera);
   }
 
-  /** Takes the life out of the pieces, so that one finds what is still whole. */
+  /** Takes the life out of the pieces while nothing weighs anything, so that one finds what is still whole, and out of broken hazards. */
   function cool(dt: number): void {
-    if (mood.calm < 0.3) return;
     for (const [id, body] of bodies) {
-      const { life } = body;
-      if (!life || life[0] === 0) continue;
+      const { life, halo } = body, isShard = halo === Halo.Shard;
+      if (!life || life[0] === 0 || (!isShard && mood.calm < 0.3)) continue;
       body.age += dt;
-      const left = Math.ceil(COOLS.steps * Math.min(1, Math.max(0, 1 - (body.age - COOLS.after) / COOLS.over))) / COOLS.steps, now = PIECE * left;
+      const { after, over, steps } = isShard ? { after: 0, over: CRUMBLES, steps: 10 } : COOLS;
+      const now = (PIECE * Math.ceil(steps * Math.min(1, Math.max(0, 1 - (body.age - after) / over)))) / steps;
       if (Math.abs(now - life[0]!) < 1e-3) continue;
       life.fill(now);
-      herd.changeGap(id);
       moved = true;
+      if (isShard && now === 0) (body.gone = true), herd.remove(id);
+      else herd.changeGap(id);
     }
   }
 
+  /** How high a place of the picture is above the world, in heights, as in world.glsl. */
+  function aboveWorld(x: number, y: number): number {
+    const { eye: { x: ex, y: ey }, calm, bang } = mood, radius = Number(WORLD.WORLD_RADIUS);
+    return Math.hypot((x - 0.12 * ex) / half.y, y / half.y - 0.03 * ey - Number(WORLD.WORLD_TOP) + 0.75 * calm - 0.05 * bang + radius) - radius;
+  }
+
   const middle = new THREE.Vector3();
-  function placeHalos(): void {
-    let count = 0;
+  /** Finds where everything is on the picture, for the light behind it, for the page, and for the world that it hits. */
+  function look(): void {
+    let count = 0, hasStar = false;
+    sight.count = 0;
     for (const { at, reach, color } of mood.breaths) {
       if (color.r + color.g + color.b < 1e-3) continue;
       haloLights[count]!.copy(color);
       halos[count++]!.set(at.x, at.y, reach, Halo.Breath);
     }
-    for (const { halo, position } of bodies.values()) {
-      if (halo < 0 || count === HALOS || (halo === Halo.Whole && mood.calm < 0.02)) continue;
+    for (const body of bodies.values()) {
+      const { halo, position, life } = body;
+      if (body.gone) continue;
       middle.set(0, 0, 0);
-      const stride = 3 * Math.max(1, Math.floor(position.length / 3 / 200));
+      const stride = 3 * Math.max(1, Math.floor(position.length / 3 / 80));
       let many = 0, reach = 0;
       for (let i = 0; i < position.length; i += stride, many++) middle.x += position[i]!, middle.y += position[i + 1]!, middle.z += position[i + 2]!;
       middle.divideScalar(many);
       for (let i = 0; i < position.length; i += stride) reach = Math.max(reach, Math.hypot(position[i]! - middle.x, position[i + 1]! - middle.y));
-      const near = eye / (eye - middle.z);
-      halos[count++]!.set(middle.x * near, middle.y * near, HALO_REACH * reach * near, halo);
+      const near = eye / (eye - middle.z), x = middle.x * near, y = middle.y * near;
+      reach *= near;
+      see(x, y, reach, !life, halo === Halo.Hazard);
+      const flies = aboveWorld(x, y - 0.3 * reach) > 0;
+      if (mood.plunge && life && body.flies && !flies && Math.abs(x) < half.x + reach) landings.push({ x, y, reach, flavour: body.flavour });
+      body.flies = flies;
+      hasStar ||= halo === Halo.Star;
+      if (halo < 0 || halo === Halo.Shard || count === HALOS || (halo === Halo.Whole && mood.calm < 0.02)) continue;
+      halos[count++]!.set(x, y, HALO_REACH * reach, halo);
     }
+    if (!hasStar) mood.hold = 0;
     (glows.geometry as THREE.InstancedBufferGeometry).instanceCount = count;
     glows.visible = count > 0;
   }
@@ -346,6 +397,11 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     shared.uPulse.value = (clock / BEAT) % 1;
     shared.uRoom.value.setRGB(1 - 0.22 * calm, 1 + 0.1 * calm, 1 + 0.18 * calm);
     shared.uGlowing.value = lamps.some(({ color: { r, g, b } }) => r + g + b > 1e-3);
+    shared.uBlowing.value = mood.blows.some(({ y, z, w }) => y + z + w > 1e-3);
+    shared.uBeat.value = mood.beat;
+    shared.uGold.value = mood.gold;
+    shared.uHold.value = mood.hold;
+    shared.uPlunge.value = mood.plunge;
     develop.uniforms.uGloom!.value = gloom;
   }
 
@@ -368,7 +424,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     }
     setMood();
     placeEye();
-    placeHalos();
+    look();
     const [first, second] = layers as [typeof layers[0], typeof layers[0]];
     peel(first.front, null, firstFront, NOTHING_IN_FRONT);
     peel(first.back, first.front, nextBack, -NOTHING_IN_FRONT);
@@ -426,7 +482,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
   sendShaders();
 
   return {
-    camera, mood, lights, half, resize, removeBody, render,
+    camera, mood, landings, lights, half, resize, removeBody, render,
     warmUp() {
       // Without the liquid of the game. Its first picture leaves out numbers of the blocks that three.js must have seen once.
       const given = liquids;
@@ -450,11 +506,11 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
       const life = new Float32Array(kind.length).fill(isWhole ? 1 : PIECE);
       shownLiquid = -1;
       herd.add(id, { position, normal, rest, code, gap: life, indices });
-      bodies.set(id, { position, normal, halo: haloOf(look, isWhole), life: isWhole ? null : life, age: 0 });
+      bodies.set(id, { position, normal, halo: haloOf(look, isWhole), life: isWhole ? null : life, age: 0, flavour: (filling ?? flavour).id, flies: false, gone: false });
       moved = true;
     },
     updateBody(id) {
-      if (!bodies.has(id)) return;
+      if (bodies.get(id)?.gone !== false) return;
       herd.move(id);
       moved = true;
     },

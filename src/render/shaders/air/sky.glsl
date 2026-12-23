@@ -1,19 +1,12 @@
 // Deep space as the mood of the round has it. Always darker than jelly.
 uniform sampler2D uMist;
-uniform vec2 uHalf; // of the picture, in metres
-uniform vec2 uDrift; // how far the eye has moved, and with it what is far away
 uniform float uClock;
 uniform float uHeat; // 0 to 1
-uniform float uCalm; // 1 while nothing weighs anything
-uniform float uBang; // 1 when gravity comes back, then less
+uniform vec4 uBlows[BLOWS]; // where something has hit the world, and the light of that
+uniform bool uBlowing;
+uniform float uBeat; // of the last heart
+uniform float uGold; // for a moment, where the best round so far has ended
 uniform vec3 uLit; // light that the last cut has thrown into the mist
-
-// How high a place of the picture is above the world from which jellies are tossed, in heights. Weightless, it sinks away.
-float aboveWorld(vec2 at) {
-  const float RADIUS = 3.4;
-  vec2 p = at / uHalf.y - vec2(0.12 * uDrift.x / uHalf.y, 0.03 * uDrift.y - 0.80 - 0.75 * uCalm + 0.05 * uBang);
-  return length(p + vec2(0.0, RADIUS)) - RADIUS;
-}
 
 vec3 skyAt(vec2 uv) {
   vec2 p = (uv * 2.0 - 1.0) * uHalf / 9.0;
@@ -45,9 +38,19 @@ vec3 skyAt(vec2 uv) {
   // The hotter the round, the more the world below smoulders.
   float over = aboveWorld((uv * 2.0 - 1.0) * uHalf), hot = uHeat * (1.0 - uCalm), side = 0.45 + 0.55 * exp(-2.2 * pow(uv.x - 0.40, 2.0) / 0.12);
   vec3 air = mix(vec3(0.055, 0.105, 0.42), vec3(0.42, 0.055, 0.16), hot);
+  air = mix(air, vec3(0.62, 0.05, 0.13), 0.75 * uBeat) * (1.0 + 0.9 * uBeat);
   float sky = max(over, 0.0), out2 = smoothstep(-0.005, 0.005, over);
   color *= out2;
   color += side * out2 * air * (0.34 * exp(-sky * 7.0) * (0.55 + 0.9 * near.r) + 1.5 * (1.0 + 3.0 * uBang) * exp(-sky * 70.0));
   color += (1.0 - out2) * (air * side * (0.9 * exp(min(over, 0.0) * 60.0) + 0.05 * exp(min(over, 0.0) * 9.0) * (0.3 + threads)) + vec3(0.0010, 0.0012, 0.004));
+  float line = exp(-abs(over) * 90.0);
+  color += uGold * vec3(1.0, 0.62, 0.16) * (2.4 * line + 0.5 * exp(-sky * 12.0) * out2);
+  if (uBlowing) {
+    vec3 blow = vec3(0.0);
+    float x = (uv.x * 2.0 - 1.0) * uHalf.x;
+    for (int i = 0; i < BLOWS; i++) blow += uBlows[i].yzw * exp(-1.3 * (x - uBlows[i].x) * (x - uBlows[i].x));
+    // It shines up into the air, and deep into the world.
+    color += blow * (2.2 * line + out2 * 0.55 * exp(-sky * 6.5) + (1.0 - out2) * 0.40 * exp(min(over, 0.0) * 9.0) * (0.5 + threads));
+  }
   return color;
 }

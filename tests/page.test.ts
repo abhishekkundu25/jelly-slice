@@ -105,7 +105,7 @@ test("what pops up stays in the picture, beside the jelly and off the liquid tha
   const size = { width: 110, height: 44 }, room = { width: 390, height: 844 }, clear = 50;
   const gap = (at: { x: number; y: number }, x: number, y: number) => Math.hypot(Math.max(0, Math.abs(at.x - x) - 55), Math.max(0, Math.abs(at.y - y) - 22));
   for (const x of [30, 195, 360]) for (const y of [150, 400, 760]) for (const turn of [0, 0.5, 1.3, 2, 3.1, 4.5]) for (const flow of [{ x: 0, y: 0 }, { x: 30 * Math.cos(turn), y: 30 * Math.sin(turn) + 25 }]) {
-    const at = beside({ at: { x, y }, clear, way: { x: Math.cos(turn), y: Math.sin(turn) }, flow, top: 80 }, size, room);
+    const at = beside({ at: { x, y }, clear, way: { x: Math.cos(turn), y: Math.sin(turn) }, flow, top: 80 }, size, room)!;
     expect(at.x).toBeGreaterThanOrEqual(55);
     expect(at.x).toBeLessThanOrEqual(335);
     expect(at.y).toBeGreaterThanOrEqual(102);
@@ -117,8 +117,15 @@ test("what pops up stays in the picture, beside the jelly and off the liquid tha
 
 test("two things that pop up at the same place both can be read", () => {
   const size = { width: 110, height: 44 }, room = { width: 390, height: 844 }, site = { at: { x: 195, y: 400 }, clear: 50, way: { x: 1, y: 0 }, flow: { x: 10, y: 25 }, top: 80 };
-  const first = beside(site, size, room), second = beside(site, size, room, [{ ...first, ...size }]);
+  const first = beside(site, size, room)!, second = beside(site, size, room, [{ ...first, ...size }])!;
   expect(Math.abs(first.x - second.x) >= 109 || Math.abs(first.y - second.y) >= 43).toBe(true);
+});
+
+test("nothing pops up on a hazard or near one, and rather not at all", () => {
+  const size = { width: 110, height: 44 }, room = { width: 390, height: 844 }, site = { at: { x: 195, y: 400 }, clear: 50, way: { x: 1, y: 0 }, flow: { x: 0, y: 25 }, top: 80 };
+  const usual = beside(site, size, room)!, danger = { ...usual, reach: 40 }, at = beside(site, size, room, [], [danger])!;
+  expect(Math.hypot(Math.max(0, Math.abs(at.x - danger.x) - 55), Math.max(0, Math.abs(at.y - danger.y) - 22))).toBeGreaterThanOrEqual(60);
+  expect(beside(site, size, room, [], [{ ...site.at, reach: 400 }])).toBeNull();
 });
 
 test("the end tells what was best, and how close it was", () => {

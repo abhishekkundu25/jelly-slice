@@ -45,7 +45,7 @@ export function screenMesh(material: THREE.Material): THREE.Mesh {
   return mesh;
 }
 
-export function screenShader(fragment: string, uniforms: Uniforms, defines: Record<string, number> = {}, blocks: readonly THREE.UniformsGroup[] = []): THREE.RawShaderMaterial {
+export function screenShader(fragment: string, uniforms: Uniforms, defines: Record<string, number | string> = {}, blocks: readonly THREE.UniformsGroup[] = []): THREE.RawShaderMaterial {
   return shader({ vertex: fullscreenVertex, fragment, uniforms, defines, blocks, depthTest: false, depthWrite: false });
 }
 
@@ -55,7 +55,7 @@ export class ScreenPass {
   private readonly scene = new THREE.Scene();
   private readonly mesh: THREE.Mesh;
 
-  constructor(fragment: string, readonly uniforms: Uniforms, defines: Record<string, number> = {}, blocks: readonly THREE.UniformsGroup[] = []) {
+  constructor(fragment: string, readonly uniforms: Uniforms, defines: Record<string, number | string> = {}, blocks: readonly THREE.UniformsGroup[] = []) {
     this.material = screenShader(fragment, uniforms, defines, blocks);
     this.mesh = screenMesh(this.material);
     this.scene.add(this.mesh);

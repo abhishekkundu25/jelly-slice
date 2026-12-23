@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { GameEvent, Listener, LiquidId, Spot } from "../game/contract";
-import { FLAVOURS, LIQUIDS, Spark, type Sky } from "../render";
+import { FLAVOURS, LIQUIDS, Spark, type Landing, type Sky } from "../render";
 import { CLEAN } from "../game/tuning";
 import * as feel from "./feel";
 import { Trail } from "./trail";
@@ -27,6 +27,8 @@ const colorOf = (liquid: LiquidId | null, flavour: string): Rgb => COLORS.get(li
 export class Show implements Listener {
   /** No drifting, shaking or pushing of the picture, for those whom that makes sick. */
   still = false;
+  /** Real seconds into a round at which the best one so far has ended, or null. The rim of the world flashes gold there. */
+  record: number | null = null;
   private readonly trail = new Trail();
   private heat = 0;
   /** The heat of the trail, and the jellies in the stroke. */
@@ -38,6 +40,13 @@ export class Show implements Listener {
   private readonly speed = new THREE.Vector3();
   private readonly pulled = new THREE.Vector2();
   private clock = 0;
+  /** Seconds in this round, or null between two of them. */
+  private round: number | null = null;
+  private hearts = Infinity;
+  /** Jellies that the star would catch, and seconds until nothing sinks into the world any more. */
+  private hold = 0;
+  private plunges = 0;
+  private blow = 0;
   /** Points of the trail to be drawn. */
   private drawn = 0;
   private breath = 0;
@@ -97,7 +106,11 @@ export class Show implements Listener {
       case "heat":
         this.heat = event.level;
         return;
+      case "hold":
+        this.hold = Math.min(5, event.count);
+        return;
       case "rush":
+        this.hold = 0;
         this.ending = event.phase === "ending" ? this.clock : 0;
         if (event.phase === "start") {
           this.isCalm = true;
@@ -107,27 +120,34 @@ export class Show implements Listener {
         } else if (event.phase === "end") {
           this.isCalm = false;
           mood.bang = 1;
+          this.plunges = feel.LANDING.lasts;
           this.push(feel.PUSH.bang);
           this.throwEye(feel.SHAKE.bang);
           lights.add({ kind: Spark.Ring, x: 0, y: -1.1 * half.y, size: 2.6 * half.y, life: 0.7, color: [0.5, 0.65, 1], power: 0.8 });
         }
         return;
       case "miss":
+        this.hearts = event.left;
         mood.gloom = Math.max(mood.gloom, feel.GLOOM.miss);
         this.throwEye(feel.SHAKE.miss);
         lights.add({ kind: Spark.Gloom, x: event.at.x, y: Math.max(event.at.y, -half.y), size: 1.7, life: 0.6, color: ROSE, power: 0.7 });
         return;
       case "ouch":
+        this.hearts = event.left;
         this.ouch(event.at);
         return;
       case "heart":
+        this.hearts = event.left;
         lights.add({ kind: Spark.Ring, ...event.at, size: 2, life: 0.8, color: ROSE, power: 0.9 });
         this.glints(event.at, ROSE, 12, 6);
         this.breathe(event.at, 3, ROSE, 0.5);
         return;
       case "round":
+        this.round = event.phase === "start" ? 0 : null;
+        this.hold = 0;
         if (event.phase === "start") {
-          this.heat = mood.gloom = this.shake = 0;
+          this.hearts = Infinity;
+          this.heat = mood.gloom = this.shake = this.plunges = 0;
           this.isCalm = false;
         }
         return;
@@ -210,6 +230,17 @@ export class Show implements Listener {
     for (const spot of spots) this.glints(spot, color, 7, 4);
   }
 
+  /** A piece sinks into the world, which splashes and shines where that is. */
+  private land({ x, y, reach, flavour }: Landing): void {
+    const { blows } = this.sky.mood, color = colorOf(null, flavour), { power, drops, up } = feel.LANDING, much = Math.min(1.3, 0.35 + reach);
+    // What comes down near to another one adds to its light.
+    const near = blows.find((one) => Math.abs(one.x - x) < 0.6 && one.y + one.z + one.w > 0.05), one = near ?? blows[(this.blow = (this.blow + 1) % blows.length)]!;
+    // Without what is white in them, or many colours together would only be pale.
+    const { r, g, b } = new THREE.Color().setRGB(...color, THREE.SRGBColorSpace), pale = 0.75 * Math.min(r, g, b), light = (now: number, more: number) => Math.min(1.5, (near ? now : 0) + power * much * (0.05 + more - pale));
+    one.set(near ? (one.x + x) / 2 : x, light(one.y, r), light(one.z, g), light(one.w, b));
+    for (let i = 0; i < drops; i++) this.drop({ x: x + (Math.random() - 0.5) * reach, y: y - 0.4 * reach }, (Math.random() - 0.5) * 3.5, up * (0.5 + 0.7 * Math.random()), color, 0.9);
+  }
+
   private glints(at: Spot, color: Rgb, many: number, fast: number): void {
     for (let i = 0; i < many; i++) {
       const angle = (6.283 * (i + Math.random())) / many, v = fast * (0.5 + Math.random());
@@ -274,7 +305,30 @@ export class Show implements Listener {
     mood.bang = Math.max(0, mood.bang - dt / feel.BANG);
     mood.gloom = mood.gloom * fade(feel.GLOOM.clears * (mood.gloom > 0.5 ? 1 : 2), dt) - 0.02 * dt;
     if (mood.gloom < 0.01) mood.gloom = 0;
+    this.keepWorld(dt);
     this.moveEye(dt, still);
+  }
+
+  /** What the rim of the world shows. */
+  private keepWorld(dt: number): void {
+    const { mood, landings } = this.sky, { clock } = this;
+    this.plunges = Math.max(0, this.plunges - dt);
+    mood.plunge = this.plunges > 0;
+    for (const landing of landings.splice(0)) this.land(landing);
+    const left = fade(feel.LANDING.fades, dt);
+    for (const one of mood.blows) one.set(one.x, one.y * left, one.z * left, one.w * left);
+    mood.hold += (this.hold - mood.hold) * (1 - fade(feel.HOLD, dt));
+
+    // Two strokes close to each other, and a rest.
+    const beat = (clock * feel.HEART.rate) % 1, isLast = this.round !== null && this.hearts === 1 && !this.isCalm;
+    const wanted = isLast ? feel.HEART.power * Math.max(Math.exp(-9 * beat), beat > 0.24 ? 0.7 * Math.exp(-8 * (beat - 0.24)) : 0) : 0;
+    mood.beat += (wanted - mood.beat) * (1 - fade(26, dt));
+
+    mood.gold = Math.max(0, mood.gold - dt / feel.GOLD);
+    if (this.round === null) return;
+    const before = this.round;
+    this.round += dt;
+    if (this.record !== null && before < this.record && this.round >= this.record) mood.gold = 1;
   }
 
   private moveEye(dt: number, still: boolean): void {

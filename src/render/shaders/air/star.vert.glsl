@@ -1,6 +1,7 @@
 // Every star is a small square that knows its place from its number alone.
 out vec2 vAt;
 out vec3 vLight;
+uniform float uClock;
 uniform vec2 uStreak; // the way that the stars seem to have made while the picture was taken
 uniform float uPixel; // metres across
 float hash(float n) { return fract(sin(n * 91.345 + 3.7) * 47453.5453); }
