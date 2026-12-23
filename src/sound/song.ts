@@ -14,7 +14,7 @@ export class Song {
   between = false;
   private danger = Infinity;
   private hushUntil = -Infinity;
-  private nextBeat = Infinity;
+  private lastBeat = -1;
   private start = 0;
   private step = 0;
   private changes = pulse.changes[0];
@@ -31,7 +31,7 @@ export class Song {
     this.step = 0;
     this.heat = 0;
     this.floating = this.between = false;
-    this.danger = this.nextBeat = Infinity;
+    this.danger = Infinity;
   }
 
   wait(time: number) {
@@ -54,15 +54,14 @@ export class Song {
 
   hearts(left: number, time: number) {
     this.danger = left === 1 ? time : Infinity;
-    this.nextBeat = this.danger + pulse.heartPeriod;
   }
 
-  advance(now: number) {
-    // Double pulse with the last heart on the HUD. Recede after the first few beats.
-    if (now >= this.nextBeat) {
+  advance(now: number, stageTime: number) {
+    const beat = Math.floor(stageTime * pulse.heartRate);
+    if (beat !== this.lastBeat) {
+      this.lastBeat = beat;
       const age = now - this.danger;
-      this.nextBeat += (Math.floor((now - this.nextBeat) / pulse.heartPeriod) + 1) * pulse.heartPeriod;
-      if (!this.between && !this.floating && now >= this.hushUntil) {
+      if (age > pulse.heartGap && !this.between && !this.floating && now >= this.hushUntil) {
         const level = mix.heartbeat * (0.48 + 0.52 * Math.exp(-age / pulse.heartFade));
         this.out.play("heartbeat", now, level, 1, 0, 0);
       }

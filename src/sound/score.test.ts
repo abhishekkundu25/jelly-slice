@@ -289,8 +289,11 @@ it("keeps the last heart under the band, recedes and skips rests, weightless and
   const { score, out } = setup();
   score.hear([start, { kind: "ouch", left: 1, at }], 1);
   const beats = () => out.play.mock.calls.filter(n => n[0] === "heartbeat");
-  for (let i = 61; i <= 171; i++) score.hear([], i / 60);
+  for (let i = 61; i <= 180; i++) score.hear([], i / 60, i / 60 + 3);
   expect(beats()).toHaveLength(2);
+  for (const [i, beat] of beats().entries()) {
+    expect(Math.abs(beat[1] + 3 - (5 + i) / 1.05)).toBeLessThan(1 / 60);
+  }
   expect(beats()[1][2]).toBeLessThan(beats()[0][2]);
   score.hear([{ kind: "rush", phase: "start", seconds: 6.6, cuts: 0 }], 3);
   score.hear([], 4);

@@ -168,7 +168,7 @@ export class Score {
     this.clean = false;
   }
 
-  hear(events: readonly GameEvent[], time: number) {
+  hear(events: readonly GameEvent[], time: number, stageTime = time) {
     const { out, song } = this;
     const ending = events.some(e => e.kind === "round" && e.phase === "over");
     if (ending) {
@@ -324,6 +324,6 @@ export class Score {
       out.play("toss", time, mix.miss * this.whiff.speed, 1.68, this.whiff.side, 0);
       this.whiff = undefined;
     }
-    if (this.phase === "start") song.advance(time);
+    if (this.phase === "start") song.advance(time, stageTime);
   }
 }

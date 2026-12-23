@@ -4,7 +4,7 @@ The blade plays the tune. The tear follows the hand, with a low thump for size. 
 
 Cuts climb in E-flat pentatonic. The first note may wait up to 5 ms for the beat. In a fast swipe the next notes sit at least 38 ms apart, up to 160 ms behind the hand. The meter and octave make way for a run. A burr takes the first 80 ms.
 
-**Moon Jelly** opens the title and leads the band. **Skip** answers in short syncopations, **Drift** in longer spaces. Heat adds a backbeat and more motion. The band keeps time across empty waves. On one heart, a soft double pulse follows the HUD every 0.9 seconds and recedes. On the last loss the heart breaks, then the card melody enters at 700 ms.
+**Moon Jelly** opens the title and leads the band. **Skip** answers in short syncopations, **Drift** in longer spaces. Heat adds a backbeat and more motion. The band keeps time across empty waves. On one heart, a soft double pulse follows the rim of the planet at 63 beats per minute and recedes. On the last loss the heart breaks, then the card melody enters at 700 ms.
 
 A waiting star gets a rising tick for each whole target it would catch, up to five. Weightlessness trades bass and drums for sustained keys, wide echoes and ringing cuts. Three falling notes count down to the impact. The first blow stays constant. More cuts bring more pieces striking the rim from both sides, settling together on E-flat after 471 ms. The band waits for a fresh toss.
 
