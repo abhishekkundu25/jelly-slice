@@ -31,6 +31,8 @@ export interface Report {
   readonly stormy: number;
   readonly mostWhole: number;
   readonly waves: readonly string[];
+  /** The small feats that it would have been enough for. */
+  readonly steps: readonly string[];
   readonly over: boolean;
 }
 
@@ -90,6 +92,6 @@ export function playRound(player: Player, seed: number, half: Spot, mode = "main
   const { score, rushes, line } = rules.tally;
   return {
     mode, seconds, score, sky, rushes, firstRush: starts[0] ?? null, gaps: starts.slice(1).map((at, i) => at - starts[i]!), caught, cuts, line, lines,
-    losses, healed, words, idle, empty: empty / falling, stormy: storms / falling, mostWhole, waves: rules.waves, over,
+    losses, healed, words, idle, empty: empty / falling, stormy: storms / falling, mostWhole, waves: rules.waves, steps: rules.steps.fresh.map(({ id }) => id), over,
   };
 }

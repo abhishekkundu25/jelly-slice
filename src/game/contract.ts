@@ -98,6 +98,8 @@ export type GameEvent =
   | { readonly kind: "rush"; readonly phase: "start" | "ending" | "end"; readonly seconds: number; readonly cuts: number }
   /** 0 to 1: how hard the game is now. Music and picture follow it. */
   | { readonly kind: "heat"; readonly level: number }
+  /** The small feat that was next is done, see steps.ts. `text` is what it was called. */
+  | { readonly kind: "step"; readonly id: string; readonly text: string; readonly at: Spot }
   /** A heart comes back. `left` is how many there are now. */
   | { readonly kind: "heart"; readonly left: number; readonly at: Spot }
   | { readonly kind: "miss"; readonly left: number; readonly at: Spot }

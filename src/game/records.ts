@@ -1,3 +1,5 @@
+import { reached } from "./steps.ts";
+
 /** What stays after a round. The page gives a place to keep it, such as the storage of the browser. */
 export interface Keep {
   read(): string | null;
@@ -28,12 +30,14 @@ interface Kept {
   bestSeconds: number;
   /** Scores of the last few ordinary rounds, the last one at the end. */
   last: number[];
+  /** The small feats that are done, by their names. */
+  steps: string[];
   /** Best scores of single days, by the seed of the day. Only the last ones. */
   days: Record<string, number>;
 }
 
 const DAYS = 30, LAST = 3;
-const none = (): Kept => ({ rounds: 0, best: { score: 0, line: 0, sky: 0, clean: 0 }, bestSeconds: 0, last: [], days: {} });
+const none = (): Kept => ({ rounds: 0, best: { score: 0, line: 0, sky: 0, clean: 0 }, bestSeconds: 0, last: [], steps: [], days: {} });
 const count = (value: unknown) => (typeof value === "number" && value > 0 && Number.isFinite(value) ? value : 0);
 
 /** Nobody can trust what a storage gives back, so anything odd in it counts as nothing. */
@@ -47,6 +51,10 @@ function parse(text: string | null): Kept {
     // Before that was kept, the best round is all that is known. Three others are soon played.
     kept.last = (Array.isArray(found.last) ? found.last : kept.best.score ? [kept.best.score] : []).map(count).slice(-LAST);
     for (const [day, score] of Object.entries(found.days ?? {})) kept.days[day] = count(score);
+    // Names of a later version stay. What the records prove was done before there were steps.
+    const names = Array.isArray(found.steps) ? found.steps.filter((name) => typeof name === "string").slice(0, 200) : [];
+    const { line, clean, sky } = kept.best, proven = reached({ line, clean, rushes: Math.min(1, sky), day: Object.keys(kept.days).length });
+    kept.steps = [...new Set([...names, ...proven.map(({ id }) => id)])];
   } catch {
     return none();
   }
@@ -61,13 +69,17 @@ export interface Records {
   readonly bestSeconds: number | null;
   /** What somebody makes in an ordinary round now: the middle one of the last three, or the lower one of two. Null if there was none. One lucky round changes nothing. */
   readonly usual: number | null;
+  /** Names of the steps that are done, see steps.ts. */
+  readonly steps: readonly string[];
+  /** Keeps one more at once, or it would be lost with a page that is closed in the middle of a round. */
+  addStep(id: string): void;
   bestOf(mode: string, seed: number): number;
   /** Returns which records it broke. */
   add(mode: string, seed: number, tally: Tally): readonly (keyof Best)[];
 }
 
 export function createRecords(keep?: Keep): Records {
-  const kept = parse(keep?.read() ?? null);
+  const kept = parse(keep?.read() ?? null), write = () => keep?.write(JSON.stringify(kept));
   return {
     get rounds() {
       return kept.rounds;
@@ -81,6 +93,13 @@ export function createRecords(keep?: Keep): Records {
     get usual() {
       return [...kept.last].sort((a, b) => a - b)[(kept.last.length - 1) >> 1] ?? null;
     },
+    get steps() {
+      return kept.steps;
+    },
+    addStep(id) {
+      kept.steps = [...kept.steps, id];
+      write();
+    },
     bestOf: (mode, seed) => (mode === "daily" ? (kept.days[seed] ?? 0) : kept.best.score),
     add(mode, seed, tally) {
       const broken = RECORDS.filter((name) => tally[name] > kept.best[name]);
@@ -90,7 +109,7 @@ export function createRecords(keep?: Keep): Records {
       if (mode === "daily") kept.days[seed] = Math.max(kept.days[seed] ?? 0, tally.score);
       for (const old of Object.keys(kept.days).sort((a, b) => Number(a) - Number(b)).slice(0, -DAYS)) delete kept.days[old];
       kept.rounds++;
-      keep?.write(JSON.stringify(kept));
+      write();
       return broken;
     },
   };
