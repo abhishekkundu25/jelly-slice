@@ -10,8 +10,9 @@ use crate::Room;
 /// Nodes along the edge of a block, and in all of it.
 pub const EDGE: usize = 8;
 pub const NODES: usize = EDGE * EDGE * EDGE;
+/// Places for blocks along each axis. Liquid flies all over a picture that is held upright, which is 300 cells high.
 const WIDE: usize = 64;
-const HIGH: usize = 32;
+const HIGH: usize = 64;
 /// Makes the blur keep the sum.
 const BLUR: f32 = 1.0 / 4096.0;
 
@@ -44,7 +45,8 @@ impl Sheet {
 type Values = [f32; NODES];
 
 pub struct Grid {
-    /// 1 more than the number of the block at each place, or 0. The far end of it lies next to its start.
+    /// 1 more than the number of the block at each place, or 0. The far end of it lies next to its start, so a block is
+    /// only the one that is looked for if it says so itself.
     map: *mut u16,
     pub blocks: *mut Block,
     pub values: *mut Values,
@@ -124,9 +126,14 @@ impl Grid {
         (at[0] as usize % WIDE) + WIDE * ((at[1] as usize % HIGH) + HIGH * (at[2] as usize % WIDE))
     }
 
+    /// Any other block in its place would draw a line across the picture.
     #[inline(always)]
     pub unsafe fn find(&self, at: [i32; 3]) -> Option<usize> {
-        unsafe { (*self.map.add(Self::slot(at)) as usize).checked_sub(1) }
+        unsafe {
+            let known = (*self.map.add(Self::slot(at)) as usize).checked_sub(1)?;
+            let there = (*self.blocks.add(known)).at;
+            (there[0] == at[0] && there[1] == at[1] && there[2] == at[2]).then_some(known)
+        }
     }
 
     /// The block at a place, a new one if need be. The last one if there is no room, or another is there from far away.
@@ -134,10 +141,9 @@ impl Grid {
     unsafe fn block(&mut self, at: [i32; 3]) -> usize {
         unsafe {
             if let Some(known) = self.find(at) {
-                let there = (*self.blocks.add(known)).at;
-                return if there[0] == at[0] && there[1] == at[1] && there[2] == at[2] { known } else { self.most + 1 };
+                return known;
             }
-            if self.count == self.most {
+            if self.count == self.most || *self.map.add(Self::slot(at)) != 0 {
                 return self.most + 1;
             }
             let new = self.count;
