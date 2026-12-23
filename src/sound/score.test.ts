@@ -322,3 +322,14 @@ it("gives busier skies a heavier half second on the rim without moving the impac
     }
   }
 });
+
+it("gives the waiting star space but restarts the band if the star is missed", () => {
+  const { score, out } = setup();
+  score.hear([start], 0);
+  out.play.mockClear();
+  score.hear([{ kind: "hold", count: 1, at }], 0.1);
+  for (let i = 7; i < 40; i++) score.hear([], i / 60);
+  expect(out.play.mock.calls.map(n => n[0])).toEqual(["tick"]);
+  for (let i = 40; i < 82; i++) score.hear([], i / 60);
+  expect(out.play.mock.calls.some(n => n[0] === "kick")).toBe(true);
+});

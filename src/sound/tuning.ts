@@ -45,7 +45,7 @@ export const pulse = {
   scale: [0, 2, 4, 7, 9],
   steps: 0.038, latest: 0.16, meterDelay: 0.1, replyDelay: 0.052, replyGap: 0.18,
   rimStart: 0.105, rimEnd: 0.423, settle: 0.471, halfLoad: 14, rimHits: 8,
-  hold: [7, 9, 12, 14, 16], heartPeriod: 0.9, heartFade: 6,
+  hold: [7, 9, 12, 14, 16], starSpace: 0.68, heartPeriod: 0.9, heartFade: 6,
   countStep: 0.24, afterDrop: 1.1, break: 0.7, bestStep: 0.112, endStep: 0.148,
   layers: { brush: 0.12, bass: 0.25, keys: 0.27, hat: 0.3, kick: 0.46, reply: 0.48, doubles: 0.68, fill: 0.75 },
   rise: [7, 14], warning: [14, 9, 7], heart: [4, 7, 12], record: [9, 14, 19],

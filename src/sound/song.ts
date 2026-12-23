@@ -13,6 +13,7 @@ export class Song {
   floating = false;
   between = false;
   private danger = Infinity;
+  private hushUntil = -Infinity;
   private nextBeat = Infinity;
   private start = 0;
   private step = 0;
@@ -25,6 +26,7 @@ export class Song {
   constructor(private readonly out: Output, private readonly r: Random) {}
 
   begin(time: number) {
+    this.hushUntil = -Infinity;
     this.start = time;
     this.step = 0;
     this.heat = 0;
@@ -45,6 +47,11 @@ export class Song {
     return gap > 0 && gap <= pulse.snap ? time + gap : time;
   }
 
+  ray(time: number) {
+    if (time >= this.hushUntil) this.out.cancel("music", time);
+    this.hushUntil = time + pulse.starSpace;
+  }
+
   hearts(left: number, time: number) {
     this.danger = left === 1 ? time : Infinity;
     this.nextBeat = this.danger + pulse.heartPeriod;
@@ -55,7 +62,7 @@ export class Song {
     if (now >= this.nextBeat) {
       const age = now - this.danger;
       this.nextBeat += (Math.floor((now - this.nextBeat) / pulse.heartPeriod) + 1) * pulse.heartPeriod;
-      if (!this.between && !this.floating) {
+      if (!this.between && !this.floating && now >= this.hushUntil) {
         const level = mix.heartbeat * (0.48 + 0.52 * Math.exp(-age / pulse.heartFade));
         this.out.play("heartbeat", now, level, 1, 0, 0);
       }
@@ -71,7 +78,7 @@ export class Song {
 
   private beat(time: number) {
     const { r, heat, floating } = this;
-    const out = this.between ? silence : this.out;
+    const out = this.between || (!floating && time < this.hushUntil) ? silence : this.out;
     const bar = Math.floor(this.step / 16);
     const part = bar % 4;
     const i = this.step % 16;

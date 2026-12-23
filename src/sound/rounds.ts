@@ -123,7 +123,7 @@ export function script(name: string) {
     add(39.7, { kind: "lost", id: 201, time: 39.7, wasCut: true, hazard: false });
     const cuts = frames.slice(31 * 60 + 1, 39 * 60).flat().filter(e => e.kind === "cut").length;
     add(37.3, { kind: "rush", phase: "ending", seconds: 1.7, cuts });
-    add(34.8, { kind: "heart", left: 3, at: spot(0) });
+    add(39, { kind: "heart", left: 3, at: spot(0) });
     add(39, { kind: "rush", phase: "end", seconds: 0, cuts });
     add(44.1, { kind: "tossed", id: 202, time: 44.1, at: spot(-0.85), size: 1, hazard: false });
     add(46.1, { kind: "lost", id: 202, time: 46.1, wasCut: false, hazard: false });

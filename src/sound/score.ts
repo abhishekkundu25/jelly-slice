@@ -275,6 +275,7 @@ export class Score {
         case "hold": {
           const count = clamp(e.count, 0, pulse.hold.length);
           if (count > this.caught && !song.floating && time >= this.burrUntil) {
+            song.ray(time);
             out.play("tick", time, mix.tick, pitch(pulse.hold[count - 1]), pan(e.at), 3);
           }
           this.caught = count;
