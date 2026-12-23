@@ -33,8 +33,10 @@ export class Panel {
       hooks.onPress();
       hooks.onClose();
     };
-    // Beside the sheet closes it too.
-    this.root.onclick = ({ target }) => target === this.root && this.root.close();
+    // Beside the sheet closes it too. In braces, since a handler that returns false takes the click back from the switches.
+    this.root.onclick = ({ target }) => {
+      if (target === this.root) this.root.close();
+    };
   }
 
   get isOpen(): boolean {
