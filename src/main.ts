@@ -185,9 +185,9 @@ function fitted(command: Command): Command {
   return { kind: "toss", toss: { ...toss, from: move(toss.from), peak: move(toss.peak), size: toss.size * size } };
 }
 
-/** Lets the world go on by so many seconds. */
-function advance(real: number): void {
-  const happened = page.frame(real);
+/** Lets the world go on by so many seconds. The last picture was `gap` seconds ago, which can be longer. */
+function advance(real: number, gap = real): void {
+  const happened = page.frame(real, gap);
   photo.look(real);
   const answer = rules.step(real, happened);
   for (const command of answer.commands) {
@@ -281,12 +281,12 @@ function frame(now: number): void {
   const alone = flow.scene === "lobby" && flow.halted === "no" ? now - touched : 0, isSlow = alone > RESTS.slow;
   if (alone > RESTS.stop !== asleep) ui.halt((asleep = !asleep), false);
   if (asleep || (isSlow && now - last < SLOWLY)) return;
-  page.stage.rest(isSlow);
-  const real = Math.min(LONGEST, Math.max(0, (now - last) / 1000));
+  const gap = Math.max(0, (now - last) / 1000), real = Math.min(LONGEST, gap);
   last = now;
   wrong++;
   const world = flow.step(real, isDown);
-  if (world > 0) advance(world);
+  // Pictures that come late on purpose are no reason to make them simpler.
+  if (world > 0) advance(world, isSlow ? 1 / 60 : gap);
   ui.frame(real, world);
   wrong = 0;
 }

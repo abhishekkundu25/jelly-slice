@@ -21,8 +21,8 @@ export interface ArenaPage {
   halt(on: boolean): void;
   /** The blade goes there. */
   stroke(phase: "start" | "move" | "end", at: Spot): void;
-  /** Goes on by `real` seconds and draws. Returns what happened. */
-  frame(real: number): readonly GameEvent[];
+  /** Goes on by `real` seconds and draws. The last picture was `gap` seconds ago. Returns what happened. */
+  frame(real: number, gap?: number): readonly GameEvent[];
 }
 
 /** Puts an arena on a canvas and lets every pointer be a blade. The caller has the clock. */
@@ -94,10 +94,10 @@ export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[])
   return {
     arena, stage, show, stroke, sharpen, halt,
     ready: Promise.all([made, rehearsed]).then(() => {}),
-    frame(real) {
+    frame(real, gap) {
       const events = arena.step(real);
       show.hear(events, real, arena.time);
-      stage.render(real);
+      stage.render(real, gap);
       return events;
     },
   };

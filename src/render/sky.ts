@@ -94,12 +94,10 @@ export interface Sky {
   setLiquids(liquids: Liquids): void;
   /** One of the DETAILS, or null to let the frame rate choose. Takes effect at once. */
   setQuality(quality: number | null): void;
-  /** Whether pictures come less often on purpose, which is no reason to make them simpler. */
-  rest(on: boolean): void;
   /** Half of the picture in the plane of the blade, in metres. */
   readonly half: THREE.Vector2;
-  /** `dt` is real time. */
-  render(dt: number): void;
+  /** `dt` is real time. The picture gets simpler when `gap`, the seconds since the last one, is too long too often. */
+  render(dt: number, gap?: number): void;
   dispose(): void;
 }
 
@@ -236,7 +234,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
   const lights = new Lights(half, samples);
   /** Phones begin a step lower. Nobody can see that at arm's length, and it spares them the first late frames. */
   const governor = new Governor(DETAILS, PATIENCE, matchMedia("(pointer: coarse)").matches ? 1 : 0);
-  let isFree = true, rests = false;
+  let isFree = true;
   const nearest = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter } as const, bytes = { type: THREE.UnsignedByteType } as const;
   const faces = () => floatTarget(1, 1, { depthBuffer: true, count: 2, ...nearest });
   /** The first two faces that a ray meets, and those of the jelly behind them at half the size. */
@@ -426,9 +424,9 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     resize(...screen);
   }
 
-  function render(dt: number): void {
+  function render(dt: number, gap = dt): void {
     // Late because of the liquid is not late because of the picture.
-    if (isFree && !rests && governor.watch(dt, liquids?.thermostat?.isOver)) apply(governor.quality);
+    if (isFree && governor.watch(gap, liquids?.thermostat?.isOver)) apply(governor.quality);
     showLiquid();
     cool(dt);
     if (moved) {
@@ -550,7 +548,6 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
       isFree = quality === null;
       apply(quality === null ? governor.quality : DETAILS[quality]!);
     },
-    rest: (on) => void (rests = on),
     dispose() {
       canvas.removeEventListener("webglcontextrestored", restore);
       herd.dispose();
