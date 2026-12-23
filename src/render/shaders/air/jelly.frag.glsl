@@ -104,13 +104,13 @@ float phaseHg(float c, float g) {
   return (1.0 - g * g) / (4.0 * PI * d * sqrt(d));
 }
 
-Lit litAt(vec3 normal, vec3 point, vec3 dir, float len, float anisotropy, vec3 aura) {
+Lit litAt(vec3 normal, vec3 point, vec3 dir, float len, float anisotropy, float milk, vec3 aura) {
   float facing = dot(normal, uToKey);
   Lit lit;
   float phase = mix(phaseHg(dot(dir, uToKey), anisotropy), 1.0 / (4.0 * PI), 0.35);
-  lit.key = phase * mix(0.16, 1.0, smoothstep(-0.9, 0.8, facing));
+  lit.key = phase * mix(0.16, 1.0, smoothstep(-0.9, 0.8, facing)) * milk;
   lit.deep = min(len, 1.3) * mix(0.95, 0.12, smoothstep(-0.8, 0.75, facing));
-  // Milk is only as dull as its shade is grey, so its shade is lilac.
+  // Milk is only as dull as its shade is grey, so its shade is lilac, and it catches more light than its depth lets in.
   lit.sky = mix(vec3(0.075, 0.035, 0.17), vec3(0.20, 0.23, 0.36), smoothstep(-0.9, 0.8, normal.y)) + 0.6 * aura;
   lit.lamps = lampsAt(point + dir * 0.4 * len);
   return lit;
@@ -327,7 +327,7 @@ void main() {
     vec3 normal = normalize(front.xyz);
     if (dot(normal, view) > -0.03) normal = normalize(normal - (dot(normal, view) + 0.03) * view);
     vec3 back = length(backHere.xyz) > 0.2 ? normalize(backHere.xyz) : view;
-    light = liquidSeen(point, view, normal, back, straight, DROP_MEDIUM(code), log2(max(turn * 420.0, 1.0)), aura);
+    light = liquidSeen(point, view, normal, back, straight, DROP_MEDIUM(code), min(log2(max(turn * 420.0, 1.0)), 3.5), aura);
   } else {
     int core = CORE(code), flavour = MEDIUM(code); // the core is -1 where the jelly has no pocket
     float strength = frontRest.w < 0.0 ? CLEAR_STRENGTH : STRENGTH;
@@ -367,7 +367,7 @@ void main() {
       Hit hit = traceInside(point, inward, straight, min(straight * 1.8 + 0.5, 3.6));
       float jitter = 0.35 + 0.3 * interleavedNoise(gl_FragCoord.xy);
       Medium medium = Medium(uAbsorb[flavour] * strength, uScatter[flavour]);
-      Lit lit = litAt(normal, point, inward, hit.way, uTexture[flavour].z, aura);
+      Lit lit = litAt(normal, point, inward, hit.way, uTexture[flavour].z, 1.0 + 0.40 * smoothstep(1.0, 4.0, medium.scatter.g), aura);
       // Thin jelly still reads as coloured, so the first bit of the way counts for more.
       float skin = 0.45 * (1.0 - exp(-22.0 * hit.way));
       vec3 extinction = medium.absorb + 0.6 * medium.scatter, scattered, through, endRest = hit.rest + run;
@@ -386,6 +386,9 @@ void main() {
         scattered = scatterAlong(hit.way, medium, lit, uFine ? 4 : 3, jitter);
         through = exp(-extinction * (hit.way + skin));
       }
+
+      // Milk gives back so much light that it would have no shape.
+      scattered /= 1.0 + 0.42 * luminance(scattered);
 
       float blur = uTexture[flavour].x * (0.6 + 1.6 * hit.way), inner = fresnel(max(dot(inward, hit.normal), 0.0), 1.0 / IOR);
       vec3 leaving = refract(inward, -hit.normal, IOR);

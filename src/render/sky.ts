@@ -9,7 +9,9 @@ import { Herd } from "./herd";
 import { grainOf, intoGrain, mediumUniforms } from "./media";
 import { clear, floatTarget, screenMesh, ScreenPass, screenShader, shader, type Uniforms } from "./passes";
 import { Skin } from "./skin";
-import type { Look, Quality } from "./stage";
+import { Lights, Spark } from "./lights";
+import type { Look } from "./stage";
+import { Governor } from "../app/governor";
 import mediumChunk from "./shaders/medium.glsl?raw";
 import coreChunk from "./shaders/core.glsl?raw";
 import pocketsChunk from "./shaders/pockets.glsl?raw";
@@ -52,11 +54,15 @@ export interface Mood {
   readonly lit: THREE.Color;
   /** Small lights that jelly catches. */
   readonly lamps: readonly { readonly at: THREE.Vector3; readonly color: THREE.Color }[];
+  /** Soft light behind the jelly, for a moment. */
+  readonly breaths: readonly { readonly at: THREE.Vector2; reach: number; readonly color: THREE.Color }[];
 }
 
 export interface Sky {
   readonly camera: THREE.PerspectiveCamera;
   readonly mood: Mood;
+  /** What is drawn over the picture. */
+  readonly lights: Lights;
   /** Call it once before the first picture, or that stalls. The browser compiles shaders from `createSky` on, so the later the shorter. */
   warmUp(): void;
   resize(width: number, height: number, pixelRatio: number): void;
@@ -65,8 +71,11 @@ export interface Sky {
   updateBody(id: number): void;
   removeBody(id: number): void;
   setLiquids(liquids: Liquids): void;
-  /** Takes effect at once. */
-  setQuality(quality: Quality): void;
+  /** One of the DETAILS, or null to let the frame rate choose. Takes effect at once. */
+  setQuality(quality: number | null): void;
+  /** Half of the picture in the plane of the blade, in metres. */
+  readonly half: THREE.Vector2;
+  /** `dt` is real time. */
   render(dt: number): void;
   dispose(): void;
 }
@@ -77,19 +86,26 @@ interface Detail {
   readonly scale: number;
   /** Seeds, bubbles and the exact way of a ray. */
   readonly fine: boolean;
+  /** Whether the surface of liquid has fewer triangles. */
+  readonly coarse: boolean;
 }
 
-const DETAIL: Record<Quality, Detail> = {
-  high: { scale: 1, fine: true },
-  medium: { scale: 0.75, fine: true },
-  low: { scale: 0.55, fine: false },
-};
+/** From best looking to fastest. */
+const DETAILS: readonly Detail[] = [
+  { scale: 1, fine: true, coarse: false },
+  { scale: 0.8, fine: true, coarse: false },
+  { scale: 0.66, fine: false, coarse: false },
+  { scale: 0.52, fine: false, coarse: true },
+  { scale: 0.42, fine: false, coarse: true },
+];
+/** Seconds of late frames until the picture gets simpler. Nobody may play a jerky game for longer. */
+const PATIENCE = 0.6;
 /** More pixels than this for each one of the page cannot be seen while things fly. */
 const MOST_RATIO = 2;
 const MOST_PIXELS = 4.2e6;
-const LAMPS = 3, HALOS = 8, STARS = 170;
+const LAMPS = 3, BREATHS = 3, HALOS = 10, STARS = 170;
 /** Of light behind what is special, see halo.frag.glsl. */
-const Halo = { Hazard: 0, Star: 1, Gold: 2, Heart: 3 } as const;
+const Halo = { Hazard: 0, Star: 1, Gold: 2, Heart: 3, Breath: 4 } as const;
 /** How far it shines, in radii. */
 const HALO_REACH = 2.6;
 const NOTHING_IN_FRONT = 100;
@@ -124,8 +140,8 @@ function tipsOf(rest: Float32Array): Float32Array {
   return out;
 }
 
-/** Jelly and liquid in front of deep space, seen from `eye` metres before the plane in which the blade moves. */
-export function createSky(canvas: HTMLCanvasElement, eye: number): Sky {
+/** Jelly and liquid in front of deep space, seen from `eye` metres before the plane in which the blade moves, whose trail has so many `samples`. */
+export function createSky(canvas: HTMLCanvasElement, eye: number, samples: number): Sky {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, powerPreference: "high-performance" });
   renderer.autoClear = false;
   const camera = new THREE.PerspectiveCamera(VERTICAL_FOV, 1, 0.2, 60);
@@ -142,15 +158,20 @@ export function createSky(canvas: HTMLCanvasElement, eye: number): Sky {
   const mood: Mood = {
     clock: 0, heat: 0, calm: 0, bang: 0, gloom: 0, eye: new THREE.Vector2(), push: 0, streak: new THREE.Vector2(), lit: new THREE.Color(0),
     lamps: Array.from({ length: LAMPS }, () => ({ at: new THREE.Vector3(0, 0, 1), color: new THREE.Color(0) })),
+    breaths: Array.from({ length: BREATHS }, () => ({ at: new THREE.Vector2(), reach: 1, color: new THREE.Color(0) })),
   };
   const cores = new Cores(MOST_CORES), flow = new Skin(LIQUIDS.map(mediumIndex)), seams = new Seams(), herd = new Herd(), bodies = new Map<number, Body>();
   const jelly = new THREE.Scene();
   jelly.matrixWorldAutoUpdate = false;
   jelly.add(flow.mesh, herd.mesh);
-  let liquids: Liquids | null = null, shownLiquid = -1, moved = true, detail = DETAIL.high;
+  let liquids: Liquids | null = null, shownLiquid = -1, moved = true, detail = DETAILS[0]!;
   let screen: Parameters<Sky["resize"]> = [1, 1, 1];
 
-  const half = new THREE.Vector2(1, 1), halos = Array.from({ length: HALOS }, () => new THREE.Vector4());
+  const half = new THREE.Vector2(1, 1), halos = Array.from({ length: HALOS }, () => new THREE.Vector4()), haloLights = halos.map(() => new THREE.Color(0));
+  const lights = new Lights(half, samples);
+  /** Phones begin a step lower. Nobody can see that at arm's length, and it spares them the first late frames. */
+  const governor = new Governor(DETAILS, PATIENCE, matchMedia("(pointer: coarse)").matches ? 1 : 0);
+  let isFree = true;
   const nearest = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter } as const, bytes = { type: THREE.UnsignedByteType } as const;
   const faces = () => floatTarget(1, 1, { depthBuffer: true, count: 2, ...nearest });
   /** The first two faces that a ray meets, and those of the jelly behind them at half the size. */
@@ -166,7 +187,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number): Sky {
     ...mediumUniforms,
     uHalf: { value: half }, uDrift: { value: mood.eye }, uStreak: { value: mood.streak }, uLit: { value: mood.lit },
     uClock: { value: 0 }, uHeat: { value: 0 }, uCalm: { value: 0 }, uBang: { value: 0 }, uPulse: { value: 0 }, uPixel: { value: 0.01 },
-    uMist: { value: mist.texture }, uHalos: { value: halos },
+    uMist: { value: mist.texture }, uHalos: { value: halos }, uHaloLight: { value: haloLights },
     uEnvironment: { value: room.texture }, uToKey: { value: TO_KEY }, uRoom: { value: new THREE.Color(1, 1, 1) },
     uGlowAt: { value: mood.lamps.map(({ at }) => at) }, uGlow: { value: mood.lamps.map(({ color }) => color) }, uGlowing: { value: false },
     uTexture: { value: MEDIA.map((f) => new THREE.Vector4(f.haze, f.bubbles, f.anisotropy, 1)) },
@@ -187,7 +208,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number): Sky {
     return mesh;
   };
   const stars = squares(`precision highp float;\n${skyChunk}\n${starVertex}`, starFragment, STARS);
-  const glows = squares(haloVertex, haloFragment, 0, { HALOS, HAZARD: Halo.Hazard, STAR: Halo.Star, GOLD: Halo.Gold });
+  const glows = squares(haloVertex, haloFragment, 0, { HALOS, HAZARD: Halo.Hazard, RAINBOW: Halo.Star, GOLD: Halo.Gold, BREATH: Halo.Breath });
   space.renderOrder = -2;
   stars.renderOrder = -1;
   backdrop.add(space, stars, glows);
@@ -253,6 +274,11 @@ export function createSky(canvas: HTMLCanvasElement, eye: number): Sky {
   const middle = new THREE.Vector3();
   function placeHalos(): void {
     let count = 0;
+    for (const { at, reach, color } of mood.breaths) {
+      if (color.r + color.g + color.b < 1e-3) continue;
+      haloLights[count]!.copy(color);
+      halos[count++]!.set(at.x, at.y, reach, Halo.Breath);
+    }
     for (const { halo, position } of bodies.values()) {
       if (halo < 0 || count === HALOS) continue;
       middle.set(0, 0, 0);
@@ -292,7 +318,17 @@ export function createSky(canvas: HTMLCanvasElement, eye: number): Sky {
     develop.uniforms.uGloom!.value = gloom;
   }
 
-  function render(): void {
+  function apply(step: Detail): void {
+    detail = step;
+    shared.uFine.value = step.fine;
+    if (liquids) liquids.coarse = step.coarse;
+    shownLiquid = -1;
+    resize(...screen);
+  }
+
+  function render(dt: number): void {
+    // Late because of the liquid is not late because of the picture.
+    if (isFree && governor.watch(dt, liquids?.thermostat?.isOver)) apply(governor.quality);
     showLiquid();
     if (moved) {
       for (const id of seams.update()) herd.changeGap(id);
@@ -324,6 +360,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number): Sky {
       bloomUp.draw(renderer, bloom[i - 1]!);
     }
     develop.draw(renderer, null);
+    if (lights.prepare()) renderer.render(lights.scene, camera);
   }
 
   /** The first use of a shader waits until it is compiled. So all are sent off before anything is drawn. */
@@ -338,7 +375,9 @@ export function createSky(canvas: HTMLCanvasElement, eye: number): Sky {
       renderer.compile(scene, view);
       for (const [mesh, material] of own) mesh.material = material;
     };
-    render();
+    lights.setTrail(new Float32Array(4 * samples), samples);
+    render(0);
+    renderer.compile(lights.scene, camera);
     renderer.render = draw;
     renderer.getContext().flush();
   }
@@ -351,15 +390,19 @@ export function createSky(canvas: HTMLCanvasElement, eye: number): Sky {
     moved = true;
   }
 
+  apply(governor.quality);
   sendShaders();
 
   return {
-    camera, mood, resize, removeBody, render,
+    camera, mood, lights, half, resize, removeBody, render,
     warmUp() {
       // Without the liquid of the game. Its first picture leaves out numbers of the blocks that three.js must have seen once.
       const given = liquids;
       liquids = null;
-      render();
+      lights.setTrail(new Float32Array(4 * samples), samples);
+      lights.add({ kind: Spark.Ring, x: 0, y: 0, size: 0, life: 1e-3, color: [0, 0, 0] });
+      render(0);
+      lights.setTrail(new Float32Array(0), 0);
       liquids = given;
     },
     addBody(id, shape, deformed, look) {
@@ -384,18 +427,16 @@ export function createSky(canvas: HTMLCanvasElement, eye: number): Sky {
     },
     setLiquids(all) {
       liquids = all;
-      all.coarse = detail === DETAIL.low;
+      all.coarse = detail.coarse;
       shownLiquid = -1;
     },
     setQuality(quality) {
-      detail = DETAIL[quality];
-      shared.uFine.value = detail.fine;
-      if (liquids) liquids.coarse = detail === DETAIL.low;
-      shownLiquid = -1;
-      resize(...screen);
+      isFree = quality === null;
+      apply(quality === null ? governor.quality : DETAILS[quality]!);
     },
     dispose() {
       herd.dispose();
+      lights.dispose();
       for (const mesh of [flow.mesh, space, stars, glows]) mesh.geometry.dispose();
       for (const { material } of [space, stars, glows]) (material as THREE.Material).dispose();
       for (const material of [firstFront, nextFront, nextBack]) material.dispose();

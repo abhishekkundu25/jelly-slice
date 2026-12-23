@@ -74,6 +74,7 @@ function frame(now: number): void {
   for (const command of answer.commands) arena.do(command);
   const all = [...happened, ...answer.events];
   sound.hear(all, real);
+  page.show.hear(answer.events, 0);
   show(all);
 }
 requestAnimationFrame(frame);
