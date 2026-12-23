@@ -160,6 +160,12 @@ export const HEAT = {
   fastest: 1.45,
 } as const;
 
+/**
+ * A set of waves has a face: a few looks, and two patterns that come back, so that one knows them by the end of it. Which of
+ * the two comes at each beat of the swell. The one in the middle is any other.
+ */
+export const SETS = { order: [0, 1, 0, -1, 1, 0], least: 5 } as const;
+
 export const WAVES = {
   /** The time that the arena gets to prepare one. */
   lead: 0.3,

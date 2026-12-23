@@ -51,7 +51,19 @@ export const FILLING: LiquidId = "cherry";
 /** Kinds that may be filled when a wave asks for it. */
 export const FILLABLE: readonly Kind[] = ["plain", "small", "octopus", "bunny"];
 
-export const dress = (kind: Kind, dice: Random): { mould: MouldId; flavour: string } => ({
-  mould: dice.pick(CAST[kind].moulds),
-  flavour: dice.pick(CAST[kind].flavours),
+/** What the ordinary jellies of some waves have in common, so that one can say what these were like. */
+export interface Face {
+  readonly moulds: readonly MouldId[];
+  readonly flavours: readonly string[];
+}
+
+export const faceOf = (dice: Random): Face => ({
+  moulds: dice.shuffle(CAST.plain.moulds).slice(0, 2),
+  flavours: dice.shuffle(CAST.plain.flavours).slice(0, dice.chance(0.5) ? 2 : 3),
 });
+
+/** All others keep their own looks, by which one knows them. */
+export const dress = (kind: Kind, dice: Random, face: Face | null = null): { mould: MouldId; flavour: string } => {
+  const { moulds, flavours } = (kind === "plain" && face) || CAST[kind];
+  return { mould: dice.pick(moulds), flavour: dice.pick(flavours) };
+};
