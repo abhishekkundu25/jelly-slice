@@ -4,11 +4,6 @@ int codeOf(float packed) { return int(abs(packed) + 0.5) - 1; }
 #define KIND(code) ((code) & 3)
 // Of loose liquid, which has no pocket.
 #define DROP_MEDIUM(code) (((code) >> 2) & 31)
-#ifdef AIRBORNE
-// There are many pockets in the sky, so the number of one takes the place of the medium, which the pocket knows itself.
+// There are many pockets, so the number of one takes the place of the medium, which the pocket knows itself.
 #define CORE(code) ((code) >= 1024 ? ((code) - 1024) >> 2 : -1)
 #define MEDIUM(code) ((code) >= 1024 ? JELLY(CORE(code)) : ((code) >> 2) & 31)
-#else
-#define MEDIUM(code) (((code) >> 2) & 31)
-#define CORE(code) ((((code) >> 7) & 15) - 1)
-#endif

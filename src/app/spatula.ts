@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { ToolVisual } from "../render";
+import type { ToolVisual } from "./stage";
 import { vec3 } from "./lab";
 import type { Bench, Tool } from "./tool";
 

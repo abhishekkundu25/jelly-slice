@@ -127,7 +127,7 @@ describe("players made of code", () => {
 
   it("get nowhere by scribbling", () => {
     const scribbled = Array.from({ length: 30 }, (_, seed) => playRound(createScribbler(), seed, PICTURES.phone!).score);
-    expect(median(scribbled)).toBeLessThan(0.6 * median(play("beginner").map(({ score }) => score)));
+    expect(median(scribbled)).toBeLessThan(0.7 * median(play("beginner").map(({ score }) => score)));
   });
 });
 

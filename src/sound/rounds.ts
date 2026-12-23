@@ -3,7 +3,7 @@ import { random } from "./random";
 import { pulse, themes, touch } from "./tuning";
 
 export function script(name: string) {
-  const lengths: Record<string, number> = { round: 60, cuts: 17, combo: 5, storm: 3, grades: 14 };
+  const lengths: Record<string, number> = { round: 60, cuts: 17, combo: 5, storm: 3, grades: 14, star: 10 };
   const seconds = Object.hasOwn(themes, name) ? 19 : lengths[name] ?? 7;
   const frames = Array.from({ length: seconds * 60 }, (): GameEvent[] => []);
   const r = random(5678);
@@ -50,11 +50,16 @@ export function script(name: string) {
     }
     for (let i = 0; i < 8; i++) strike(2 + i * 0.18, i + 6, 2, (i - 3.5) * 0.72, 1 + i % 2);
     add(3.32, { kind: "combo", count: 8, at: spot(2.5) });
+  } else if (name === "star") {
+    for (let i = 1; i <= 5; i++) add(i * 0.32, { kind: "hold", count: i, at: spot(i - 3) });
+    for (const [i, cuts] of [0, 5, 24, 64].entries()) {
+      add(2.5 + i * 2, { kind: "rush", phase: "end", seconds: 0, cuts });
+    }
   } else if (name === "storm") {
     add(0, start);
     add(0, { kind: "heat", level: 1 });
     for (let i = 0; i < 20; i++) strike(1, i + 1, 1, 0);
-    add(1, { kind: "rush", phase: "end", seconds: 0 });
+    add(1, { kind: "rush", phase: "end", seconds: 0, cuts: 64 });
   } else if (name === "end" || name === "best") {
     add(0, start);
     add(0, { kind: "heat", level: 0.9 });
@@ -105,14 +110,21 @@ export function script(name: string) {
     add(13.2, { kind: "stroke", phase: "end", at: spot(2), stroke: 130, time: 13.2 });
     add(28.6, { kind: "charge", level: 0.82 });
     add(29, { kind: "charge", level: 1 });
-    add(30.1, { kind: "tossed", id: 201, time: 30.1, at: spot(0), size: 1, hazard: false });
+    add(29.1, { kind: "tossed", id: 201, time: 29.1, at: spot(0), size: 1, hazard: false });
+    for (let i = 1; i <= 5; i++) {
+      const at = { x: 0.25, y: 1.5 }, time = 29.1 + i * 0.28, id = 202 + i;
+      add(time, { kind: "tossed", id, time, at: { x: i - 3, y: -2 }, size: 0.7, hazard: false });
+      add(time, { kind: "hold", at, count: i });
+      add(39.8, { kind: "lost", id, time: 39.8, wasCut: false, hazard: false });
+    }
     strike(31, 201, 180, 0);
     add(31, { kind: "charge", level: 0 });
-    add(31, { kind: "rush", phase: "start", seconds: 8 });
+    add(31, { kind: "rush", phase: "start", seconds: 8, cuts: 0 });
     add(39.7, { kind: "lost", id: 201, time: 39.7, wasCut: true, hazard: false });
-    add(37.3, { kind: "rush", phase: "ending", seconds: 1.7 });
+    const cuts = frames.slice(31 * 60 + 1, 39 * 60).flat().filter(e => e.kind === "cut").length;
+    add(37.3, { kind: "rush", phase: "ending", seconds: 1.7, cuts });
     add(39, { kind: "heart", left: 3, at: spot(0) });
-    add(39, { kind: "rush", phase: "end", seconds: 0 });
+    add(39, { kind: "rush", phase: "end", seconds: 0, cuts });
     add(44.1, { kind: "tossed", id: 202, time: 44.1, at: spot(-0.85), size: 1, hazard: false });
     add(46.1, { kind: "lost", id: 202, time: 46.1, wasCut: false, hazard: false });
     add(46.1, { kind: "miss", left: 2, at: spot(-0.85) });

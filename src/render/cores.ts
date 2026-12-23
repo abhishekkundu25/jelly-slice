@@ -6,8 +6,8 @@ import type { Grid } from "../liquid/inside";
 import { mediumIndex, type Flavour } from "./flavours";
 import type { Grain } from "./media";
 
-/** No more pieces show their pocket at once. On the table the number of one has only four bits in the code of a vertex. */
-export const MOST_CORES = 48, MOST_ON_TABLE = 15;
+/** No more pieces show their pocket at once. */
+export const MOST_CORES = 48;
 /** Different pockets among them: one for each mould and grain. */
 export const MOST_MOULDS = 12;
 /** Corners of the grids of all open pockets together. A block of uniforms is sure to hold this many bytes. */
@@ -40,7 +40,7 @@ export class Cores {
   private readonly slots = new Map<number, Slot>();
   private readonly formNames: (string | null)[] = Array.from({ length: MOST_MOULDS }, () => null);
 
-  constructor(private readonly most: number) {
+  constructor() {
     for (const matrix of [...this.forms, ...this.states]) this.block.add(new THREE.Uniform(matrix));
     for (const part of this.parts) this.shares.add(part);
   }
@@ -51,7 +51,7 @@ export class Cores {
     let slot = 0;
     while (taken.has(slot)) slot++;
     const form = this.formOf(mould, grain);
-    if (slot >= this.most || form < 0) return 0;
+    if (slot >= MOST_CORES || form < 0) return 0;
     this.slots.set(id, { slot, form, grain, medium: mediumIndex(liquid), jelly });
     return slot + 1;
   }

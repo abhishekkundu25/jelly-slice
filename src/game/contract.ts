@@ -75,6 +75,8 @@ export type GameEvent =
     }
   /** The blade is over a jelly that it has not cut yet, fast enough to do so. Once for each jelly and stroke. */
   | { readonly kind: "touch"; readonly time: number; readonly id: JellyId; readonly at: Spot; readonly speed: number }
+  /** The blade went through a piece that is too small to be cut, and it is gone. That pays nothing. */
+  | { readonly kind: "burst"; readonly time: number; readonly id: JellyId; readonly at: Spot; readonly liquid: LiquidId | null; readonly flavour: string }
   | { readonly kind: "gush"; readonly time: number; readonly at: Spot; readonly liquid: LiquidId; readonly strength: number }
   /** It has left the picture for good. */
   | { readonly kind: "lost"; readonly time: number; readonly id: JellyId; readonly wasCut: boolean; readonly hazard: boolean }
@@ -91,7 +93,7 @@ export type GameEvent =
   /** The star flies, and there are so many whole jellies now that it would catch. Each makes weightless longer. */
   | { readonly kind: "hold"; readonly count: number; readonly at: Spot }
   /** `cuts` is what was cut in it so far. */
-  | { readonly kind: "rush"; readonly phase: "start" | "ending" | "end"; readonly seconds: number; readonly cuts?: number }
+  | { readonly kind: "rush"; readonly phase: "start" | "ending" | "end"; readonly seconds: number; readonly cuts: number }
   /** 0 to 1: how hard the game is now. Music and picture follow it. */
   | { readonly kind: "heat"; readonly level: number }
   /** A heart comes back. `left` is how many there are now. */

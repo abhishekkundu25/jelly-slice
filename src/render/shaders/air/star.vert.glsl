@@ -1,6 +1,8 @@
 // Every star is a small square that knows its place from its number alone.
 out vec2 vAt;
 out vec3 vLight;
+uniform float uClock;
+uniform float uPush;
 uniform vec2 uStreak; // the way that the stars seem to have made while the picture was taken
 uniform float uPixel; // metres across
 float hash(float n) { return fract(sin(n * 91.345 + 3.7) * 47453.5453); }
@@ -10,6 +12,7 @@ void main() {
   vec2 room = 1.15 * uHalf, home = vec2(hash(id), hash(id + 0.7)) * 2.0 - 1.0;
   float open = mix(1.0, 0.86 + 0.24 * deep, uCalm), near = mix(0.10, 0.55, deep * deep);
   vec2 at = mod(home * room * open - uDrift * near + room, 2.0 * room) - room;
+  at *= 1.0 + 0.16 * near * uPush;
   vec2 corner = vec2(gl_VertexID & 1, (gl_VertexID >> 1) & 1) * 2.0 - 1.0;
   float reach = max(mix(0.030, 0.105, size), 1.6 * uPixel);
   vec2 streak = uStreak * near;

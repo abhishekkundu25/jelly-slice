@@ -33,7 +33,7 @@ export const POINTS = {
   small: 15,
   gold: 100,
   /** For cuts through its pieces, the second cut first. The last number counts for all that follow. */
-  piece: [4, 5, 6, 7, 8],
+  piece: [2, 3, 4, 5, 6],
   /** A jelly pays for no more cuts than this, so that nobody minces one while the others fall. */
   cuts: 7,
   /** The pieces of an octopus and of a giant are worth more. */
@@ -52,6 +52,8 @@ export const COMBO = {
   pays: [30, 90, 200, 400, 700],
   /** A blade that stays down starts a new combo after so long without a jelly. Scribbling is not a line. */
   gap: 0.3,
+  /** After the blade was lifted. A cut can come a little later than the hand, and moves the end of the line by as much. */
+  release: 0.06,
 } as const;
 
 export const CLEAN = {
@@ -80,6 +82,9 @@ export const METER = {
   hanging: 0.4,
 } as const;
 
+/** Until somebody has made so many points once, falling costs nothing before so many were cut, and the meter starts higher. */
+export const NEW = { score: 1000, cuts: 3, meter: 0.6 } as const;
+
 /** Weightless. */
 export const RUSH = {
   seconds: 4.6,
@@ -90,8 +95,14 @@ export const RUSH = {
   ending: 1.7,
   /** Whole jellies in it. */
   finale: 6,
-  /** The first cut through a piece pays 1, the second 2, and so on up to this. */
-  longest: 15,
+  /**
+   * Strokes in a row that each open a whole jelly pay more and more: nothing extra for the first, so much for the second,
+   * twice that for the third, up to `longest` times. A stroke that opens none ends the row, so that aiming pays and
+   * swinging does not. Cuts through pieces pay only `piece`.
+   */
+  opens: 15,
+  longest: 6,
+  piece: 1,
   /** No whole jelly left at the end, after at least so many cuts: a heart comes back, or points if all are there. */
   clearCuts: 15,
   clearBonus: 150,
@@ -99,8 +110,11 @@ export const RUSH = {
   count: 4,
   /** The moment of silence at the start: how slow, for how long, and back to normal over how long. */
   hush: { pace: 0.3, over: 0.08, hold: 0.12, back: 0.45 },
-  /** Until the next wave, after gravity has come back. */
-  after: 1.1,
+  /** Until the next wave is ordered at the earliest, after gravity has come back. */
+  after: 0.8,
+  /** All of it falls out of the picture first. Then the sky stays empty for so many real seconds, but nobody waits longer than `patience` for the last piece. */
+  rest: 0.5,
+  patience: 2.4,
   /** Words from so many caught. */
   fullSky: 4,
 } as const;
@@ -108,7 +122,7 @@ export const RUSH = {
 /** The star that starts it. */
 export const STAR = {
   /** The top of its way. It comes first and stays longest, and the sky fills up below it. */
-  height: 0.8,
+  height: 0.55,
   /** Until the first of the others enters, and between them. Who cuts it at once catches one or two. */
   ahead: 0.35,
   beat: 0.36,
@@ -118,7 +132,7 @@ export const STAR = {
 
 export const HEAT = {
   /** Waves until it is full. */
-  waves: 76,
+  waves: 56,
   /** What a wave adds in the round of a day, for everybody alike. */
   daily: 1.35,
   /** What it adds in other rounds: when a heart was lost in it, when not, and when more than half of it was cut in lines. */
@@ -148,6 +162,9 @@ export const WAVES = {
   hurt: 0.8,
   /** Whole jellies that may still fly when the next wave comes, from this heat on. */
   overlap: [0.3, 0.55, 0.8],
+  /** After so many waves in a row whose last jelly was cut on its way up, the next one comes while so many more still fly. */
+  quick: 2,
+  storm: 2,
   /** At once, burrs too. The arena can do no more. */
   mostWhole: 6,
   /** Exactly one surprise in so many waves. */

@@ -25,12 +25,15 @@ export function createSound(seed = Math.floor(Math.random() * 2 ** 32)): Sound {
   let score: Score | undefined;
   let background = false;
   let paused = false;
+  let stageTime = 0;
   let preview: "music" | "effects" | undefined;
   let pendingButton = false;
   const pending = new Map<string, GameEvent>();
 
   // Keep state across a call, without playing every missed swipe on return.
-  function hear(batch: readonly GameEvent[]) {
+  function hear(batch: readonly GameEvent[], dt = 0) {
+    // The rim starts pulsing on the picture clock, which runs even before unlock.
+    if (!paused) stageTime += Math.min(dt, 1 / 20);
     if (paused && preview && ctx?.state === "running" && mixer && !background) {
       mixer.preview(preview, levels[preview], ctx.currentTime);
       preview = undefined;
@@ -44,14 +47,14 @@ export function createSound(seed = Math.floor(Math.random() * 2 ** 32)): Sound {
     }
     const now = mixer.frame(ctx.currentTime);
     if (pending.size) {
-      score.hear([...pending.values()], now);
+      score.hear([...pending.values()], now, stageTime);
       pending.clear();
     }
     if (pendingButton) {
       score.button(now);
       pendingButton = false;
     }
-    score.hear(batch, now);
+    score.hear(batch, now, stageTime);
     mixer.flush();
   }
 

@@ -253,7 +253,7 @@ export class Mixer implements Output {
     const end = at + this.bank[name][index].length / (speed * rate);
     const id = this.next++;
     const music = name === "keys" || name === "lead" || name === "bass" || name === "cloud" ||
-      name === "kick" || name === "hat" || name === "brush";
+      name === "kick" || name === "hat" || name === "brush" || name === "heartbeat";
     const start = { id, name, index, at, gain: level, speed, pan, bus: music ? 0 : 1, pos: 0 };
     const voice: Voice = { start, end, rank, part: music ? "music" : part };
     this.voices.push(voice);

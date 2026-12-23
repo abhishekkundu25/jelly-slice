@@ -29,10 +29,13 @@ export class Score {
   private stroke = -1;
   private fast = 0;
   private charged = false;
+  private caught = 0;
   private pour = -Infinity;
   private splash = -Infinity;
   private hurt = -Infinity;
   private contact = -Infinity;
+  private popped = -Infinity;
+  private hitCrumb = false;
   private reply = -Infinity;
   private lastSnap = -Infinity;
   private crowd = 0;
@@ -61,10 +64,11 @@ export class Score {
   private reset(time: number) {
     this.out.quiet(time);
     this.flying.clear();
-    this.pickup = this.burrUntil = this.contact = this.reply = -Infinity;
+    this.hitCrumb = false;
+    this.popped = this.pickup = this.burrUntil = this.contact = this.reply = -Infinity;
     this.pour = this.splash = this.hurt = this.lastSnap = -Infinity;
     this.breakChain();
-    this.fast = this.crowd = 0;
+    this.fast = this.crowd = this.caught = 0;
     this.charged = this.record = false;
     this.whiff = undefined;
     this.song.begin(time);
@@ -138,6 +142,27 @@ export class Score {
     }
   }
 
+  private land(time: number, cuts: number) {
+    this.pickup = time + pulse.afterDrop;
+    this.song.wait(time);
+    const out = this.out;
+    out.cancel("water", time);
+    out.play("fall", time, mix.fall, 1, 0, 5);
+    if (cuts <= 0) return;
+
+    // Keep the impact clear. The pieces hit from both sides, quicker and lower, then meet.
+    const mass = cuts / (cuts + pulse.halfLoad);
+    const hits = 2 + Math.round(pulse.rimHits * mass);
+    for (let i = 0; i < hits; i++) {
+      const u = i / (hits - 1);
+      const at = pulse.rimStart + (pulse.rimEnd - pulse.rimStart) * (u + 0.36 * u * (1 - u));
+      const side = (i % 2 ? -1 : 1) * (0.74 - 0.53 * u);
+      const speed = 1.42 - 0.43 * u - 0.36 * mass;
+      out.play("rim", time + at, mix.rim * (0.34 + mass) * (1 - 0.28 * u), speed, side, 3);
+    }
+    out.play("settle", time + pulse.settle, mix.settle * (0.24 + mass), 1, 0, 4);
+  }
+
   private breakChain() {
     this.last = -Infinity;
     this.stroke = -1;
@@ -146,7 +171,7 @@ export class Score {
     this.clean = false;
   }
 
-  hear(events: readonly GameEvent[], time: number) {
+  hear(events: readonly GameEvent[], time: number, stageTime = time) {
     const { out, song } = this;
     const ending = events.some(e => e.kind === "round" && e.phase === "over");
     if (ending) {
@@ -195,7 +220,10 @@ export class Score {
           break;
         case "lost":
           this.flying.delete(e.id);
-          if (!this.flying.size && !song.floating && !events.some(other => other.kind === "tossed")) song.wait(time);
+          if (!this.flying.size && !song.floating && !events.some(other => other.kind === "tossed")) {
+            this.caught = 0;
+            song.wait(time);
+          }
           if (e.hazard && !e.wasCut) out.play("toss", time, mix.miss, 0.69, 0, 1);
           break;
         case "cut":
@@ -203,9 +231,17 @@ export class Score {
           opened = e.spills;
           this.cut(e, time);
           break;
+        case "burst":
+          this.whiff = undefined;
+          this.hitCrumb = true;
+          if (time >= this.burrUntil && time - this.popped >= touch.burstGap) {
+            this.popped = time;
+            out.play("plain", time, mix.burst, touch.burstSpeed + this.r() * touch.spread, pan(e.at), 1);
+          }
+          break;
         case "touch":
           if (time >= this.burrUntil && e.speed <= touch.slow && time - this.contact >= touch.contactGap && !this.flying.get(e.id)?.hazard &&
-              !events.some(other => other.kind === "cut" && other.id === e.id)) {
+              !events.some(other => (other.kind === "cut" || other.kind === "burst") && other.id === e.id)) {
             this.contact = time;
             out.play("contact", time, mix.contact, 0.81 + pace(e.speed), pan(e.at), 0);
           }
@@ -218,10 +254,11 @@ export class Score {
         case "stroke":
           if (e.phase === "end") {
             out.blade(time, 0, pan(e.at));
-            if (time >= this.burrUntil && this.stroke !== e.stroke && this.fast > touch.miss) {
+            if (time >= this.burrUntil && !this.hitCrumb && this.stroke !== e.stroke && this.fast > touch.miss) {
               this.whiff = { stroke: e.stroke, side: pan(e.at), speed: this.fast, after: time + touch.grace };
             }
           }
+          this.hitCrumb = false;
           this.fast = 0;
           break;
         case "gush":
@@ -250,7 +287,17 @@ export class Score {
           if (e.level === 1 || e.level < 0.4) out.cancel("meter", time);
           if (e.level < 0.4) this.charged = false;
           break;
+        case "hold": {
+          const count = clamp(e.count, 0, pulse.hold.length);
+          if (count > this.caught && !song.floating && time >= this.burrUntil) {
+            song.ray(time);
+            out.play("tick", time, mix.tick, pitch(pulse.hold[count - 1]), pan(e.at), 3);
+          }
+          this.caught = count;
+          break;
+        }
         case "rush":
+          this.caught = 0;
           out.cancel("count", time);
           out.cancel("meter", time);
           if (e.phase === "ending") {
@@ -263,12 +310,7 @@ export class Score {
             if (song.floating) {
               song.between = false;
               out.play("lift", time, mix.lift, 1, 0, 5);
-            } else {
-              this.pickup = time + pulse.afterDrop;
-              song.wait(time);
-              out.cancel("water", time);
-              out.play("fall", time, mix.fall, 1, 0, 5);
-            }
+            } else this.land(time, e.cuts);
           }
           break;
         case "score":
@@ -278,12 +320,14 @@ export class Score {
           }
           break;
         case "heart":
+          song.hearts(e.left, time);
           this.phrase(time + 0.1, pulse.heart, 0.116, mix.chime, pan(e.at));
           break;
         case "miss":
         case "ouch":
           this.breakChain();
           if (e.kind === "miss" && !this.flying.size) song.wait(time);
+          song.hearts(e.left, time);
           this.hurt = time;
           out.duck(time, true);
           out.play("heart", time, mix.heart, e.kind === "ouch" ? 0.84 : 1, pan(e.at), 5);
@@ -295,6 +339,6 @@ export class Score {
       out.play("toss", time, mix.miss * this.whiff.speed, 1.68, this.whiff.side, 0);
       this.whiff = undefined;
     }
-    if (this.phase === "start") song.advance(time);
+    if (this.phase === "start") song.advance(time, stageTime);
   }
 }

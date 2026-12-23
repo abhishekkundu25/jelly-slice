@@ -1,8 +1,10 @@
 /** Plays a round without a page, and writes down what came of it. */
 import type { GameEvent, Spot } from "./contract.ts";
-import { createFlatArena } from "./flat.ts";
+import { createFlatArena, type FlatArena } from "./flat.ts";
 import type { Player } from "./players.ts";
+import type { Keep } from "./records.ts";
 import { createRules } from "./rules.ts";
+import { NEW } from "./tuning.ts";
 
 export interface Report {
   readonly mode: string;
@@ -25,6 +27,8 @@ export interface Report {
   /** Longest time with no whole jelly in the picture outside of weightless, and share of the round spent so. */
   readonly idle: number;
   readonly empty: number;
+  /** Share of that time with five or more whole ones in the air. */
+  readonly stormy: number;
   readonly mostWhole: number;
   readonly waves: readonly string[];
   readonly over: boolean;
@@ -32,11 +36,14 @@ export interface Report {
 
 const FRAME = 1 / 60;
 
-export function playRound(player: Player, seed: number, half: Spot, mode = "main", longest = 900): Report {
-  const arena = createFlatArena(half), rules = createRules();
+/** The memory of somebody who has played for a while, so that the rules do not help any more. */
+export const seasoned: Keep = { read: () => JSON.stringify({ rounds: 9, best: { score: NEW.score } }), write() {} };
+
+export function playRound(player: Player, seed: number, half: Spot, mode = "main", longest = 900, arena: FlatArena = createFlatArena(half), keep: Keep | undefined = seasoned): Report {
+  const rules = createRules(keep);
   rules.start(mode, seed, half);
   let heard: readonly GameEvent[] = [];
-  let seconds = 0, sky = 0, floating = false, over = false, healed = 0, lines = 0, quiet = 0, idle = 0, empty = 0, mostWhole = 0, inSky = 0;
+  let seconds = 0, sky = 0, floating = false, over = false, healed = 0, lines = 0, quiet = 0, idle = 0, empty = 0, falling = 0, storms = 0, mostWhole = 0, inSky = 0;
   const starts: number[] = [], caught: number[] = [], cuts: number[] = [], losses: Report["losses"][number][] = [], words: Record<string, number> = {};
   while (!over && seconds < longest) {
     const { commands, events } = rules.step(FRAME, heard);
@@ -64,6 +71,10 @@ export function playRound(player: Player, seed: number, half: Spot, mode = "main
       else if (event.kind === "round" && event.phase === "over") over = true;
     }
     // A jelly that was seen to be cut is gone, and then one waits.
+    if (!floating) {
+      falling += FRAME;
+      if (whole >= 5) storms += FRAME;
+    }
     if (whole || floating) quiet = 0;
     else {
       quiet += FRAME;
@@ -77,6 +88,6 @@ export function playRound(player: Player, seed: number, half: Spot, mode = "main
   const { score, rushes, line } = rules.tally;
   return {
     mode, seconds, score, sky, rushes, firstRush: starts[0] ?? null, gaps: starts.slice(1).map((at, i) => at - starts[i]!), caught, cuts, line, lines,
-    losses, healed, words, idle, empty: empty / seconds, mostWhole, waves: rules.waves, over,
+    losses, healed, words, idle, empty: empty / falling, stormy: storms / falling, mostWhole, waves: rules.waves, over,
   };
 }

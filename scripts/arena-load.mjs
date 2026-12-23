@@ -16,7 +16,7 @@ const slow = +option("--slow", 1), port = +option("--port", 5301), ratio = +opti
 const [width, height] = option("--size", "1440x900").split("x").map(Number);
 const root = resolve(import.meta.dirname, ".."), folder = join(root, ".arena/build");
 
-if (!flag("--no-build")) await build({ root, logLevel: "error", build: { outDir: folder, emptyOutDir: true, minify: false, rolldownOptions: { input: join(root, "arena.html") } } });
+if (!flag("--no-build")) await build({ root, configFile: false, base: "./", worker: { format: "es" }, logLevel: "error", build: { target: "es2023", outDir: folder, emptyOutDir: true, minify: false, rolldownOptions: { input: join(root, "arena.html") } } });
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
 // With these two headers the clock is exact.
 const headers = { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };

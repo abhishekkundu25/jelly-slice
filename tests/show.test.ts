@@ -1,24 +1,25 @@
 import * as THREE from "three";
 import { describe, expect, test } from "vitest";
 import type { GameEvent } from "../src/game/contract";
-import { Lights } from "../src/render/lights";
+import { Lights, Spark } from "../src/render/lights";
 import { lookThrough } from "../src/render/eye";
-import type { Mood, Sky } from "../src/render/sky";
+import type { Landing, Mood, Sky } from "../src/render/sky";
 import { Show } from "../src/show";
 import { LIFE, NUMBERS, SAMPLES, Trail } from "../src/show/trail";
 
 const FRAME = 1 / 60;
 
-function open(): { show: Show; mood: Mood; lights: Lights; sparks: () => number } {
+function open(): { landings: Landing[]; show: Show; mood: Mood; lights: Lights; sparks: () => number } {
   const light = () => ({ at: new THREE.Vector3(), color: new THREE.Color(0) });
   const mood: Mood = {
-    clock: 0, heat: 0, calm: 0, bang: 0, gloom: 0, eye: new THREE.Vector2(), push: 0, streak: new THREE.Vector2(), lit: new THREE.Color(0),
+    clock: 0, plunge: false, hold: 0, beat: 0, gold: 0, blows: [0, 1].map(() => new THREE.Vector4(0, 0, 0, 0)), heat: 0, calm: 0, bang: 0, gloom: 0, eye: new THREE.Vector2(), push: 0, streak: new THREE.Vector2(), lit: new THREE.Color(0),
     lamps: [light(), light(), light()], breaths: [0, 1, 2].map(() => ({ at: new THREE.Vector2(), reach: 1, color: new THREE.Color(0) })),
   };
   const half = new THREE.Vector2(7, 4.5), lights = new Lights(half, SAMPLES), add = lights.add.bind(lights);
+  const landings: Landing[] = [];
   let many = 0;
   lights.add = (spark) => (many++, add(spark));
-  return { show: new Show({ mood, lights, half } as unknown as Sky), mood, lights, sparks: () => many };
+  return { landings, show: new Show({ mood, lights, half, landings } as unknown as Sky), mood, lights, sparks: () => many };
 }
 
 const cut = { kind: "cut", time: 0, id: 1, stroke: 1, at: { x: 1, y: 1 }, speed: 30, whole: 1, parts: [0.5, 0.5], depth: 1, liquid: "honey", flavour: "lime", hazard: false, spills: true, nick: { x: 1, y: 1 } } satisfies GameEvent;
@@ -84,7 +85,7 @@ describe("the eye", () => {
       const { show, mood } = open();
       show.still = still;
       let far = 0;
-      show.hear([{ kind: "ouch", left: 2, at: { x: 0, y: 0 } }, { kind: "rush", phase: "end", seconds: 0 }], FRAME);
+      show.hear([{ kind: "ouch", left: 2, at: { x: 0, y: 0 } }, { kind: "rush", phase: "end", seconds: 0, cuts: 0 }], FRAME);
       for (let i = 0; i < 40; i++) {
         show.hear([], FRAME);
         far = Math.max(far, mood.eye.length(), Math.abs(mood.push));
@@ -112,15 +113,51 @@ describe("what happens becomes light", () => {
     const run = (seconds: number) => {
       for (let i = 0; i < seconds * 60; i++) show.hear([], FRAME);
     };
-    show.hear([{ kind: "rush", phase: "start", seconds: 5 }], FRAME);
+    show.hear([{ kind: "rush", phase: "start", seconds: 5, cuts: 0 }], FRAME);
     run(0.1);
     expect(mood.calm).toBeLessThan(0.5);
     run(1.5);
     expect(mood.calm).toBeGreaterThan(0.95);
-    show.hear([{ kind: "rush", phase: "end", seconds: 0 }], FRAME);
+    show.hear([{ kind: "rush", phase: "end", seconds: 0, cuts: 0 }], FRAME);
     expect(mood.bang).toBeGreaterThan(0.9);
     run(0.25);
     expect(mood.calm).toBeLessThan(0.05);
+  });
+
+  test("light makes room for what hangs in the cut, but the tip stays", () => {
+    const lengths = [false, true].map((cuts) => {
+      const trail = new Trail();
+      trail.start({ x: 0, y: 0 });
+      for (let i = 1; i <= 12; i++) {
+        trail.move({ x: 0.3 * i, y: 0 });
+        if (cuts && i === 6) trail.clear();
+        trail.update(FRAME);
+      }
+      expect(trail.points[0]).toBeCloseTo(3.6);
+      return trail.points[0]! - trail.points[NUMBERS * (SAMPLES - 1)]!;
+    });
+    expect(lengths[1]!).toBeLessThan(0.6 * lengths[0]!);
+  });
+
+  test("a clean cut has gold at both ends, and a graze is led to by one bow instead of a second line", () => {
+    const kinds = (event: GameEvent) => {
+      const { show, lights } = open(), seen: number[] = [], add = lights.add.bind(lights);
+      lights.add = (spark) => (seen.push(spark.kind), add(spark));
+      show.hear([event], FRAME);
+      return (kind: number) => seen.filter((one) => one === kind).length;
+    };
+    const clean = kinds(cut), rough = kinds({ ...cut, parts: [0.8, 0.2] }), graze = kinds({ ...cut, parts: [0.95, 0.05], nick: { x: 1, y: 0.4 }, spills: false });
+    expect([clean(Spark.Star), clean(Spark.Flash), clean(Spark.Arc)]).toEqual([2, 1, 0]);
+    expect(rough(Spark.Star)).toBe(0);
+    expect([graze(Spark.Flash), graze(Spark.Arc)]).toEqual([0, 1]);
+  });
+
+  test("a jelly feels the blade in the frame in which it comes, unless that cuts it", () => {
+    const touch = { kind: "touch", time: 0, id: 1, at: { x: 1, y: 1 }, speed: 6 } satisfies GameEvent, { show, mood } = open(), other = open();
+    show.hear([touch], FRAME);
+    expect(mood.lamps[2]!.color.r).toBeGreaterThan(0.1);
+    other.show.hear([touch, cut], FRAME);
+    expect(other.mood.lamps[2]!.color.r).toBe(0);
   });
 
   test("a new round begins without the gloom of the last one", () => {
@@ -128,5 +165,58 @@ describe("what happens becomes light", () => {
     show.hear([{ kind: "ouch", left: 0, at: { x: 0, y: 0 } }], FRAME);
     show.hear([{ kind: "round", phase: "start", score: 0, best: 0 }], FRAME);
     expect(mood.gloom).toBe(0);
+  });
+});
+
+describe("the world below", () => {
+  test("shines where pieces come down, and is dark again soon", () => {
+    const { show, mood, landings } = open();
+    show.hear([{ kind: "rush", phase: "end", seconds: 0, cuts: 20 }], FRAME);
+    expect(mood.plunge).toBe(true);
+    landings.push({ x: 2, y: -3.5, reach: 0.8, flavour: "strawberry" });
+    show.hear([], FRAME);
+    expect(landings).toEqual([]);
+    const lit = () => mood.blows.reduce((sum, { y, z, w }) => sum + y + z + w, 0);
+    expect(lit()).toBeGreaterThan(0.3);
+    for (let i = 0; i < 90; i++) show.hear([], FRAME);
+    expect(lit()).toBeLessThan(0.02);
+    expect(mood.plunge).toBe(false);
+  });
+
+  test("beats only with the last heart, and is gold once where the best round has ended", () => {
+    const { show, mood } = open();
+    show.record = 1;
+    show.hear([{ kind: "round", phase: "start", score: 0, best: 0 }], FRAME);
+    const most = { beat: 0, gold: 0 };
+    let flashes = 0;
+    const run = (seconds: number) => {
+      Object.assign(most, { beat: 0, gold: 0 });
+      for (let i = 0; i < 60 * seconds; i++) {
+        const before = mood.gold;
+        show.hear([], FRAME);
+        if (mood.gold > before) flashes++;
+        most.beat = Math.max(most.beat, mood.beat), most.gold = Math.max(most.gold, mood.gold);
+      }
+    };
+    run(0.9);
+    expect(most).toEqual({ beat: 0, gold: 0 });
+    show.hear([{ kind: "miss", left: 1, at: { x: 0, y: -4 } }], FRAME);
+    run(4);
+    expect(most.beat).toBeGreaterThan(0.3);
+    expect(flashes).toBe(1);
+    show.hear([{ kind: "heart", left: 2, at: { x: 0, y: 0 } }], FRAME);
+    run(0.5);
+    run(2);
+    expect(most.beat).toBeLessThan(0.01);
+  });
+
+  test("the star has a beam for each jelly that it would catch, up to five", () => {
+    const { show, mood } = open(), at = { x: 0, y: 0 };
+    show.hear([{ kind: "hold", count: 7, at }], FRAME);
+    for (let i = 0; i < 60; i++) show.hear([], FRAME);
+    expect(mood.hold).toBeCloseTo(5, 1);
+    show.hear([{ kind: "rush", phase: "start", seconds: 6, cuts: 0 }], FRAME);
+    for (let i = 0; i < 60; i++) show.hear([], FRAME);
+    expect(mood.hold).toBeLessThan(0.05);
   });
 });

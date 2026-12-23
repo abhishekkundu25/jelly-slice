@@ -1,6 +1,6 @@
 import type { Audio } from "../audio";
 import type { ToolCollider } from "../core/types";
-import type { Stage, ToolVisual } from "../render";
+import type { Stage, ToolVisual } from "./stage";
 import type { Lab } from "./lab";
 import type { View } from "./view";
 
