@@ -12,6 +12,7 @@ export const mix = {
   floatSkin: 0.49, floatWeight: 0.24, floatWater: 0.46, floatToss: 0.65,
   snap: 0.53, body: 0.34, note: 0.16, ring: 0.177, reply: 0.085, contact: 0.046,
   breeze: 0.085, miss: 0.095, toss: 0.145, warn: 0.28, underBurr: 0.1, gush: 0.19, splash: 0.135,
+  tick: 0.106, heartbeat: 0.063, rim: 0.196, settle: 0.217,
   lift: 0.26, fall: 0.56, heart: 0.31, button: 0.18, chime: 0.21,
   kick: 0.27, brush: 0.115, hat: 0.075, bass: 0.19, keys: 0.115, lead: 0.15, cloud: 0.093,
 };
@@ -43,7 +44,8 @@ export const pulse = {
   bpm: 112, swing: 0.092, snap: 0.005, chain: 0.63, ahead: 0.075,
   scale: [0, 2, 4, 7, 9],
   steps: 0.038, latest: 0.16, meterDelay: 0.1, replyDelay: 0.052, replyGap: 0.18,
-  countStep: 0.24, afterDrop: 1.1, break: 0.25, bestStep: 0.112, endStep: 0.148,
+  hold: [7, 9, 12, 14, 16], heartPeriod: 0.9, heartFade: 6,
+  countStep: 0.24, afterDrop: 1.1, break: 0.7, bestStep: 0.112, endStep: 0.148,
   layers: { brush: 0.12, bass: 0.25, keys: 0.27, hat: 0.3, kick: 0.46, reply: 0.48, doubles: 0.68, fill: 0.75 },
   rise: [7, 14], warning: [14, 9, 7], heart: [4, 7, 12], record: [9, 14, 19],
   // Bass, then three upper voices. All pitches are semitones from E flat.
@@ -218,6 +220,18 @@ export function makeBank(seed: number) {
     note: instrument("note"), ring: instrument("ring"), cloud: instrument("cloud"),
     bass: instrument("bass"), keys: instrument("keys"), lead: instrument("lead"),
     dry: patch(0.36, 6, t => flesh(t, true)),
+    tick: patch(0.32, 1, t => {
+      addBell(t, 0, { freq: root, gain: 1, attack: 0.001, decay: 0.045 });
+      addBell(t, 0, { freq: root * 3, gain: 0.41, attack: 0.001, decay: 0.013 });
+      addBubble(t, 0.003, { freq: root * 1.8, gain: 0.33, ring: 1.25, rise: 0.16 });
+    }),
+    heartbeat: patch(0.44, 1, t => {
+      for (const at of [0, 0.149]) {
+        addThud(t, at, { freq: at ? 98 : 78, attack: 0.014, decay: 0.045, drop: 0.42,
+          gain: at ? 0.51 : 1, sway: 0, swayRate: 0 });
+        addBell(t, at, { freq: at ? 196 : 156, gain: at ? 0.11 : 0.23, attack: 0.009, decay: 0.038 });
+      }
+    }),
     contact: patch(0.113, 3, t => {
       noise(t, 0, 900, 310, 0.005, 0.021, 0.19, 2.8);
       noise(t, 0.004, 1800, 1430, 0.003, 0.013, 0.067);

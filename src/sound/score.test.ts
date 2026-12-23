@@ -235,7 +235,7 @@ it("places three short descending notes against the drop and cancels them on an 
   expect(out.play.mock.calls.find(n => n[0] === "fall")![1]).toBe(7.4);
 });
 
-it("leaves a quarter second for the last spatial heart before either ending", () => {
+it("holds the picture and the last spatial heart for 700 ms before either ending", () => {
   for (const kind of ["ouch", "miss"] as const) {
     const { score, out, notes } = setup();
     score.hear([start], 0);
@@ -245,7 +245,7 @@ it("leaves a quarter second for the last spatial heart before either ending", ()
     expect(losses[0][1]).toBe(2);
     expect(losses[0][3]).toBe(kind === "ouch" ? 0.84 : 1);
     expect(losses[0][4]).toBeLessThan(0);
-    expect(notes()[0][1]).toBe(2.25);
+    expect(notes()[0][1]).toBe(2.7);
   }
 });
 
@@ -271,4 +271,32 @@ it("rests after the last body and after a drop, even if the finale arrives late"
   score.hear([toss(5)], 11);
   for (let i = 661; i < 730; i++) score.hear([], i / 60);
   expect(out.play.mock.calls.some(n => n[0] === "kick")).toBe(true);
+});
+
+it("lets the star count up to five, silently losing a ray if a target leaves", () => {
+  const { score, out } = setup();
+  const counts = [1, 2, 3, 4, 5, 5, 6, 3, 4, 0, 1];
+  for (const [i, count] of counts.entries()) score.hear([{ kind: "hold", count, at }], i / 4);
+  const ticks = out.play.mock.calls.filter(n => n[0] === "tick");
+  expect(ticks.map(n => n[1])).toEqual([0, 0.25, 0.5, 0.75, 1, 2, 2.5]);
+  expect(ticks[0][4]).toBeLessThan(0);
+  for (let i = 1; i < 5; i++) expect(ticks[i][3]).toBeGreaterThan(ticks[i - 1][3]);
+  expect(ticks[5][3]).toBe(ticks[3][3]);
+  expect(ticks[6][3]).toBe(ticks[0][3]);
+});
+
+it("keeps the last heart under the band, recedes and skips rests, weightless and recovery", () => {
+  const { score, out } = setup();
+  score.hear([start, { kind: "ouch", left: 1, at }], 1);
+  const beats = () => out.play.mock.calls.filter(n => n[0] === "heartbeat");
+  for (let i = 61; i <= 171; i++) score.hear([], i / 60);
+  expect(beats()).toHaveLength(2);
+  expect(beats()[1][2]).toBeLessThan(beats()[0][2]);
+  score.hear([{ kind: "rush", phase: "start", seconds: 6.6 }], 3);
+  score.hear([], 4);
+  score.hear([{ kind: "rush", phase: "end", seconds: 0 }], 5);
+  score.hear([], 6);
+  score.hear([{ kind: "tossed", at, time: 7, id: 1, size: 1, hazard: false }, { kind: "heart", left: 2, at }], 7);
+  score.hear([], 8);
+  expect(beats()).toHaveLength(2);
 });

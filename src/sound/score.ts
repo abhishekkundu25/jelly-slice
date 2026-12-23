@@ -29,6 +29,7 @@ export class Score {
   private stroke = -1;
   private fast = 0;
   private charged = false;
+  private caught = 0;
   private pour = -Infinity;
   private splash = -Infinity;
   private hurt = -Infinity;
@@ -64,7 +65,7 @@ export class Score {
     this.pickup = this.burrUntil = this.contact = this.reply = -Infinity;
     this.pour = this.splash = this.hurt = this.lastSnap = -Infinity;
     this.breakChain();
-    this.fast = this.crowd = 0;
+    this.fast = this.crowd = this.caught = 0;
     this.charged = this.record = false;
     this.whiff = undefined;
     this.song.begin(time);
@@ -250,7 +251,16 @@ export class Score {
           if (e.level === 1 || e.level < 0.4) out.cancel("meter", time);
           if (e.level < 0.4) this.charged = false;
           break;
+        case "hold": {
+          const count = clamp(e.count, 0, pulse.hold.length);
+          if (count > this.caught && !song.floating && time >= this.burrUntil) {
+            out.play("tick", time, mix.tick, pitch(pulse.hold[count - 1]), pan(e.at), 3);
+          }
+          this.caught = count;
+          break;
+        }
         case "rush":
+          this.caught = 0;
           out.cancel("count", time);
           out.cancel("meter", time);
           if (e.phase === "ending") {
@@ -278,12 +288,14 @@ export class Score {
           }
           break;
         case "heart":
+          song.hearts(e.left, time);
           this.phrase(time + 0.1, pulse.heart, 0.116, mix.chime, pan(e.at));
           break;
         case "miss":
         case "ouch":
           this.breakChain();
           if (e.kind === "miss" && !this.flying.size) song.wait(time);
+          song.hearts(e.left, time);
           this.hurt = time;
           out.duck(time, true);
           out.play("heart", time, mix.heart, e.kind === "ouch" ? 0.84 : 1, pan(e.at), 5);
