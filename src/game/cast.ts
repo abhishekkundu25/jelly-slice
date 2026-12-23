@@ -54,7 +54,7 @@ export const FILLABLE: readonly Kind[] = ["plain", "small", "octopus", "bunny"];
 /** Moulds of others that come later. Each has a colour that only it has, and shows inside what it is. */
 const OWN: Partial<Record<MouldId, string>> = { roll: "roulade" };
 /** Colours that lie in shells or in a windmill, where no pocket of liquid can be. */
-const SOLID: readonly string[] = ["candy"];
+const SOLID: readonly string[] = ["candy", "mango"];
 
 /** Whether liquid can be in it. */
 export const holds = (mould: MouldId, flavour: string): boolean => !OWN[mould] && !SOLID.includes(flavour);
@@ -74,6 +74,7 @@ interface Guest {
 export const GUESTS: readonly Guest[] = [
   { round: 2, colour: "candy" },
   { round: 3, mould: "roll" },
+  { round: 4, colour: "mango" },
 ];
 
 /** What the jellies of some waves have in common, so that one can say what these were like. */
