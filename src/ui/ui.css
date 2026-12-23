@@ -413,7 +413,7 @@
   animation: trail 2.5s cubic-bezier(0.5, 0, 0.3, 1) infinite;
 }
 [data-shape="wide"] {
-  --below: 21vh;
+  --below: 18.5vh;
   --day: 10vh;
 }
 [data-shape="tall"] {
@@ -433,6 +433,30 @@
 }
 .invite .label b {
   color: var(--ink);
+}
+/* How far one is with the small feats. */
+#ui .beads {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 9px;
+  opacity: 1;
+}
+.beads i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #ffe3ec 0 14%, #ff5c8a 46%, #d3174f);
+}
+.beads i:nth-child(3n + 2) {
+  background: radial-gradient(circle at 34% 28%, #fff3dd 0 14%, #ffa64d 46%, #e06a14);
+}
+.beads i:nth-child(3n) {
+  background: radial-gradient(circle at 34% 28%, #ece4ff 0 14%, #a383ff 46%, #6a35d8);
+}
+#ui .beads .next {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.5);
 }
 .invite .label > span,
 .today > span {
@@ -498,6 +522,52 @@
   /* The number begins below its letters. */
   height: calc(182 * var(--s));
 }
+.card [hidden] {
+  display: none !important;
+}
+/* Its y hangs down. */
+.card .now {
+  height: calc(214 * var(--s));
+}
+/* A feat is one bead more on the title. */
+.card .feat::before {
+  content: "";
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  margin: 0 0.5em 0.08em 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #ffe3ec 0 14%, #ff5c8a 46%, #d3174f);
+}
+/* The last days, each with the jelly of its day. */
+.card .week {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: calc(9px * var(--k));
+  height: calc(34px * var(--k));
+  margin-top: 0.6vh;
+}
+.cube {
+  --colour: #ff5c8a;
+  width: calc(26px * var(--k) * var(--size, 1));
+  height: calc(26px * var(--k) * var(--size, 1));
+  border-radius: 30%;
+  background: radial-gradient(circle at 32% 26%, rgb(255 255 255 / 0.9) 0 9%, transparent 24%), linear-gradient(rgb(255 255 255 / 0.22), transparent 45%, rgb(0 0 0 / 0.22)), var(--colour);
+  box-shadow: 0 0 calc(10px * var(--k)) color-mix(in srgb, var(--colour) 45%, transparent);
+}
+.cube.missed {
+  width: calc(26px * var(--k));
+  background: none;
+  box-shadow: none;
+}
+.cube.blueberry { --colour: #7452ee; }
+.cube.lime { --colour: #86d92b; }
+.cube.orange { --colour: #ff9d2b; }
+.cube.kiwi { --colour: #5fae2c; }
+.cube.lychee { --colour: #f3dfe2; }
+.cube.clementine { --colour: #ff7420; }
+.cube.sunset { --colour: linear-gradient(#e0397c, #f7a02c); background: radial-gradient(circle at 32% 26%, rgb(255 255 255 / 0.9) 0 9%, transparent 24%), var(--colour); box-shadow: 0 0 calc(10px * var(--k)) rgb(240 90 90 / 0.45); }
 .card .bar {
   width: min(64vw, 300px * var(--k));
   height: calc(12px * var(--k));
@@ -522,12 +592,21 @@
 .card .told.best {
   color: #ffd166;
 }
+/* After something great the next thing can wait a little. */
+.card.great .told:not(.best) {
+  margin-top: 0.7vh;
+  font-size: calc(16px * var(--k));
+  color: var(--soft);
+}
 [data-shape="low"] .card {
   right: 42%;
-  top: 14vh;
+  top: 12vh;
 }
 [data-shape="low"] .card .total {
-  --s: min(0.12vw, 0.26vh);
+  --s: min(0.1vw, 0.215vh);
+}
+#ui[data-shape="low"] .beads {
+  gap: 3px;
 }
 [data-shape="low"] .card .party {
   --s: min(0.05vw, 0.11vh);
@@ -561,7 +640,14 @@
   box-shadow: 0 8px 30px rgb(0 0 0 / 0.5);
 }
 .photo p {
-  margin: calc(6px * var(--k)) 0 0;
+  position: absolute;
+  right: 0.65em;
+  bottom: 0.3em;
+  margin: 0;
+  color: #fff;
+  font-size: calc(17px * var(--k));
+  font-weight: 700;
+  text-shadow: 0 1px 6px rgb(0 0 0 / 0.8);
 }
 [data-shape="wide"] .photo {
   --wide: min(22vw, 40vh);

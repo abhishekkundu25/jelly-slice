@@ -1,11 +1,13 @@
 import { expect, test } from "vitest";
-import { highlight, verdict } from "../src/ui/card.ts";
+import { createRecords } from "../src/game/records.ts";
+import { highlight, verdict, wordsOf } from "../src/ui/card.ts";
+import { sizesOf, weekOf } from "../src/ui/days.ts";
 import { lengthOf, standOf } from "../src/ui/digits.ts";
 import { Flow, TIMES, type Hooks } from "../src/ui/flow.ts";
 import { setLine } from "../src/ui/letters.ts";
 import { buzzFor } from "../src/ui/phone.ts";
 import { frameOf } from "../src/ui/photo.ts";
-import { placesOf, shapeOf } from "../src/ui/places.ts";
+import { fountainOf, placesOf, shapeOf } from "../src/ui/places.ts";
 import { beside } from "../src/ui/pops.ts";
 import { readSettings, safely, writeSettings } from "../src/ui/settings.ts";
 import { WORDS } from "../src/game/tuning.ts";
@@ -183,6 +185,55 @@ test("the end tells what was best, and how close it was", () => {
   expect(verdict(900, 1000)).toBe("100 short of your best");
   expect(verdict(100, 1000)).toBe("Best 1\u2009000");
   expect(verdict(1000, 1000)).toBe("Exactly your best");
+});
+
+test("a card says one great thing and one next thing, and never the same twice", () => {
+  const tally = { score: 1900, seconds: 60, line: 3, sky: 19, rushes: 1, clean: 2, cut: 30, waves: 20 }, best = { score: 2625, line: 4, sky: 28, clean: 4 };
+  const plain = { tally, broken: [], before: 2625, best, done: null, next: "5 in one stroke", day: null };
+  expect(wordsOf(plain)).toEqual({ note: "725 short of your best", gold: "", told: "Next: 5 in one stroke" });
+  expect(wordsOf({ ...plain, done: "4 in one stroke", before: 900 })).toEqual({ note: "", gold: "4 in one stroke", told: "Next: 5 in one stroke" });
+  expect(wordsOf({ ...plain, broken: ["sky"] }).gold).toBe("19 cuts weightless, a new best");
+  // Nothing is left to do, so what was best is worth telling again.
+  expect(wordsOf({ ...plain, next: null })).toEqual({ note: "725 short of your best", gold: "", told: "3 in one stroke, best 4" });
+});
+
+test("the first go of a day counts, and its card says so", () => {
+  let kept = "";
+  const records = createRecords({ read: () => kept, write: (text) => void (kept = text) }), now = new Date(2026, 11, 23, 23, 30);
+  const tally = { score: 2410, seconds: 60, line: 3, sky: 9, rushes: 1, clean: 2, cut: 30, waves: 20 };
+  expect(weekOf(now, records.dayOf)).toEqual([{ seed: 20261223, colour: "kiwi", score: null }]);
+  records.add("daily", 20261220, { ...tally, score: 600 });
+  records.add("daily", 20261222, tally);
+  records.add("daily", 20261223, { ...tally, score: 3188 });
+  records.add("daily", 20261223, { ...tally, score: 9000 });
+  const week = weekOf(now, createRecords({ read: () => kept, write: () => {} }).dayOf);
+  expect(week.map(({ score }) => score)).toEqual([600, null, 2410, 3188]);
+  const sizes = sizesOf(week);
+  expect([sizes[1], sizes[3]]).toEqual([0, 1]);
+  expect(sizes[2]).toBeGreaterThan(sizes[0]!);
+  const result = { tally: { ...tally, score: 3188 }, broken: [], before: 0, best: { score: 9000, line: 5, sky: 30, clean: 9 }, done: null, next: "clear the sky" };
+  expect(wordsOf({ ...result, day: { week, counts: true } })).toEqual({ note: "Yesterday 2\u2009410", gold: "", told: "Next: clear the sky" });
+  expect(wordsOf({ ...result, tally: { ...tally, score: 9000 }, day: { week, counts: false } }).note).toBe("Today stays 3\u2009188");
+  // A round of nothing was played as well.
+  records.add("daily", 20261224, { ...tally, score: 0 });
+  expect(records.dayOf(20261224)).toBe(0);
+});
+
+test("a week goes back over the end of a month and of summer time", () => {
+  expect(weekOf(new Date(2027, 2, 3), () => 1).map(({ seed }) => seed)).toEqual([20270225, 20270226, 20270227, 20270228, 20270301, 20270302, 20270303]);
+  expect(weekOf(new Date(2026, 10, 2, 0, 5), () => 1).map(({ seed }) => seed).slice(3)).toEqual([20261030, 20261031, 20261101, 20261102]);
+});
+
+test("the jellies of a new best fly beside the words", () => {
+  for (const [width, height] of [[390, 844], [844, 390], [768, 1024], [1280, 800], [2200, 1000]] as const) {
+    const y = 18 * Math.max(Math.tan((14 * Math.PI) / 180), (0.225 * height) / width), half = { x: (y * width) / height, y }, shape = shapeOf(width, height);
+    for (const top of fountainOf(shape, half)) {
+      const [px, py] = [(width * (1 + top.x / half.x)) / 2, (height * (1 - top.y / half.y)) / 2], reach = (0.65 * height) / (2 * half.y);
+      // Where the words of the card are, see ui.css.
+      const [left, right, foot] = shape === "low" ? [0, 0.58, 1] : shape === "tall" ? [0, 1, 0.42] : [0.28, 0.72, 0.52];
+      expect(px + reach < left * width || px - reach > right * width || py - reach > foot * height, `${width} ${px}`).toBe(true);
+    }
+  }
 });
 
 test("the picture of a line holds all of it and never leaves the game", () => {

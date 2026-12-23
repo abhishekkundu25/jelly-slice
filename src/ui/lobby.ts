@@ -2,6 +2,7 @@ import type { JellyArena } from "../arena";
 import { EYE } from "../arena/feel";
 import type { Flyer } from "../arena/flight";
 import type { GameEvent, JellyId, Spot, Toss } from "../game/contract";
+import { COLOURS } from "./days";
 import type { Mode } from "./flow";
 import type { Place, placesOf } from "./places";
 
@@ -9,8 +10,6 @@ import type { Place, placesOf } from "./places";
 const FIRST_ID = 900_310;
 /** The jelly that starts a round, always the same, so that one knows it again. */
 export const START = { mould: "pudding", flavour: "strawberry", liquid: "cherry" } as const;
-/** The one of the day has the colour of the day. */
-const DAYS = ["blueberry", "lime", "orange", "kiwi", "lychee", "clementine", "sunset"] as const;
 const PASSING = { moulds: ["ring", "dome", "cube", "wheel"], flavours: ["lime", "orange", "blueberry", "kiwi", "clementine"] } as const;
 
 /** What holds a jelly in its place: how hard, and how soon it is at rest there. */
@@ -56,7 +55,7 @@ export class Lobby {
   open({ start, day }: ReturnType<typeof placesOf>, { isThere = false, daily = false, passing = false } = {}): void {
     this.leave();
     this.toss("main", start, START, isThere);
-    if (daily) this.toss("daily", day, { mould: "cube", flavour: DAYS[new Date().getDay()]!, liquid: null }, isThere);
+    if (daily) this.toss("daily", day, { mould: "cube", flavour: COLOURS[new Date().getDay()]!, liquid: null }, isThere);
     // The first toss ends the rehearsal of the arena, and that sets its clock back.
     this.arenaTime = this.arena.time;
     this.passes = passing;

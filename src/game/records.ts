@@ -26,7 +26,7 @@ interface Kept {
   best: Best;
   /** How long the round with the best score lasted, or 0 if that was not kept yet. */
   bestSeconds: number;
-  /** Best scores of single days, by the seed of the day. Only the last ones. */
+  /** What the first go of each day brought, by the seed of the day. Only the last ones. */
   days: Record<string, number>;
 }
 
@@ -56,6 +56,8 @@ export interface Records {
   /** Seconds, as in `Tally`, after which the round with the best score was over. Null if there was none, or if nobody kept it. */
   readonly bestSeconds: number | null;
   bestOf(mode: string, seed: number): number;
+  /** What the round of a day brought, or null if nobody has played it. */
+  dayOf(seed: number): number | null;
   /** Returns which records it broke. */
   add(mode: string, seed: number, tally: Tally): readonly (keyof Best)[];
 }
@@ -73,11 +75,13 @@ export function createRecords(keep?: Keep): Records {
       return kept.bestSeconds || null;
     },
     bestOf: (mode, seed) => (mode === "daily" ? (kept.days[seed] ?? 0) : kept.best.score),
+    dayOf: (seed) => kept.days[seed] ?? null,
     add(mode, seed, tally) {
       const broken = RECORDS.filter((name) => tally[name] > kept.best[name]);
       for (const name of broken) kept.best[name] = tally[name];
       if (broken.includes("score")) kept.bestSeconds = tally.seconds;
-      if (mode === "daily") kept.days[seed] = Math.max(kept.days[seed] ?? 0, tally.score);
+      // The first go counts, and all others are for practice.
+      if (mode === "daily") kept.days[seed] ??= tally.score;
       for (const old of Object.keys(kept.days).sort((a, b) => Number(a) - Number(b)).slice(0, -DAYS)) delete kept.days[old];
       kept.rounds++;
       keep?.write(JSON.stringify(kept));

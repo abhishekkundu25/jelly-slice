@@ -1,6 +1,6 @@
 /** Everything on the page but the jelly. It only listens, and says when somebody presses something. */
 import type { GameEvent, Spot } from "../game/contract";
-import { Card, type Result } from "./card";
+import { Card, wordsOf, type Result } from "./card";
 import { add } from "./dom";
 import { TIMES, type Mode } from "./flow";
 import { Hud } from "./hud";
@@ -28,12 +28,18 @@ export interface UiHooks {
   onRecord(): void;
 }
 
+/** What stands under the jelly of the day. */
+export interface DayOffer {
+  readonly name: string;
+  readonly text: string;
+}
+
 export interface Ui {
   hear(events: readonly GameEvent[]): void;
   /** `real` seconds, and by how many the world went on. */
   frame(real: number, world: number): void;
   /** The jelly that starts a round can be cut. `name` if that is the title. `best` and `day` are what stands beside the jellies. */
-  invite(name: boolean, best: string, day: string | null): void;
+  invite(name: boolean, best: string, day: DayOffer | null, steps: number): void;
   /** It was cut. */
   leave(): void;
   /** The last heart was lost there. */
@@ -69,11 +75,11 @@ export function createUi(root: HTMLElement, settings: Settings, half: () => Spot
   const spot = add(root, "spot", "div", `<i></i><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="47"/></svg>`);
   const card = new Card(root, picture, hooks.onRecord);
 
-  const start = add(root, "invite", "button", `<span class="point"><i class="trail"></i><i class="tip"></i></span><span class="label"><b></b><span></span></span>`);
+  const start = add(root, "invite", "button", `<span class="point"><i class="trail"></i><i class="tip"></i></span><span class="label"><b></b><span></span><span class="beads"></span></span>`);
   start.type = "button";
   start.onclick = () => hooks.onStart("main");
-  const [label, record] = [...start.querySelectorAll<HTMLElement>(".label > *")] as [HTMLElement, HTMLElement];
-  const today = add(root, "today", "button", "<b>Today</b><span></span>");
+  const [label, record, beads] = [...start.querySelectorAll<HTMLElement>(".label > *")] as [HTMLElement, HTMLElement, HTMLElement];
+  const today = add(root, "today", "button", "<b></b><span></span>");
   today.type = "button";
   today.onclick = () => hooks.onStart("daily");
 
@@ -136,7 +142,7 @@ export function createUi(root: HTMLElement, settings: Settings, half: () => Spot
       waits = Infinity;
       start.classList.add("points");
     },
-    invite(isTitle, best, day) {
+    invite(isTitle, best, day, steps) {
       name(false);
       title.classList.toggle("shown", isTitle);
       if (isTitle && !isCalm()) letters.forEach((letter, i) => play(letter, spring((p) => ({ transform: `translateY(${-60 * (1 - p)}%) scale(${p}, ${2 * p - p * p})` }), 1.4), { duration: 760, delay: 28 * i, fill: "backwards" }));
@@ -146,7 +152,10 @@ export function createUi(root: HTMLElement, settings: Settings, half: () => Spot
       start.setAttribute("aria-label", isTitle ? "Play" : "Play again");
       today.classList.toggle("shown", day !== null);
       today.disabled = day === null;
-      today.lastElementChild!.textContent = day ?? "";
+      today.firstElementChild!.textContent = day?.name ?? "";
+      today.lastElementChild!.textContent = day?.text ?? "";
+      // One bead for each feat, and an empty one for the next. How many there are in all is for finding out.
+      beads.innerHTML = isTitle && steps ? `${"<i></i>".repeat(steps)}<i class="next"></i>` : "";
       waits = isTitle ? POINTS_AFTER.title : POINTS_AFTER.card;
     },
     leave() {
@@ -185,7 +194,8 @@ export function createUi(root: HTMLElement, settings: Settings, half: () => Spot
       root.classList.add("over");
       root.classList.remove("playing");
       card.show(result, line);
-      says.textContent = `${result.tally.score} points. ${result.tally.score > result.before && result.before > 0 ? "A new best." : `Best ${Math.max(result.before, result.tally.score)}.`}`;
+      const { note, gold, told } = wordsOf(result, line);
+      says.textContent = [result.day ? "Today's round" : "", `${result.tally.score} points`, note, gold, told].filter(Boolean).join(". ");
       return card.lasts;
     },
     halt(on, withPanel) {
