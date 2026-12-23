@@ -26,6 +26,12 @@ export const BANG = 0.75;
 export const GLOOM = { miss: 0.42, ouch: 0.95, clears: 1.9 } as const;
 
 /** How soon the light of a cut is gone. */
-export const FLASH = 0.13, BREATH = 0.34;
+export const FLASH = 0.083, BREATH = 0.34;
 /** Drops in a cut, by how much is cut. */
 export const BEADS = { least: 5, most: 13, fall: 11 } as const;
+/** The two lights that run out of a clean cut, and the stars at its ends. */
+export const CLEAN = { size: 0.072, fast: 17, life: 0.42, star: 0.62, stays: 0.2 } as const;
+/** When the blade comes over a jelly. */
+export const TOUCH = { size: 0.3, life: 0.13, lamp: 0.5 } as const;
+/** From so far on, the blade and the cut are joined by an arc, for so long. */
+export const NICK = { far: 0.14, life: 0.066 } as const;

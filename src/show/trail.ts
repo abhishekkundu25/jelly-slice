@@ -2,6 +2,10 @@ import type { Spot } from "../game/contract";
 
 /** Seconds that a place of the blade stays to be seen. */
 export const LIFE = 0.15;
+/** It goes so many times faster once the blade has left, or has just cut something: what hangs in the cut is worth more. */
+const HASTE = 2.6;
+/** Seconds of that after a cut. */
+const CLEARS = 0.16;
 /** Metres after which it ends anyway. */
 const LONGEST = 5.5;
 /** Points along the trail that is drawn. */
@@ -24,12 +28,13 @@ export class Trail {
   /** The newest first. */
   private marks: Mark[] = [];
   private fresh: Spot[] = [];
+  private clears = 0;
 
   start(at: Spot): void {
     this.marks = [];
     this.fresh = [at];
     this.down = true;
-    this.speed = 0;
+    this.speed = this.clears = 0;
   }
 
   move(at: Spot): void {
@@ -40,14 +45,33 @@ export class Trail {
     this.down = false;
   }
 
+  /** Something was cut, so the light over it makes room. The tip stays bright. */
+  clear(): void {
+    this.clears = CLEARS;
+  }
+
   get tip(): Spot | null {
     return this.marks[0] ?? null;
   }
 
+  /** The place of it that is nearest to a spot. */
+  nearest({ x, y }: Spot): Spot | null {
+    const { marks } = this;
+    let best: Spot | null = marks[0] ?? null, least = best ? Math.hypot(best.x - x, best.y - y) : Infinity;
+    for (let i = 1; i < marks.length; i++) {
+      const a = marks[i - 1]!, b = marks[i]!, dx = b.x - a.x, dy = b.y - a.y, square = dx * dx + dy * dy;
+      const t = square > 0 ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / square)) : 0, spot = { x: a.x + t * dx, y: a.y + t * dy };
+      const far = Math.hypot(spot.x - x, spot.y - y);
+      if (far < least) (least = far), (best = spot);
+    }
+    return best && { x: best.x, y: best.y };
+  }
+
   /** Goes on by `dt` seconds and writes `points`. Returns how many there are. */
   update(dt: number): number {
-    const { fresh } = this;
-    for (const mark of this.marks) mark.age += dt;
+    const { fresh } = this, pace = this.down && this.clears <= 0 ? 1 : HASTE;
+    this.clears -= dt;
+    for (const mark of this.marks) mark.age += pace * dt;
     // What came since the last picture is spread over the time between the two.
     fresh.forEach(({ x, y }, i) => this.marks.unshift({ x, y, age: (dt * (fresh.length - 1 - i)) / fresh.length }));
     this.fresh = [];
@@ -55,7 +79,7 @@ export class Trail {
     const { marks } = this, ways = [0];
     for (let i = 1; i < marks.length; i++) ways.push(ways[i - 1]! + Math.hypot(marks[i]!.x - marks[i - 1]!.x, marks[i]!.y - marks[i - 1]!.y));
     const all = ways.at(-1)!, long = Math.min(all, LONGEST);
-    this.speed = marks.length > 1 ? all / Math.max(marks.at(-1)!.age, 1 / 60) : 0;
+    this.speed = marks.length > 1 ? all / Math.max(marks.at(-1)!.age / pace, 1 / 60) : 0;
     if (long < 0.02) return 0;
 
     for (let k = 0, i = 0; k < SAMPLES; k++) {

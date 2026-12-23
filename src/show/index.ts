@@ -1,13 +1,14 @@
 import * as THREE from "three";
 import type { GameEvent, Listener, LiquidId, Spot } from "../game/contract";
 import { FLAVOURS, LIQUIDS, Spark, type Sky } from "../render";
+import { CLEAN } from "../game/tuning";
 import * as feel from "./feel";
 import { Trail } from "./trail";
 
 type Cut = Extract<GameEvent, { kind: "cut" }>;
 type Rgb = readonly [number, number, number];
 
-const EMBER: Rgb = [1, 0.32, 0.1], ROSE: Rgb = [1, 0.36, 0.5], AIR: Rgb = [0.45, 0.95, 1], WHITE: Rgb = [1, 1, 1];
+const GOLD: Rgb = [1, 0.78, 0.28], EMBER: Rgb = [1, 0.32, 0.1], ROSE: Rgb = [1, 0.36, 0.5], AIR: Rgb = [0.45, 0.95, 1], WHITE: Rgb = [1, 1, 1];
 const clamp = (x: number): number => Math.max(0, Math.min(1, x));
 /** What is left of something after `dt` seconds that fades so fast. */
 const fade = (rate: number, dt: number): number => Math.exp(-rate * dt);
@@ -68,11 +69,11 @@ export class Show implements Listener {
       lights.time += step;
       this.drawn = this.trail.update(step);
     }
-    for (const event of events) this.tell(event);
+    for (const event of events) this.tell(event, events);
     if (step > 0) this.go(step);
   }
 
-  private tell(event: GameEvent): void {
+  private tell(event: GameEvent, all: readonly GameEvent[]): void {
     const { sky: { mood, lights, half } } = this;
     switch (event.kind) {
       case "cut":
@@ -83,6 +84,10 @@ export class Show implements Listener {
           this.thread(event.count === 3 ? 3 : 2);
           this.great(event.at, Math.min(1, 0.45 + 0.15 * event.count));
         }
+        return;
+      case "touch":
+        // A cut in the same frame says it better.
+        if (!all.some((other) => other.kind === "cut" && other.id === event.id)) this.touch(event.at);
         return;
       case "gush": {
         const color = colorOf(event.liquid, "");
@@ -129,30 +134,50 @@ export class Show implements Listener {
     }
   }
 
-  private cut({ at, parts, whole, depth, liquid, flavour, speed, hazard }: Cut): void {
+  private cut({ at, nick, parts, whole, depth, liquid, spills = true, flavour, speed, hazard }: Cut): void {
+    this.trail.clear();
     if (hazard) return;
-    const { lights, mood } = this.sky, color = colorOf(liquid, flavour), { x: ux, y: uy } = this.way(), much = Math.sqrt(clamp(whole));
-    const long = 0.55 + 0.85 * much, isClean = depth === 1 && Math.min(...parts) >= 0.41 * whole;
-    this.last = at;
-    if (depth === 1) this.spots.push(at);
-    lights.add({ kind: Spark.Flash, x: at.x - ux * long, y: at.y - uy * long, dx: 2 * ux * long, dy: 2 * uy * long, size: 0.16 + 0.10 * much, life: feel.FLASH, color });
-    const many = Math.round(feel.BEADS.least + (feel.BEADS.most - feel.BEADS.least) * much);
+    const { lights, mood } = this.sky, color = colorOf(spills ? liquid : null, flavour), { x: ux, y: uy } = this.way(), much = Math.sqrt(clamp(whole));
+    const isClean = depth === 1 && Math.min(...parts) >= CLEAN.share * whole, there = nick ?? at, blade = this.trail.nearest(there);
+    this.last = there;
+    if (depth === 1) this.spots.push(there);
+    if (blade && Math.hypot(blade.x - there.x, blade.y - there.y) > feel.NICK.far) {
+      // The blade went by and still cut. One bow of light leads from it to where that is.
+      lights.add({ kind: Spark.Arc, ...blade, dx: there.x - blade.x, dy: there.y - blade.y, size: 0.055, life: feel.NICK.life, color: [0.75, 0.8, 1] });
+      lights.add({ kind: Spark.Star, ...there, size: 0.34, life: 0.12, color });
+    } else {
+      const long = 0.55 + 0.85 * much;
+      lights.add({ kind: Spark.Flash, x: there.x - ux * long, y: there.y - uy * long, dx: 2 * ux * long, dy: 2 * uy * long, size: 0.16 + 0.1 * much, life: feel.FLASH, color });
+    }
+    const many = Math.round((feel.BEADS.least + (feel.BEADS.most - feel.BEADS.least) * much) * (liquid && !spills ? 0.5 : 1));
     for (let i = 0; i < many; i++) {
       const along = (2 * Math.random() - 1) * 0.75 * much, side = i % 2 ? 1 : -1, out = 1 + 3.2 * Math.random() ** 2, drawn = 0.05 * speed * Math.random();
-      this.drop({ x: at.x + ux * along, y: at.y + uy * along }, -uy * side * out + ux * drawn, ux * side * out + uy * drawn, color);
+      this.drop({ x: there.x + ux * along, y: there.y + uy * along }, -uy * side * out + ux * drawn, ux * side * out + uy * drawn, color);
     }
-    this.breathe(at, 1.3 + 1.5 * much, color, 0.13 + 0.10 * much);
-    mood.lamps[1]!.at.set(at.x, at.y, 1.1);
+    this.breathe(there, 1.3 + 1.5 * much, color, 0.13 + 0.10 * much);
+    mood.lamps[1]!.at.set(there.x, there.y, 1.1);
     mood.lamps[1]!.color.setRGB(...color, THREE.SRGBColorSpace).multiplyScalar(0.35 + 0.4 * much);
     if (isClean) {
-      // Light runs out along the plane of the cut.
-      for (const way of [1, -1]) lights.add({ kind: Spark.Glint, ...at, dx: ux * way * 17, dy: uy * way * 17, size: 0.05, life: 0.42, color, power: 1 });
-      this.glints(at, color, 5, 5);
+      // Gold at both ends of the face, which runs out along it. In the middle there is the liquid.
+      const { size, fast, life, star, stays } = feel.CLEAN;
+      for (const way of [1, -1]) {
+        const end = { x: there.x + 0.95 * way * much * ux, y: there.y + 0.95 * way * much * uy };
+        lights.add({ kind: Spark.Glint, ...end, dx: ux * way * fast, dy: uy * way * fast, size, life, color: GOLD });
+        lights.add({ kind: Spark.Star, ...end, size: star, life: stays, color: GOLD });
+      }
     }
     if (flavour === "sunset") {
-      this.glints(at, [1, 0.8, 0.3], 26, 9);
-      this.great(at, 1);
+      this.glints(there, GOLD, 26, 9);
+      this.great(there, 1);
     }
+  }
+
+  /** The blade is over a jelly and will cut it, or not. The jelly feels that at once. */
+  private touch(at: Spot): void {
+    const { size, life, lamp } = feel.TOUCH, { lights, mood } = this.sky, [, , light] = mood.lamps;
+    lights.add({ kind: Spark.Star, ...at, size, life, color: [0.7, 0.85, 1] });
+    light!.at.set(at.x, at.y, 0.9);
+    light!.color.setRGB(lamp, 1.1 * lamp, 1.3 * lamp);
   }
 
   /** The hazard bursts. */
@@ -177,7 +202,7 @@ export class Show implements Listener {
 
   /** A golden thread through the last jellies of a line, which stays a little longer than the blade. */
   private thread(many: number): void {
-    const spots = this.spots.slice(-many), color: Rgb = [1, 0.74, 0.3];
+    const spots = this.spots.slice(-many), color = GOLD;
     for (let i = 1; i < spots.length; i++) {
       const a = spots[i - 1]!, b = spots[i]!, dx = b.x - a.x, dy = b.y - a.y;
       this.sky.lights.add({ kind: Spark.Flash, x: a.x - 0.12 * dx, y: a.y - 0.12 * dy, dx: 1.24 * dx, dy: 1.24 * dy, size: 0.24, life: 0.75, color });
@@ -235,10 +260,11 @@ export class Show implements Listener {
     lights.width = (feel.BLADE.slow + (feel.BLADE.fast - feel.BLADE.slow) * fast + feel.BLADE.combo * clamp(this.line / feel.HOTTEST)) * (half.y > half.x ? feel.UPRIGHT : 1);
     lights.setTrail(trail.points, count);
 
-    const [blade, flash] = mood.lamps, { tip } = trail;
+    const [blade, flash, touched] = mood.lamps, { tip } = trail;
     if (tip && count > 0) blade!.at.set(tip.x, tip.y, 1);
     blade!.color.setRGB(0.30, 0.42, 0.75).lerp(new THREE.Color(1, 0.55, 0.3), this.bladeHeat).multiplyScalar(count > 0 ? 0.25 + 0.9 * fast : 0);
     dim(flash!.color, 9, dt);
+    dim(touched!.color, 14, dt);
     for (const { color } of mood.breaths) dim(color, 3 / feel.BREATH, dt);
     mood.lit.copy(mood.breaths[this.breath]!.color).multiplyScalar(0.022);
 
