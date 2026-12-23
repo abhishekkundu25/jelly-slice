@@ -32,7 +32,7 @@ const REHEARSED = 40, LONGEST_WAIT = 1500;
 /** Points of a surface that tell the blade where it is. */
 const OUTLINE = 600;
 /** A piece that is at least this part of its jelly looks as if nobody had cut it. */
-const NICKED = 0.8;
+const NICKED = 0.9;
 /** Seconds between two events about the blade. */
 const BLADE_BEAT = 0.05;
 /** Milliseconds that the cuts of a frame may take. What does not fit waits for the next one, but one is always made. */
