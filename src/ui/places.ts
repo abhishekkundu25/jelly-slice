@@ -6,6 +6,9 @@ export type Shape = "tall" | "low" | "wide";
 
 export const shapeOf = (width: number, height: number): Shape => (width < 0.8 * height ? "tall" : height < 520 ? "low" : "wide");
 
+/** How much larger than on a phone numbers and words are, so that they stay as easy to read on a large screen. */
+export const zoomOf = (width: number, height: number): number => Math.min(1.8, Math.max(1, Math.min(width, height) / 670));
+
 export interface Place {
   readonly at: Spot;
   /** 1 is as large as in Jelly Lab. */

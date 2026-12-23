@@ -1,6 +1,7 @@
 import { add } from "./dom";
 import { BOTTOM, LINE, setLine, TOP } from "./letters";
 import { isCalm, jellyAt, play } from "./motion";
+import { zoomOf } from "./places";
 
 /** Pixels in the page. */
 export interface Point {
@@ -39,18 +40,21 @@ function pathOf(path: string): Path2D {
   return known;
 }
 
+/** How much larger everything is than on a phone. */
+const zoom = (): number => zoomOf(innerWidth, innerHeight);
+
 /** One thing that pops up. Its text is drawn once, and then only its layer moves. */
 class Pop {
   readonly root: HTMLCanvasElement;
   private readonly context: CanvasRenderingContext2D;
-  /** Of what is drawn in it. */
+  /** Of what is seen of it. */
   width = 0;
   height = 0;
   moving: Animation | null = null;
 
   constructor(parent: Element, private readonly wide: number, private readonly high: number) {
     this.root = add(parent, "pop", "canvas");
-    const ratio = Math.min(2, Math.max(1.5, devicePixelRatio));
+    const ratio = Math.min(2.5, Math.max(1.5, devicePixelRatio) * zoom());
     Object.assign(this.root, { width: wide * ratio, height: high * ratio });
     Object.assign(this.root.style, { width: `${wide}px`, height: `${high}px`, margin: `${-high / 2}px 0 0 ${-wide / 2}px` });
     this.context = this.root.getContext("2d")!;
@@ -92,6 +96,8 @@ class Pop {
       c.restore();
       y += tall + GAP;
     }
+    this.width *= zoom();
+    this.height *= zoom();
   }
 }
 
@@ -134,7 +140,7 @@ export class Pops {
     const pop = again ?? pool.find(({ isFree }) => isFree) ?? pool.reduce((a, b) => (time(a) > time(b) ? a : b));
     pop.draw(lines);
     const { x, y } = beside(at, clear, way, pop, { width: innerWidth, height: innerHeight, top });
-    pop.moving = play(pop.root, isCalm() ? fades(x, y) : rises(x, y, again ? 0.8 : 0.4), { duration: stays });
+    pop.moving = play(pop.root, isCalm() ? fades(x, y, zoom()) : rises(x, y, again ? 0.8 : 0.4, zoom()), { duration: stays });
     return pop;
   }
 
@@ -162,15 +168,15 @@ export class Pops {
 
 const time = ({ moving }: Pop): number => Number(moving?.currentTime ?? 0);
 
-const fades = (x: number, y: number): Keyframe[] => {
-  const transform = `translate(${x}px, ${y}px)`;
+const fades = (x: number, y: number, size: number): Keyframe[] => {
+  const transform = `translate(${x}px, ${y}px) scale(${size})`;
   return [{ transform, opacity: 0 }, { transform, opacity: 1, offset: 0.1 }, { transform, opacity: 1, offset: 0.75 }, { transform, opacity: 0 }];
 };
 
-function rises(x: number, y: number, from: number): Keyframe[] {
+function rises(x: number, y: number, from: number, large: number): Keyframe[] {
   return Array.from({ length: 25 }, (_, i): Keyframe => {
     const t = i / 24, size = from + (1 - from) * jellyAt(Math.min(1, t * 1.6), 1.7), late = Math.max(0, (t - 0.68) / 0.32);
-    return { transform: `translate(${x}px, ${y - 26 * t * t}px) scale(${size * (1 - 0.15 * late)})`, opacity: Math.min(1, 14 * t + 0.2) * (1 - late * late) };
+    return { transform: `translate(${x}px, ${y - 26 * t * t}px) scale(${large * size * (1 - 0.15 * late)})`, opacity: Math.min(1, 14 * t + 0.2) * (1 - late * late) };
   });
 }
 

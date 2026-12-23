@@ -1,4 +1,5 @@
 import type { JellyArena } from "../arena";
+import { EYE } from "../arena/feel";
 import type { Flyer } from "../arena/flight";
 import type { MouldId } from "../core/types";
 import type { GameEvent, JellyId, Spot, Toss } from "../game/contract";
@@ -74,7 +75,9 @@ export class Lobby {
   where(role: Mode): Spot | null {
     for (const [id, held] of this.held) {
       const piece = held.role === role && this.pieceOf(id);
-      if (piece) return { x: piece.state.middle[0], y: piece.state.middle[1] };
+      if (!piece) continue;
+      const [x, y, z] = piece.state.middle, near = EYE / (EYE - z);
+      return { x: x * near, y: y * near };
     }
     return null;
   }
@@ -105,9 +108,11 @@ export class Lobby {
     const piece = this.pieceOf(id);
     if (!piece) return;
     const { state } = piece, { middle: [x, y, z], drift: [vx, vy] } = state, time = this.clock - held.since;
+    // It can fly in another layer, and has to seem to be in its place.
+    const far = (EYE - z) / EYE;
     const bob = 0.07 * Math.sin(1.7 * time + held.phase);
-    const ax = held.role === "passing" ? 3 * (held.speed - vx) : HOLD * (held.at.x - x) - REST * vx;
-    const ay = HOLD * (held.at.y + bob - y) - REST * vy + state.fall;
+    const ax = held.role === "passing" ? 3 * (held.speed - vx) : HOLD * (held.at.x * far - x) - REST * vx;
+    const ay = HOLD * (held.at.y * far + bob - y) - REST * vy + state.fall;
     if (held.role === "passing") this.arena.flight.push(state, (_x, _y, _z, v, i) => ((v[i]! += ax * dt), (v[i + 1]! += ay * dt)));
     else {
       const [tx, ty, tz] = uprightPull(state);

@@ -6,7 +6,7 @@ import { Hud } from "./hud";
 import { jellyLine, TINTS } from "./jelly";
 import { isCalm, jellyAt, play, setCalm, spring } from "./motion";
 import { Panel } from "./panel";
-import { shapeOf, type Shape } from "./places";
+import { shapeOf, zoomOf, type Shape } from "./places";
 import type { Settings } from "./settings";
 import "./ui.css";
 
@@ -187,6 +187,7 @@ export function createUi(root: HTMLElement, settings: Settings, half: () => Spot
     },
     place(shape, startAt, dayAt) {
       root.dataset.shape = shape;
+      document.documentElement.style.setProperty("--k", String(zoomOf(innerWidth, innerHeight)));
       const { x, y } = half(), put = (node: HTMLElement, at: Spot) => (node.style.transform = `translate(${(innerWidth * (1 + at.x / x)) / 2}px, ${(innerHeight * (1 - at.y / y)) / 2}px)`);
       put(start, startAt);
       put(today, dayAt);

@@ -11,7 +11,8 @@ addEventListener("activate", (event) => {
 addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET" || new URL(request.url).origin !== location.origin) return;
+  // Some servers answer with Vary, although every answer is the same.
   // The page itself is always the newest there is. Everything else has its content in its name, or hardly ever changes.
-  const kept = () => caches.match(request.mode === "navigate" ? "./" : request);
+  const kept = () => caches.match(request.mode === "navigate" ? "./" : request, { ignoreVary: true });
   event.respondWith(request.mode === "navigate" ? fetch(request).catch(kept) : kept().then((found) => found ?? fetch(request)));
 });
