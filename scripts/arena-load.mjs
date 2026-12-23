@@ -122,9 +122,9 @@ const quantile = (list, q) => [...list].sort((a, b) => a - b)[Math.min(list.leng
 const mean = (list) => list.reduce((sum, a) => sum + a, 0) / Math.max(1, list.length), of = (name) => frames.map((frame) => frame[name]);
 const row = (list) => ({ mean: +mean(list).toFixed(2), p95: +quantile(list, 0.95).toFixed(2), worst: +Math.max(...list).toFixed(2) });
 const cutting = frames.filter(({ made }) => made > 0);
-console.table({ "script, all frames": row(of("script")), "script, frames with a cut": row(cutting.map(({ script }) => script)), "between frames": row(of("gap")), "liquid, on its thread": row(of("solving")), "liquid, older than the jelly": row(of("late")) });
-console.log(`the first three seconds: worst scripts ${early.map(({ script }) => script).sort((a, b) => b - a).slice(0, 6).map((a) => a.toFixed(1)).join(" ")}, ${early.filter(({ gap }) => gap > 20).length} late`);
-console.log(`slow ${slow}: ${mean(of("whole")).toFixed(1)} whole, ${mean(of("pieces")).toFixed(1)} pieces, ${(of("made").reduce((a, b) => a + b, 0) / load.seconds).toFixed(1)} cuts/s, ${mean(of("drops")).toFixed(0)} particles (most ${Math.max(...of("drops"))}), ${frames.length} frames, ${of("gap").filter((gap) => gap > 20).length} late`);
+console.table({ "script, all frames": row(of("script")), "script, frames with a cut": row(cutting.map(({ script }) => script)), "from one start to the next": row(frames.slice(1).map(({ start }, i) => start - frames[i].start)), "liquid, on its thread": row(of("solving")), "liquid, older than the jelly": row(of("late")) });
+console.log(`the first three seconds: worst scripts ${early.map(({ script }) => script).sort((a, b) => b - a).slice(0, 6).map((a) => a.toFixed(1)).join(" ")}`);
+console.log(`slow ${slow}: ${mean(of("whole")).toFixed(1)} whole, ${mean(of("pieces")).toFixed(1)} pieces, ${(of("made").reduce((a, b) => a + b, 0) / load.seconds).toFixed(1)} cuts/s, ${mean(of("drops")).toFixed(0)} particles (most ${Math.max(...of("drops"))}), ${frames.length} frames, ${of("script").filter((script) => script > 16.7).length} with more script than fits, ${frames.filter(({ start }, i) => i > 0 && start - frames[i - 1].start > 25).length} that began 8 ms late or more`);
 if (profile) {
   const { nodes, samples, timeDeltas } = profile, self = new Map(), total = new Map(), byId = new Map(nodes.map((node) => [node.id, node]));
   for (const node of nodes) for (const child of node.children ?? []) byId.get(child).parent = node;

@@ -21,11 +21,13 @@ The stage has a mode for all of this, `createStage(canvas, { sky: true })`, whic
 ## What it can do
 At 60 frames per second on an M6, 1440 by 900 at two pixels, everything filled. Milliseconds of script on the main thread.
 
-| | Mean | p95 | Worst | Late frames |
+| | Mean | p95 | Worst | Frames of 600 over 16.7 ms |
 |---|---|---|---|---|
-| 5 whole, 19 pieces, 8 cuts in a second | 2.1 | 3.3 | 7.5 | 0 of 600 |
-| The same, page and workers slowed 4 times | 8.4 | 14.3 | 24.4 | 0 of 600 |
-| 5 whole, 35 pieces, 20 cuts in a second | 3.2 | 6.6 | 9.6 | 0 of 600 |
+| 5.3 whole, 19 pieces, 8 cuts in a second | 2.2 | 4.5 | 7.8 | 0 |
+| 5.5 whole, 16 pieces, page and workers slowed 4 times | 8.5 | 13.9 | 21.3 | 4 |
+| 5 whole, 35 pieces, 20 cuts in a second | 3.2 | 6.6 | 9.6 | 0 |
+
+Loose liquid takes 4 ms in a frame on its own thread. The picture shows it one frame old, and about two on the slowed machine, moved to where it should be by then.
 
 `node scripts/arena-load.mjs` measures it. `--slow 4` slows page and workers, `--whole`, `--pieces` and `--cuts` set the load, `--profile --heavy 5` lists what takes the time in long frames. It counts no time of the GPU.
 
