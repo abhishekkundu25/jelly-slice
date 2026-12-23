@@ -39,9 +39,11 @@ interface Rush {
   readonly until: number;
   ending: boolean;
   cuts: number;
-  /** The last stroke that opened a whole jelly, and how many in a row did. */
-  stroke: number;
+  /** How many strokes in a row have each opened a whole jelly, and the last one that did. */
   row: number;
+  opened: number;
+  /** The last stroke that hit anything. One that hits nothing ends the row. */
+  hit: number;
   page: number;
 }
 
@@ -79,10 +81,12 @@ export function createRules(keep?: Keep): Game {
   let charge = 0, starWaits = 0, feasts = 0;
   /** Everything that is in the picture, also in pieces. */
   const bodies = new Set<JellyId>();
+  /** Burrs in the air that do no harm yet, the first to wake first. */
+  let sleepers: Flyer[] = [];
   /** After weightless: until when the sky may take to become empty, or null when it need not. */
   let clearing: number | null = null;
-  /** The last stroke that has ended. */
-  let lifted = 0;
+  /** The last stroke, and the last one that has ended. */
+  let stroke = 0, lifted = 0;
   let line: Line | null = null, clean = 0;
   let rush: Rush | null = null, wakes = Infinity;
   let progress = 0, waveIndex = 0, waveId = 0, readyAt = 0;
@@ -130,6 +134,7 @@ export function createRules(keep?: Keep): Game {
     line = null;
     if (count < 2) return;
     tally.line = Math.max(tally.line, count);
+    if (!rush) setCharge(charge + METER.line * (count - 1));
     if (pair >= 2) {
       if (hearts < HEARTS) giveHeart(spot);
       win(paysFor(count) + (hearts < HEARTS ? 0 : POINTS.sweethearts), spot, WORDS.sweethearts, "line");
@@ -165,7 +170,7 @@ export function createRules(keep?: Keep): Game {
     const { path: { kind } } = flyer;
     if (kind === "burr") {
       flyers.delete(cut.id);
-      if (clock < flyer.path.enter + BURRS.asleep) return;
+      if (sleepers.includes(flyer)) return;
       line = null;
       clean = 0;
       if (rush) {
@@ -177,6 +182,7 @@ export function createRules(keep?: Keep): Game {
     const first = flyer.cuts === 0;
     flyer.cuts++;
     pour(cut, flyer);
+    if (rush) keepRow(rush, cut.stroke);
     if (flyer.cuts > POINTS.cuts) return;
 
     let gain: number, word: string | null = null;
@@ -203,9 +209,9 @@ export function createRules(keep?: Keep): Game {
     if (rush) {
       rush.cuts++;
       if (!first) gain = RUSH.piece;
-      else if (cut.stroke !== rush.stroke) {
-        rush.row = cut.stroke === rush.stroke + 1 || !rush.row ? rush.row + 1 : 1;
-        rush.stroke = cut.stroke;
+      else if (cut.stroke !== rush.opened) {
+        rush.row++;
+        rush.opened = cut.stroke;
         gain += RUSH.opens * Math.min(rush.row - 1, RUSH.longest);
       }
     }
@@ -216,6 +222,12 @@ export function createRules(keep?: Keep): Game {
       readyAt = Math.max(restsUntil, Math.min(readyAt, clock));
     }
     if (kind === "star" && first) startRush(cut.at);
+  }
+
+  /** Pieces hang everywhere up there, and everybody cuts them. That does not raise the row, but does no harm either. */
+  function keepRow(now: Rush, stroke: number): void {
+    if (stroke > now.hit + 1) now.row = 0;
+    now.hit = stroke;
   }
 
   const isClean = ({ parts, whole }: Cut) => Math.min(...parts) >= CLEAN.share * whole;
@@ -266,7 +278,7 @@ export function createRules(keep?: Keep): Game {
       const here = at(flyer.path, clock), there = at(flyer.path, clock + 0.05);
       flyer.hangs = { x: here.x + 6 * (there.x - here.x), y: here.y + 6 * (there.y - here.y) };
     }
-    rush = { caught: caught.length, until: clock + seconds, ending: false, cuts: 0, stroke: 0, row: 0, page: 0 };
+    rush = { caught: caught.length, until: clock + seconds, ending: false, cuts: 0, row: 0, opened: 0, hit: 0, page: 0 };
     tally.rushes++;
     // It is all spent, and what comes now counts for the next one.
     charge = 0;
@@ -297,6 +309,14 @@ export function createRules(keep?: Keep): Game {
     clearing = clock + RUSH.patience;
   }
 
+  /** Tells when a burr counts from now on. */
+  function wake(): void {
+    while (sleepers.length && clock >= sleepers[0]!.path.enter + BURRS.asleep) {
+      const { id, path } = sleepers.shift()!;
+      if (flyers.has(id)) events.push({ kind: "awake", id, at: metres(at(path, clock)) });
+    }
+  }
+
   function onLost(id: JellyId): void {
     const flyer = flyers.get(id);
     if (!flyer) return;
@@ -317,12 +337,16 @@ export function createRules(keep?: Keep): Game {
       const flyer = flyers.get(event.id);
       if (flyer) {
         flyer.tossed = true;
+        if (flyer.path.kind === "burr") sleepers.push(flyer);
         flyer.path = { ...flyer.path, enter: clock };
         if (isWhole(flyer) && !CAST[flyer.path.kind].gift) tellHold();
       }
     } else if (event.kind === "cut") onCut(event);
+    // Those that are too small to be cut are pieces as well.
+    else if (event.kind === "burst" && rush) keepRow(rush, stroke);
     else if (event.kind === "lost") onLost(event.id);
-    else if (event.kind === "stroke" && event.phase === "end") {
+    else if (event.kind === "stroke" && event.phase === "start") stroke = event.stroke;
+    else if (event.kind === "stroke") {
       lifted = event.stroke;
       if (line?.stroke === event.stroke) line.until = Math.min(line.until, clock + COMBO.release);
     }
@@ -480,12 +504,13 @@ export function createRules(keep?: Keep): Game {
       best = records.bestOf(mode, seed);
       flyers.clear();
       bodies.clear();
+      sleepers = [];
       clearing = null;
       [tally, broken, waves] = [empty(), [], []];
       [phase, clock, hearts, mercy, praised] = ["ready", 0, HEARTS, 0, false];
       isNew = mode === "main" && records.best.score < NEW.score;
       [charge, starWaits, feasts] = [mode === "first" ? METER.first : isNew ? NEW.meter : METER.start, 0, 0];
-      [line, lifted, clean, rush, wakes] = [null, 0, 0, null, Infinity];
+      [line, stroke, lifted, clean, rush, wakes] = [null, 0, 0, 0, null, Infinity];
       [progress, waveIndex, waveId, next, feast] = [0, 0, 0, null, null];
       [hurt, lined, size, lesson, repeats, dropped] = [false, 0, 0, 0, 0, false];
       [readyAt, restsUntil, haste] = [0, 0, 0];
@@ -501,6 +526,7 @@ export function createRules(keep?: Keep): Game {
       }
       if (phase === "play") {
         if (line && clock >= line.until) closeLine();
+        wake();
         for (const [id, { path, cuts, free }] of flyers) {
           if (clock > path.enter + FORGET + (free ? 2 * RUSH.seconds : 0) || (cuts > 0 && clock > path.enter + FORGET)) flyers.delete(id);
         }
