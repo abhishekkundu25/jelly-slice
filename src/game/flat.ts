@@ -36,6 +36,8 @@ const CRUMB = 0.05;
 const GRAZE = 0.7;
 /** Burrs are smaller to the blade than to the eye. */
 const BURR = 0.72;
+/** Radius of the pocket with the liquid, as a part of that of the jelly. */
+const POCKET = 0.55;
 
 /** Where the way from a to b crosses a circle around 0: shares of the way, or null. */
 function crossing(a: Spot, b: Spot, r: number): readonly [number, number] | null {
@@ -72,13 +74,14 @@ export function createFlatArena(half: Spot): FlatArena {
     const parts = [disc.share * small, disc.share * (1 - small)] as const;
     const depth = (cuts.get(toss.id) ?? 0) + 1;
     cuts.set(toss.id, depth);
+    const spills = toss.liquid !== null && depth === 1 && q < POCKET;
     events.push({
       kind: "cut", time, id: toss.id, stroke, at: { x: disc.x, y: disc.y }, speed, whole: disc.share, parts, depth,
-      liquid: depth === 1 ? toss.liquid : null, flavour: toss.flavour, hazard: toss.hazard,
+      liquid: depth === 1 ? toss.liquid : null, flavour: toss.flavour, hazard: toss.hazard, spills, nick: { x: disc.x, y: disc.y },
     });
     discs.splice(discs.indexOf(disc), 1);
     if (toss.hazard) return;
-    if (toss.liquid && depth === 1) events.push({ kind: "gush", time, at: { x: disc.x, y: disc.y }, liquid: toss.liquid, strength: Math.min(1, 2 * small) });
+    if (toss.liquid && spills) events.push({ kind: "gush", time, at: { x: disc.x, y: disc.y }, liquid: toss.liquid, strength: Math.min(1, 2 * small) });
     // To the side of the blade that the smaller part is on.
     const side = Math.sign(off) || 1, nx = (side * dy) / (long || 1), ny = (-side * dx) / (long || 1);
     parts.forEach((share, i) => {
@@ -102,7 +105,10 @@ export function createFlatArena(half: Spot): FlatArena {
       }
       const spot = (s: number): Spot => ({ x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s });
       // The jelly moves too, so between two frames it can have come over the blade, or have left it.
-      if (meets) disc.inside ??= spot(Math.max(0, hit[0]));
+      if (meets && !disc.inside) {
+        disc.inside = spot(Math.max(0, hit[0]));
+        if (hit[1] > 1) events.push({ kind: "touch", time, id: disc.toss.id, at: { x: to.x, y: to.y }, speed });
+      }
       if (disc.inside && (!meets || hit[1] <= 1)) {
         const since = disc.inside;
         disc.inside = null;

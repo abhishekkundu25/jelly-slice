@@ -276,10 +276,16 @@ export class Liquids {
     for (const [id, { pocket: { volume }, within, takes, view }] of this.held) yield { id, volume, within, takes, view };
   }
 
-  /** Divides the pocket of a piece that was cut, if it has one. The pose is the one from before, and each side belongs to one part. */
-  split(id: number, pose: Pose, parts: readonly BodyState[], cuts: readonly Side[]): void {
+  /**
+   * Divides the pocket of a piece that was cut, if it has one. The pose is the one from before, and each side belongs to one
+   * part. Returns whether the cut goes through the pocket.
+   */
+  split(id: number, pose: Pose, parts: readonly BodyState[], cuts: readonly Side[]): boolean {
     const whole = this.held.get(id);
-    if (whole) this.divide(id, this.portionsOf(whole, pose, parts, cuts));
+    if (!whole) return false;
+    const portions = this.portionsOf(whole, pose, parts, cuts), key = this.cuts;
+    this.divide(id, portions);
+    return portions.some(({ openings }) => openings.some((opening) => opening.key === key));
   }
 
   private portionsOf(whole: Held, pose: Pose, parts: readonly BodyState[], cuts: readonly Side[]): Portion[] {

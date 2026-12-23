@@ -141,7 +141,7 @@ test("the jelly that waits is inside every picture", () => {
 
 test("a phone shakes most for what must not be cut", () => {
   const at = { x: 0, y: 0 };
-  expect(buzzFor([{ kind: "score", score: 1, gain: 1, at, word: null }])).toBeNull();
-  expect(buzzFor([{ kind: "score", score: 1, gain: 1, at, word: "Phew" }])).toBe(16);
-  expect(buzzFor([{ kind: "score", score: 1, gain: 1, at, word: "Phew" }, { kind: "ouch", left: 1, at }])).toBeInstanceOf(Array);
+  expect(buzzFor([{ kind: "score", score: 1, gain: 1, at, word: null, why: "cut" }])).toBeNull();
+  expect(buzzFor([{ kind: "score", score: 1, gain: 1, at, word: "Phew", why: "cut" }])).toBe(16);
+  expect(buzzFor([{ kind: "score", score: 1, gain: 1, at, word: "Phew", why: "cut" }, { kind: "ouch", left: 1, at }])).toBeInstanceOf(Array);
 });

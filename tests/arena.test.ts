@@ -184,6 +184,34 @@ describe("a stroke", () => {
     expect(meet(0.5)).toBe(0);
   });
 
+  test("tells whether it has opened the pocket, and where the cut is when the blade only went over the rim", () => {
+    const cutAt = (part: number) => {
+      const arena = hanging({ mould: "cube", liquid: "cherry", spin: 0 }), { x, y } = middleOf(arena), { position: p } = [...arena.pieces.values()][0]!.surface;
+      let top = -Infinity;
+      for (let i = 1; i < p.length; i += 3) top = Math.max(top, p[i]!);
+      arena.stroke("start", { x: x - 4, y: y + part * (top - y) });
+      arena.stroke("move", { x: x + 4, y: y + part * (top - y) });
+      const [cut] = arena.step(FRAME).filter((event) => event.kind === "cut"), blade = y + part * (top - y);
+      return { ...cut!, blade };
+    };
+    const middle = cutAt(0), rim = cutAt(1.02);
+    expect(middle.spills).toBe(true);
+    expect(middle.nick).toEqual(middle.at);
+    expect(rim.spills).toBe(false);
+    expect(rim.at.y).toBeCloseTo(rim.blade, 1);
+    expect(rim.blade - rim.nick.y).toBeGreaterThan(0.2);
+  });
+
+  test("tells once of a jelly that a slow blade is over, before it cuts that", () => {
+    const arena = hanging({ mould: "dome", spin: 0 }), { x, y } = middleOf(arena), kinds: string[] = [];
+    arena.stroke("start", { x: x - 2, y });
+    for (let i = 1; i <= 40; i++) {
+      arena.stroke("move", { x: x - 2 + 0.1 * i, y });
+      for (const event of arena.step(FRAME)) if (event.kind === "touch" || event.kind === "cut") kinds.push(event.kind);
+    }
+    expect(kinds).toEqual(["touch", "cut"]);
+  });
+
   test("finds a burr smaller than one sees it", () => {
     const hits = (hazard: boolean): boolean[] => [0, 0.45, 0.7, 1.15].map((part) => {
       const arena = hanging({ mould: "burr", hazard }), { x, y } = middleOf(arena), { reach } = [...arena.pieces.values()][0]!.state;
