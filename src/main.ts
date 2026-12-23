@@ -210,13 +210,32 @@ function advance(real: number): void {
   }
 }
 
+/** A picture that stands still is not drawn again by itself. */
+const redraw = () => flow.halted !== "no" && requestAnimationFrame(() => page.frame(0));
+
 function arrange(): void {
   const { start, day } = places();
   ui.place(shapeOf(innerWidth, innerHeight), start.at, day.at);
   lobby.move(places());
-  // A picture that stands still would be empty now.
-  if (flow.halted !== "no") requestAnimationFrame(() => page.frame(0));
+  redraw();
 }
+/** Milliseconds that a browser has to give the GPU back to a page that can be seen. */
+const GPU_BACK = 4000;
+let isBlind = false;
+canvas.addEventListener("webglcontextlost", () => {
+  isBlind = true;
+  if (isBusy()) flow.pause();
+  // Some never do, and then only a new page helps.
+  let left = GPU_BACK / 500;
+  const wait = setInterval(() => {
+    if (!isBlind) clearInterval(wait);
+    else if (!document.hidden && --left <= 0) location.reload();
+  }, 500);
+});
+canvas.addEventListener("webglcontextrestored", () => {
+  isBlind = false;
+  redraw();
+});
 addEventListener("resize", arrange);
 
 const isBusy = () => flow.scene === "play" || flow.scene === "opening";
@@ -246,13 +265,19 @@ keepStill(canvas);
 
 const isDriven = new URLSearchParams(location.search).has("driven");
 let last = performance.now();
+/** How many frames in a row went wrong. The game gets over one, but not over a second of them. */
+let wrong = 0;
+const TOO_WRONG = 60;
 function frame(now: number): void {
+  if (wrong === TOO_WRONG) return ui.giveUp();
   requestAnimationFrame(frame);
   const real = Math.min(LONGEST, Math.max(0, (now - last) / 1000));
   last = now;
+  wrong++;
   const world = flow.step(real, isDown);
   if (world > 0) advance(world);
   ui.frame(real, world);
+  wrong = 0;
 }
 
 setLevels(settings);

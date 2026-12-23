@@ -716,6 +716,20 @@
   }
 }
 
+/* When nothing goes on any more. */
+#ui .sorry {
+  inset: 0;
+  width: 100%;
+  pointer-events: auto;
+  background: rgb(6 4 16 / 0.8);
+  font-size: calc(22px * var(--k));
+}
+.sorry span {
+  display: block;
+  margin-top: 0.6em;
+  color: #ff9ab7;
+}
+
 .says {
   width: 1px;
   height: 1px;

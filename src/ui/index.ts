@@ -44,6 +44,8 @@ export interface Ui {
   count(left: number | null): void;
   /** Whether somebody pressed the button for a pause, which lets swipes through. */
   isPause(x: number, y: number): boolean;
+  /** Nothing goes on any more. Offers to load the page again. */
+  giveUp(): void;
   /** Where the jellies wait, after the window has changed as well. */
   place(shape: Shape, start: Spot, day: Spot): void;
 }
@@ -208,6 +210,11 @@ export function createUi(root: HTMLElement, settings: Settings, half: () => Spot
     isPause(x, y) {
       const box = button.getBoundingClientRect();
       return isPlaying && x > box.left && x < box.right && y > box.top && y < box.bottom;
+    },
+    giveUp() {
+      const again = add(root, "sorry", "button", "<b>The jelly got stuck</b><span>Start again</span>");
+      again.onclick = () => location.reload();
+      again.focus();
     },
     place(shape, startAt, dayAt) {
       root.dataset.shape = shape;
