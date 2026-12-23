@@ -27,6 +27,7 @@ export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[])
   addEventListener("resize", fit);
   fit();
   stage.warmUp();
+  void arena.rehearse(() => stage.render(0));
 
   const spotOf = ({ clientX, clientY }: MouseEvent): Spot => ({ x: ((2 * clientX) / innerWidth - 1) * arena.half.x, y: (1 - (2 * clientY) / innerHeight) * arena.half.y });
   let holding: number | null = null;

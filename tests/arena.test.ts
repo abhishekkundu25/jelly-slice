@@ -283,6 +283,24 @@ describe("weightless", () => {
   });
 });
 
+describe("a rehearsal", () => {
+  test("leaves nothing behind, and ends when somebody plays", async () => {
+    const { arena, hear } = arenaWithWorker();
+    let drawn = 0;
+    const end = arena.rehearse(() => void drawn++);
+    expect(drawn).toBeGreaterThan(1);
+    expect(arena.step(FRAME)).toEqual([]);
+    arena.do({ kind: "toss", toss: toss(3) });
+    expect(arena.pieces.size).toBe(0);
+    await end;
+    hear();
+    expect(arena.step(FRAME).map(({ kind }) => kind)).toEqual(["tossed"]);
+    expect(arena.pieces.size).toBe(1);
+    expect(arena.time).toBeCloseTo(FRAME, 5);
+    expect(arena.liquids.volume).toBe(0);
+  });
+});
+
 describe("time", () => {
   test("stands still for a frame of no time, and changes at once or slowly", () => {
     const arena = hanging({ liquid: "cherry" }), before = middleOf(arena);

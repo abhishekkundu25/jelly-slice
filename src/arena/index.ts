@@ -21,6 +21,8 @@ const CELL = 0.24, SPACING = 0.06;
 const LEVEL: Level = { scale: 2, pace: 2.1, most: 1600, thin: feel.THIN };
 /** A frame never counts as longer than this. */
 const LONGEST = 1 / 30;
+/** Frames of a rehearsal. */
+const REHEARSED = 40;
 /** Points of a surface that tell the blade where it is. */
 const OUTLINE = 600;
 /** Seconds between two events about the blade. */
@@ -80,6 +82,7 @@ export class JellyArena implements Arena {
   /** Seconds until the blow of the gravity that came back is over. */
   private banged = 0;
   private strokes = 0;
+  private rehearsing = false;
   private bladeBeat = 0;
   private readonly stiffness: Stiffness = { shear: 0, bulk: 0, viscosity: 0, slow: 0 };
 
@@ -103,6 +106,11 @@ export class JellyArena implements Arena {
   }
 
   do(command: Command): void {
+    this.endRehearsal();
+    this.obey(command);
+  }
+
+  private obey(command: Command): void {
     switch (command.kind) {
       case "toss":
         this.waiting.push({ toss: command.toss, left: command.toss.delay });
@@ -130,6 +138,11 @@ export class JellyArena implements Arena {
   }
 
   stroke(phase: "start" | "move" | "end", at: Spot): void {
+    this.endRehearsal();
+    this.lead(phase, at);
+  }
+
+  private lead(phase: "start" | "move" | "end", at: Spot): void {
     const { blade } = this;
     if (phase === "move") return blade.move(at);
     if (phase === "start") {
@@ -145,6 +158,52 @@ export class JellyArena implements Arena {
   }
 
   step(real: number): readonly GameEvent[] {
+    return this.rehearsing ? [] : this.advance(real);
+  }
+
+  /**
+   * Plays a jelly and two cuts that nobody hears of. An engine compiles code when it first runs, so without this the first
+   * cut of a game stutters. `draw` is called after some of the steps. The rest is for the thread of the liquid, which
+   * takes some frames to wake up, and ends as soon as somebody wants to play.
+   */
+  async rehearse(draw: () => void): Promise<void> {
+    this.rehearsing = true;
+    for (let i = 0; i < REHEARSED; i++) {
+      this.practise(i);
+      if (i % 12 === 3) draw();
+    }
+    for (let i = 0; this.rehearsing && i < 2 * REHEARSED; i++) {
+      await new Promise((done) => setTimeout(done, 10));
+      if (this.rehearsing) this.practise(i % REHEARSED);
+    }
+    this.endRehearsal();
+  }
+
+  private practise(i: number): void {
+    const toss = { id: 0, mould: "pudding", flavour: "lime", size: 1, spin: 0.3, hazard: false, delay: 0 } as const;
+    if (i === 0) {
+      this.obey({ kind: "clear" });
+      this.obey({ kind: "gravity", on: false });
+      [-2, 2].forEach((x, id) => this.obey({ kind: "toss", toss: { ...toss, id, liquid: id ? "cherry" : "honey", from: { x, y: -1 }, peak: { x, y: 0 } } }));
+    }
+    for (const [begin, from, to] of [[8, { x: -5, y: 0 }, { x: 5, y: 0.2 }], [22, { x: 5, y: 1 }, { x: -5, y: -1 }]] as const) {
+      if (i === begin) this.lead("start", from);
+      if (i > begin && i <= begin + 3) this.lead(i === begin + 3 ? "end" : "move", { x: from.x + ((to.x - from.x) * (i - begin)) / 3, y: from.y + ((to.y - from.y) * (i - begin)) / 3 });
+    }
+    this.advance(1 / 60);
+  }
+
+  private endRehearsal(): void {
+    if (!this.rehearsing) return;
+    this.rehearsing = false;
+    this.obey({ kind: "clear" });
+    this.obey({ kind: "gravity", on: true });
+    this.lead("end", this.blade.at);
+    Object.assign(this, { time: 0, strokes: 0, banged: 0 });
+    this.events = [];
+  }
+
+  private advance(real: number): readonly GameEvent[] {
     const wait = clamp(real, 0, LONGEST), { goal, blade } = this;
     this.pace += clamp(goal.pace - this.pace, -goal.rate * wait, goal.rate * wait);
     const dt = wait * this.pace;

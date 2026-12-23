@@ -48,7 +48,7 @@ function play({ whole, pieces, cuts, seconds, solid }) {
   const { arena, page } = window, { half } = arena, moulds = ["pudding", "cube", "ring", "heart", "star", "dome", "bear", "bunny", "duck", "octopus", "wedge", "wheel"];
   let seed = 11, id = 1000, cutsMade = 0, tosses = 0, last = 0;
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647, pick = (list) => list[Math.floor(random() * list.length)];
-  const frames = [], WARM = 3;
+  const frames = [], early = [], WARM = 3;
   /** So that the profile can be laid over the clock of the page. */
   function markOfTheLoad() {
     const start = performance.now();
@@ -84,9 +84,9 @@ function play({ whole, pieces, cuts, seconds, solid }) {
       const script = performance.now() - start;
       made = events.filter(({ kind }) => kind === "cut").length;
       cutsMade = Math.max(cutsMade + made, cuts * (time - 0.5));
-      if (time > WARM) frames.push({ start, script, gap: now - last, made, whole: wholes.length, pieces: all.length - wholes.length, drops: arena.liquids.latest?.report.count ?? 0, solving: (arena.liquids.latest?.report.solving ?? 0) + (arena.liquids.latest?.report.drawing ?? 0) });
+      (time > WARM ? frames : early).push({ start, script, gap: now - last, made, whole: wholes.length, pieces: all.length - wholes.length, drops: arena.liquids.latest?.report.count ?? 0, solving: (arena.liquids.latest?.report.solving ?? 0) + (arena.liquids.latest?.report.drawing ?? 0) });
       last = now;
-      if (time > WARM + seconds) done([mark, frames]);
+      if (time > WARM + seconds) done([mark, frames, early]);
       else requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -107,8 +107,12 @@ if (flag("--profile")) {
   await session.send("Profiler.setSamplingInterval", { interval: 200 });
   await session.send("Profiler.start");
 }
-const [mark, frames] = await page.evaluate(play, load);
+const [mark, frames, early] = await page.evaluate(play, load);
 const profile = flag("--profile") ? (await session.send("Profiler.stop")).profile : null;
+await session.send("HeapProfiler.enable");
+await session.send("HeapProfiler.collectGarbage");
+const { usedSize } = await session.send("Runtime.getHeapUsage");
+console.log(`heap ${(usedSize / 1e6).toFixed(1)} MB after ${load.seconds} s`);
 if (shot) await page.screenshot({ path: shot });
 await browser.close();
 server.close();
@@ -118,6 +122,7 @@ const mean = (list) => list.reduce((sum, a) => sum + a, 0) / Math.max(1, list.le
 const row = (list) => ({ mean: +mean(list).toFixed(2), p95: +quantile(list, 0.95).toFixed(2), worst: +Math.max(...list).toFixed(2) });
 const cutting = frames.filter(({ made }) => made > 0);
 console.table({ "script, all frames": row(of("script")), "script, frames with a cut": row(cutting.map(({ script }) => script)), "between frames": row(of("gap")), "liquid, on its thread": row(of("solving")) });
+console.log(`the first three seconds: worst scripts ${early.map(({ script }) => script).sort((a, b) => b - a).slice(0, 6).map((a) => a.toFixed(1)).join(" ")}, ${early.filter(({ gap }) => gap > 20).length} late`);
 console.log(`slow ${slow}: ${mean(of("whole")).toFixed(1)} whole, ${mean(of("pieces")).toFixed(1)} pieces, ${(of("made").reduce((a, b) => a + b, 0) / load.seconds).toFixed(1)} cuts/s, ${mean(of("drops")).toFixed(0)} particles (most ${Math.max(...of("drops"))}), ${frames.length} frames, ${of("gap").filter((gap) => gap > 20).length} late`);
 if (profile) {
   const { nodes, samples, timeDeltas } = profile, self = new Map(), total = new Map(), byId = new Map(nodes.map((node) => [node.id, node]));
