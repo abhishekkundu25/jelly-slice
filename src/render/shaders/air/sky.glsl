@@ -1,6 +1,7 @@
 // Deep space as the mood of the round has it. Always darker than jelly.
 uniform sampler2D uMist;
 uniform float uClock;
+uniform float uPush; // how much nearer the eye is, in metres
 uniform float uHeat; // 0 to 1
 uniform vec4 uBlows[BLOWS]; // where something has hit the world, and the light of that
 uniform bool uBlowing;
@@ -11,7 +12,7 @@ uniform vec3 uLit; // light that the last cut has thrown into the mist
 vec3 skyAt(vec2 uv) {
   vec2 p = (uv * 2.0 - 1.0) * uHalf / 9.0;
   // Weightless, the world opens: everything far is farther away.
-  p *= mix(1.0, 0.72, uCalm);
+  p *= mix(1.0, 0.72, uCalm) * (1.0 - 0.05 * uPush);
   float still = uClock * 0.004;
   vec4 far = texture(uMist, p * 0.42 + uDrift * 0.010 + vec2(still, 0.31));
   vec4 near = texture(uMist, p * 0.78 + uDrift * 0.026 + vec2(-0.6 * still, 0.12 + 0.5 * still) + 0.10 * (far.rb - 0.5));

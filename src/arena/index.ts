@@ -22,8 +22,8 @@ const FULL: Level = { scale: 2, pace: 2.1, most: 1600, thin: feel.THIN }, LESS: 
 const LATE = 1.7, PATIENCE = 1.5;
 /** A frame never counts as longer than this. */
 const LONGEST = 1 / 30;
-/** Frames of a rehearsal. */
-const REHEARSED = 40;
+/** Frames of a rehearsal, and the milliseconds after which nobody waits for a worker any more. */
+const REHEARSED = 40, LONGEST_WAIT = 1500;
 /** Points of a surface that tell the blade where it is. */
 const OUTLINE = 600;
 /** Seconds between two events about the blade. */
@@ -54,8 +54,9 @@ interface Piece {
   goal: THREE.Vector3 | null;
   /** When it was tossed or cut. */
   readonly born: number;
-  /** Real seconds until it has shrunk to nothing, if it has to go. Then nothing can be done with it any more. */
+  /** Real seconds until it has shrunk to nothing, if it has to go, and how many that were at first. Nothing can be done with it then. */
   fades: number;
+  fade: number;
 }
 
 interface Waiting {
@@ -141,6 +142,7 @@ export class JellyArena implements Arena {
         if (command.on && !this.heavy) this.banged = feel.BANG_TIME;
         // What has not come by now is not to come from below when everything falls.
         if (command.on && !this.heavy) for (const { toss: { id, hazard } } of this.waiting.splice(0)) this.events.push({ kind: "lost", time: this.time, id, wasCut: false, hazard });
+        if (!command.on && this.heavy) this.burnOut();
         this.heavy = command.on;
         if (command.on) for (const piece of this.pieces.values()) piece.goal = null;
         this.look();
@@ -183,8 +185,8 @@ export class JellyArena implements Arena {
 
   /**
    * Plays a jelly and two cuts that nobody hears of. An engine compiles code when it first runs, so without this the first
-   * cut of a game stutters. `draw` is called after some of the steps. The rest is for the thread of the liquid, which
-   * takes some frames to wake up, and ends as soon as somebody wants to play.
+   * cut of a game stutters. `draw` is called after some of the steps. Then the same once more for the thread of the liquid,
+   * as fast as that wakes up and answers. It ends as soon as somebody wants to play.
    */
   async rehearse(draw: () => void): Promise<void> {
     this.rehearsing = true;
@@ -192,9 +194,10 @@ export class JellyArena implements Arena {
       this.practise(i);
       if (i % 12 === 3) draw();
     }
-    for (let i = 0; this.rehearsing && i < 2 * REHEARSED; i++) {
-      await new Promise((done) => setTimeout(done, 10));
-      if (this.rehearsing) this.practise(i % REHEARSED);
+    const end = performance.now() + LONGEST_WAIT;
+    for (let i = 0; this.rehearsing && i < REHEARSED && performance.now() < end; ) {
+      await new Promise((done) => setTimeout(done, 0));
+      if (this.rehearsing && this.liquids.isIdle) this.practise(i++);
     }
     this.endRehearsal();
   }
@@ -289,7 +292,33 @@ export class JellyArena implements Arena {
     }
     const there = pieces.filter(({ share, fades }) => share < 1 && fades === Infinity), over = there.length - this.mostPieces;
     if (over <= 0) return;
-    for (const piece of inOrderOfLeaving(there).filter(({ born }) => this.time - born > feel.FRESH).slice(0, over)) piece.fades = feel.FADE;
+    for (const piece of inOrderOfLeaving(there).filter(({ born }) => this.time - born > feel.FRESH).slice(0, over)) this.fade(piece, feel.FADE);
+  }
+
+  private fade(piece: Piece, seconds: number): void {
+    if (piece.fades < seconds) return;
+    piece.fades = piece.fade = seconds;
+  }
+
+  /** Before gravity goes off: hazards are out of the game, and pieces that have left the picture do not come back. */
+  private burnOut(): void {
+    this.waiting = this.waiting.filter(({ toss: { id, hazard } }) => {
+      if (hazard) this.events.push({ kind: "lost", time: this.time, id, wasCut: false, hazard });
+      return !hazard;
+    });
+    for (const piece of [...this.pieces.values()]) {
+      const { state: { middle: [, y, z], drift }, share, jelly: { toss } } = piece, isOut = y * nearness(z) < -this.half.y && drift[1] < 0;
+      if (isOut && (toss.hazard || share < 1)) this.lose(piece);
+      else if (toss.hazard) this.fade(piece, feel.BURN);
+    }
+  }
+
+  /** The blade has gone through something that is too small to be cut. */
+  private burst(piece: Piece): readonly Target[] {
+    const { state: { middle: [x, y, z] }, jelly: { toss, filling } } = piece, near = nearness(z);
+    this.fade(piece, feel.POP);
+    this.events.push({ kind: "burst", time: this.time, id: toss.id, at: { x: x * near, y: y * near }, liquid: (filling?.id as LiquidId | undefined) ?? null, flavour: toss.flavour });
+    return [];
   }
 
   private get mostPieces(): number {
@@ -343,7 +372,7 @@ export class JellyArena implements Arena {
 
   /** Returns whether there was room for it. */
   private toss(toss: Toss): boolean {
-    const { id, mould, from, peak, spin, hazard } = toss, random = randomOf(id), z = this.freeLayer();
+    const { id, mould, from, peak, spin, hazard } = toss, random = randomOf(id), z = this.freeLayer(hazard ? feel.HAZARD_LAYERS : feel.LAYERS);
     // From the eye all of it is as if it flew in the plane of the blade.
     const scale = 1 / nearness(z), size = toss.size * scale;
     const filling = hasPocket(mould) ? (LIQUIDS.find((liquid) => liquid.id === toss.liquid) ?? null) : null, shape = shapeOf(mould, filling !== null);
@@ -371,7 +400,7 @@ export class JellyArena implements Arena {
     const jelly: Jelly = { toss, flavour: FLAVOURS.find((flavour) => flavour.id === toss.flavour) ?? FLAVOURS[0]!, filling, cuts: 0, pieces: 1 };
     this.jellies.set(id, jelly);
     if (filling) this.liquids.fill(state, mould, filling.id);
-    this.show({ state, surface: surfaceFor(shape), jelly, mould, share: 1, sides: [], goal: this.heavy ? null : new THREE.Vector3(peak.x * scale, peak.y * scale, z), born: this.time, fades: Infinity });
+    this.show({ state, surface: surfaceFor(shape), jelly, mould, share: 1, sides: [], goal: this.heavy ? null : new THREE.Vector3(peak.x * scale, peak.y * scale, z), born: this.time, fades: Infinity, fade: 1 });
     this.events.push({ kind: "tossed", time: this.time, id, at: from, size: toss.size, hazard });
     return true;
   }
@@ -384,9 +413,9 @@ export class JellyArena implements Arena {
   }
 
   /** The depth at which the fewest others fly. */
-  private freeLayer(): number {
-    const crowd = feel.LAYERS.map((z) => [...this.pieces.values()].reduce((sum, { state: { middle }, share }) => sum + share * Math.max(0, 1 - Math.abs(middle[2] - z)), 0));
-    return feel.LAYERS[crowd.indexOf(Math.min(...crowd))]!;
+  private freeLayer(layers: readonly number[]): number {
+    const crowd = layers.map((z) => [...this.pieces.values()].reduce((sum, { state: { middle }, share }) => sum + share * Math.max(0, 1 - Math.abs(middle[2] - z)), 0));
+    return layers[crowd.indexOf(Math.min(...crowd))]!;
   }
 
   private show(piece: Piece): void {
@@ -418,19 +447,18 @@ export class JellyArena implements Arena {
 
   private cut({ id, stroke, from, to, aside, speed }: Slash, dt: number): readonly Target[] | null {
     const piece = this.pieces.get(id)!, { state, jelly, share, mould } = piece, { toss, filling } = jelly;
-    const full = this.pieces.size >= feel.CROWD;
-    // Of a hazard only the first cut counts.
-    if (share < (toss.hazard ? 1 : full ? feel.LARGE : feel.SMALLEST)) return null;
+    if (share < feel.SMALLEST) return this.burst(piece);
     // The plane goes through the eye, so that the cut is where the blade seems to be.
     const eye = new THREE.Vector3(0, 0, feel.EYE), a = new THREE.Vector3(from.x, from.y, 0), b = new THREE.Vector3(to.x, to.y, 0);
     const normal = a.clone().sub(eye).cross(b.clone().sub(eye)).normalize(), along = b.clone().sub(a).normalize();
     const plane: CutPlane = { origin: [a.x, a.y, 0], normal: normal.toArray() as unknown as Vec3, roughness: 0, seed: 1 };
     const result = cutBody(state, plane);
-    if (!result || result.pieces.length < 2) return null;
+    // Some thin pieces cannot be cut where the blade went.
+    if (!result || result.pieces.length < 2) return share < feel.CRUMB ? this.burst(piece) : null;
     // What has run out before does not come out of this cut.
     const liquid = filling && this.liquids.volumeIn(id) > 0 ? (filling.id as LiquidId) : null;
     const whole = poseOf(state), states = this.flight.split(id, result);
-    if (!states) return null;
+    if (!states) return this.burst(piece);
     const sides = sidesOf(whole, plane, states.map(poseOf));
     const spills = this.liquids.split(id, whole, states, sides) && liquid !== null;
     this.scene.removeBody(id);
@@ -445,7 +473,7 @@ export class JellyArena implements Arena {
       const { side } = result.pieces[i]!;
       // The lighter side goes farther.
       this.kick(part, plane, along, side * (feel.PART + feel.PART_BY_SPEED * speed) * 2 * (1 - parts[side > 0 ? 0 : 1] / share), side, speed);
-      const one: Piece = { state: part, surface: surfaceFor(part.shape), jelly, mould, share: shares[i]!, sides: [...piece.sides, sides[i]!], goal: null, born: this.time, fades: Infinity };
+      const one: Piece = { state: part, surface: surfaceFor(part.shape), jelly, mould, share: shares[i]!, sides: [...piece.sides, sides[i]!], goal: null, born: this.time, fades: toss.hazard ? feel.BURN : Infinity, fade: feel.BURN };
       this.show(one);
       return one;
     });
@@ -455,7 +483,7 @@ export class JellyArena implements Arena {
       { kind: "cut", time, id: toss.id, stroke, at, speed, whole: share, parts, depth: jelly.cuts, liquid, flavour: toss.flavour, hazard: toss.hazard, spills, nick },
       { kind: "splash", time, at: to, liquid, strength: clamp((share * toss.size ** 2 * speed) / feel.BLADE_FASTEST, 0, 1) },
     );
-    return made.map((one) => this.targetOf(one, dt));
+    return toss.hazard ? [] : made.map((one) => this.targetOf(one, dt));
   }
 
   /** Tells of the first time that a stroke comes over a jelly, if it has not cut that yet. */
@@ -501,8 +529,8 @@ export class JellyArena implements Arena {
 const inOrderOfLeaving = (pieces: readonly Piece[]): Piece[] => [...pieces].sort((a, b) => a.fades - b.fades || a.born - b.born || a.share - b.share);
 
 /** Draws the surface of a piece together around its middle. */
-function shrink({ fades, surface: { position: p }, state: { middle: [x, y, z] } }: Piece): void {
-  const t = Math.max(0, fades / feel.FADE), size = t * (2 - t);
+function shrink({ fades, fade, surface: { position: p }, state: { middle: [x, y, z] } }: Piece): void {
+  const t = Math.max(0, fades / fade), size = t * (2 - t);
   for (let i = 0; i < p.length; i += 3) (p[i] = x + size * (p[i]! - x)), (p[i + 1] = y + size * (p[i + 1]! - y)), (p[i + 2] = z + size * (p[i + 2]! - z));
 }
 

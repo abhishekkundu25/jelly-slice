@@ -85,7 +85,7 @@ describe("the eye", () => {
       const { show, mood } = open();
       show.still = still;
       let far = 0;
-      show.hear([{ kind: "ouch", left: 2, at: { x: 0, y: 0 } }, { kind: "rush", phase: "end", seconds: 0 }], FRAME);
+      show.hear([{ kind: "ouch", left: 2, at: { x: 0, y: 0 } }, { kind: "rush", phase: "end", seconds: 0, cuts: 0 }], FRAME);
       for (let i = 0; i < 40; i++) {
         show.hear([], FRAME);
         far = Math.max(far, mood.eye.length(), Math.abs(mood.push));
@@ -113,12 +113,12 @@ describe("what happens becomes light", () => {
     const run = (seconds: number) => {
       for (let i = 0; i < seconds * 60; i++) show.hear([], FRAME);
     };
-    show.hear([{ kind: "rush", phase: "start", seconds: 5 }], FRAME);
+    show.hear([{ kind: "rush", phase: "start", seconds: 5, cuts: 0 }], FRAME);
     run(0.1);
     expect(mood.calm).toBeLessThan(0.5);
     run(1.5);
     expect(mood.calm).toBeGreaterThan(0.95);
-    show.hear([{ kind: "rush", phase: "end", seconds: 0 }], FRAME);
+    show.hear([{ kind: "rush", phase: "end", seconds: 0, cuts: 0 }], FRAME);
     expect(mood.bang).toBeGreaterThan(0.9);
     run(0.25);
     expect(mood.calm).toBeLessThan(0.05);

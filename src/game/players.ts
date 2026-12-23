@@ -214,3 +214,36 @@ export function createScribbler(): Player {
     },
   };
 }
+
+/** Swings as fast as it can, up and down and to and fro, and looks at nothing. */
+export function createWild(dice: Random): Player {
+  const LONG = 0.13, LIFT = 0.05;
+  let t = 0, from: Spot = { x: 0, y: 0 }, to: Spot = { x: 0, y: 0 }, down = false;
+  return {
+    play(arena, dt) {
+      const { x: w, y: h } = arena.half, wide = Math.min(w, 1.2 * h);
+      t += dt;
+      if (!down) {
+        if (t < LIFT) return;
+        const angle = dice.between(0, 2 * Math.PI), long = 0.7 * wide, x = dice.between(-0.5, 0.5) * wide, y = dice.between(-0.4, 0.5) * h;
+        [from, to] = [-1, 1].map((side) => ({ x: x + side * long * Math.cos(angle), y: y + side * long * Math.sin(angle) })) as [Spot, Spot];
+        arena.stroke("start", from);
+        [t, down] = [0, true];
+        return;
+      }
+      const part = Math.min(1, t / LONG), spot = { x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part };
+      arena.stroke(part < 1 ? "move" : "end", spot);
+      if (part === 1) [t, down] = [0, false];
+    },
+  };
+}
+
+/** Plays with care, but swings as soon as nothing falls. Shows what looking is worth there. */
+export function createSwinger(skill: Skill, dice: Random): Player {
+  const careful = createPlayer(skill, dice), wild = createWild(dice);
+  return { play: (arena, dt) => (arena.weightless ? wild : careful).play(arena, dt) };
+}
+
+export type Who = SkillId | "scribbler" | "wild" | "swinger";
+export const playerOf = (who: Who, dice: Random): Player =>
+  who === "scribbler" ? createScribbler() : who === "wild" ? createWild(dice) : who === "swinger" ? createSwinger(SKILLS.good, dice) : createPlayer(SKILLS[who], dice);

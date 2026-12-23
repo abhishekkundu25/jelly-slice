@@ -98,6 +98,9 @@ export class Show implements Listener {
         // A cut in the same frame says it better.
         if (!all.some((other) => other.kind === "cut" && other.id === event.id)) this.touch(event.at);
         return;
+      case "burst":
+        this.burst(event.at, colorOf(event.liquid, event.flavour));
+        return;
       case "gush": {
         const color = colorOf(event.liquid, "");
         if (Math.random() < 0.25 + 0.3 * event.strength) this.bead(event.at, color, 1.6, 0.7);
@@ -246,6 +249,13 @@ export class Show implements Listener {
       const angle = (6.283 * (i + Math.random())) / many, v = fast * (0.5 + Math.random());
       this.sky.lights.add({ kind: Spark.Glint, ...at, dx: v * Math.cos(angle), dy: v * Math.sin(angle), size: 0.025 + 0.02 * Math.random(), life: 0.4 + 0.5 * Math.random(), color, fall: this.isCalm ? 0 : 1.5 });
     }
+  }
+
+  /** A piece that is too small to be cut is nothing but drops then. */
+  private burst(at: Spot, color: Rgb): void {
+    const { lights } = this.sky;
+    for (let i = 0; i < 7; i++) this.bead(at, color, 4, 0.6);
+    lights.add({ kind: Spark.Star, ...at, size: 0.4, life: 0.12, color });
   }
 
   private bead(at: Spot, color: Rgb, fast: number, life: number): void {

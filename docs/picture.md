@@ -15,8 +15,18 @@ What hangs between the halves a tenth of a second after a cut is the best thing 
 ## Weightless
 Every vertex knows how much life is in it (`gap` in the herd): 1 for a whole jelly, less for a piece. Pieces lose their light and take on the colour of the sky within a second and a half, in six steps, since each has to be sent. What is whole gets more light, a glow behind it, and is drawn before all pieces. When weight comes back all of that is undone at once, because the shaders multiply it with how weightless the world is.
 
+**The end of it.** For 1.4 seconds pieces and liquid that fall do not pass the world but sink into its rim (`Mood.plunge`, `world.glsl`), which splashes and shines in their colours. The number of cuts swells in the middle and goes into the score. Only after that comes a word like "Clear sky", when it is true.
+
+**Before it.** While the star flies, it has a beam for each jelly that it would catch, up to five (event `hold`). When it is cut, the beams fly to the meter.
+
+## The rim of the world
+It smoulders with the heat of the round, beats while one heart is left, shines where pieces come down, and is gold for a moment at the second at which the best round so far has ended, if somebody sets `page.show.record`.
+
+## Out of the way
+The renderer writes down what is where in the picture (`sight.ts`). The page reads that: no number or word comes nearer to a hazard than 1.5 times its size, now or half a second ahead, and what lies there already fades at once. There is one large word at a time. The meter fades while something whole flies behind it.
+
 ## What must stay true
-- **Nothing in the plane of the blade moves by itself.** The eye moves behind a window (`eye.ts`), so drift, shake and push show in the depth only.
+- **Nothing in the plane of the blade moves by itself.** The eye moves behind a window (`eye.ts`), so drift, shake and push show in the depth only, and in the jelly only a little of them (`FOLLOWS`), because the blade cuts as if the eye stood still and hazards fly far in front of its plane.
 - **The jelly is the brightest thing**, and effects do not cover halves or liquid. Light with some size goes behind the jelly (`Mood.breaths`), and only thin things go over it.
 - **Whatever shines is a gift, and only hazards have hard rings, thorns and a beat.** They can be told by shape and motion without any colour.
 - **The blade is in the picture of the frame in which the pointer moved.**

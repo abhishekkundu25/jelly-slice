@@ -38,7 +38,7 @@ export function script(name: string) {
     add(0, start);
     add(0, { kind: "heat", level: 1 });
     for (let i = 0; i < 20; i++) strike(1, i + 1, 1, 0);
-    add(1, { kind: "rush", phase: "end", seconds: 0 });
+    add(1, { kind: "rush", phase: "end", seconds: 0, cuts: 0 });
   } else if (name === "end" || name === "best") {
     add(0, start);
     add(0, { kind: "heat", level: 0.9 });
@@ -83,10 +83,10 @@ export function script(name: string) {
     add(13.1, { kind: "blade", at: spot(0), time: 13.1, speed: 25 });
     add(13.2, { kind: "stroke", phase: "end", at: spot(2), stroke: 130, time: 13.2 });
     add(28.6, { kind: "charge", level: 0.82 });
-    add(31, { kind: "rush", phase: "start", seconds: 8 });
-    add(38, { kind: "rush", phase: "ending", seconds: 1 });
+    add(31, { kind: "rush", phase: "start", seconds: 8, cuts: 0 });
+    add(38, { kind: "rush", phase: "ending", seconds: 1, cuts: 0 });
     add(39, { kind: "heart", left: 3, at: spot(0) });
-    add(39, { kind: "rush", phase: "end", seconds: 0 });
+    add(39, { kind: "rush", phase: "end", seconds: 0, cuts: 0 });
     add(46.1, { kind: "miss", left: 2, at: spot(-0.85) });
     add(49.5, { kind: "score", score: 660, gain: 35, word: null, at: spot(1.1), why: "cut" });
     add(52.4, { kind: "miss", left: 1, at: spot(1.5) });

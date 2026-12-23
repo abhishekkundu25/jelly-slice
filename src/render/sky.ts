@@ -131,6 +131,11 @@ const LAMPS = 3, BREATHS = 3, HALOS = 14, BLOWS = 8, STARS = 170;
 const Halo = { Hazard: 0, Star: 1, Gold: 2, Heart: 3, Breath: 4, Whole: 5, Shard: 6 } as const;
 /** How far it shines, in radii. */
 const HALO_REACH = 2.6;
+/**
+ * How much of what the eye does is seen in the jelly. The world far away gets all of it. But the blade cuts as if the eye
+ * had not moved, and hazards fly far in front of its plane, so they would be somewhere else than they seem to be.
+ */
+const FOLLOWS = { drift: 0.12, push: 0.3 } as const;
 /** For all jelly at once, so that no buffer has to grow while somebody plays. */
 const ROOM = { vertices: 90_000, indices: 540_000 };
 /** Weightless, a piece keeps its colour for a moment and then loses it over so many seconds, in steps, because each has to be sent. */
@@ -242,7 +247,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     uClock: { value: 0 }, uHeat: { value: 0 }, uCalm: { value: 0 }, uBang: { value: 0 }, uPulse: { value: 0 }, uPixel: { value: 0.01 },
     uMist: { value: mist.texture }, uHalos: { value: halos }, uHaloLight: { value: haloLights },
     uEnvironment: { value: room.texture }, uToKey: { value: TO_KEY }, uRoom: { value: new THREE.Color(1, 1, 1) },
-    uGlowAt: { value: mood.lamps.map(({ at }) => at) }, uGlow: { value: mood.lamps.map(({ color }) => color) }, uGlowing: { value: false }, uBlows: { value: mood.blows }, uBlowing: { value: false }, uBeat: { value: 0 }, uGold: { value: 0 }, uHold: { value: 0 }, uPlunge: { value: false },
+    uGlowAt: { value: mood.lamps.map(({ at }) => at) }, uGlow: { value: mood.lamps.map(({ color }) => color) }, uGlowing: { value: false }, uBlows: { value: mood.blows }, uBlowing: { value: false }, uBeat: { value: 0 }, uGold: { value: 0 }, uHold: { value: 0 }, uPlunge: { value: false }, uPush: { value: 0 },
     uTexture: { value: MEDIA.map((f) => new THREE.Vector4(f.haze, f.bubbles, f.anisotropy, 1)) },
     uAura: { value: bloom[2]!.texture }, uScene: { value: behind.texture }, uFine: { value: true },
     uViewProjection: { value: new THREE.Matrix4() }, uEye: { value: camera.position }, uForward: { value: new THREE.Vector3() },
@@ -301,7 +306,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
   }
 
   function placeEye(): void {
-    const far = eye - mood.push, { x, y } = mood.eye, { uForward, uRayX, uRayY, uViewProjection, uFocusZ } = shared;
+    const far = eye - FOLLOWS.push * mood.push, { x, y } = mood.eye.clone().multiplyScalar(FOLLOWS.drift), { uForward, uRayX, uRayY, uViewProjection, uFocusZ } = shared;
     lookThrough(half, camera, x, y, far);
     uForward.value.set(-x / far, -y / far, -1);
     uRayX.value.set(half.x / far, 0, 0);
@@ -402,6 +407,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     shared.uGold.value = mood.gold;
     shared.uHold.value = mood.hold;
     shared.uPlunge.value = mood.plunge;
+    shared.uPush.value = mood.push;
     develop.uniforms.uGloom!.value = gloom;
   }
 

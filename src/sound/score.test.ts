@@ -50,12 +50,12 @@ it("makes hazards audible before contact, then withholds the reward", () => {
 
 it("trades the bass for sustained tones and lands with gravity", () => {
   const { score, out, notes } = setup();
-  score.hear([start, { kind: "rush", phase: "start", seconds: 2 }], 0);
+  score.hear([start, { kind: "rush", phase: "start", seconds: 2, cuts: 0 }], 0);
   score.hear([cut(0.1, 1)], 0.1);
   for (let i = 7; i < 120; i++) score.hear([], i / 60);
   expect(out.play.mock.calls.some(([kind]) => kind === "bass" || kind === "kick")).toBe(false);
   expect(notes()[0][0]).toBe("ring");
-  score.hear([{ kind: "rush", phase: "end", seconds: 0 }], 2);
+  score.hear([{ kind: "rush", phase: "end", seconds: 0, cuts: 0 }], 2);
   expect(out.float.mock.calls).toEqual([[0, true], [2, false]]);
   expect(out.play.mock.calls.some(([kind]) => kind === "fall")).toBe(true);
 });
