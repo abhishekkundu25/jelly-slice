@@ -72,6 +72,8 @@ export function createRules(keep?: Keep): Game {
   let tally: Tally, broken: readonly string[] = [], waves: Wave["name"][] = [];
   let hearts = HEARTS, mercy = 0, best = 0, praised = false;
   let charge = 0, starWaits = 0, feasts = 0;
+  /** The last stroke that has ended. */
+  let lifted = 0;
   let line: Line | null = null, clean = 0;
   let rush: Rush | null = null, wakes = Infinity;
   let progress = 0, waveIndex = 0, waveId = 0, readyAt = 0;
@@ -208,7 +210,7 @@ export function createRules(keep?: Keep): Game {
   function onFirst(cut: Cut, flyer: Flyer): number {
     const { kind } = flyer.path;
     if (line?.stroke !== cut.stroke) closeLine();
-    line = { stroke: cut.stroke, hearts: (line?.hearts ?? 0) + (kind === "heart" ? 1 : 0), count: (line?.count ?? 0) + 1, at: cut.at, until: clock + COMBO.gap };
+    line = { stroke: cut.stroke, hearts: (line?.hearts ?? 0) + (kind === "heart" ? 1 : 0), count: (line?.count ?? 0) + 1, at: cut.at, until: clock + (cut.stroke <= lifted ? COMBO.release : COMBO.gap) };
     if (line.count > 1) {
       if (flyer.wave === waveId) lined += line.count === 2 ? 2 : 1;
       events.push({ kind: "combo", count: line.count, at: cut.at });
@@ -281,8 +283,10 @@ export function createRules(keep?: Keep): Game {
       }
     } else if (event.kind === "cut") onCut(event);
     else if (event.kind === "lost") onLost(event.id);
-    // The arena may cut a little later than the blade went, so the line waits a moment for it.
-    else if (event.kind === "stroke" && event.phase === "end" && line?.stroke === event.stroke) line.until = Math.min(line.until, clock + 0.06);
+    else if (event.kind === "stroke" && event.phase === "end") {
+      lifted = event.stroke;
+      if (line?.stroke === event.stroke) line.until = Math.min(line.until, clock + COMBO.release);
+    }
   }
 
   /** The paths of a wave whose first jelly enters `lead` from now. */
@@ -430,7 +434,7 @@ export function createRules(keep?: Keep): Game {
       [tally, broken, waves] = [empty(), [], []];
       [phase, clock, hearts, mercy, praised] = ["ready", 0, HEARTS, 0, false];
       [charge, starWaits, feasts] = [mode === "first" ? METER.first : METER.start, 0, 0];
-      [line, clean, rush, wakes] = [null, 0, null, Infinity];
+      [line, lifted, clean, rush, wakes] = [null, 0, 0, null, Infinity];
       [progress, waveIndex, waveId, next, feast] = [0, 0, 0, null, null];
       [hurt, lined, size, lesson, repeats, dropped] = [false, 0, 0, 0, 0, false];
       readyAt = 0;

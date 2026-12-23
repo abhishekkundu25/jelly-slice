@@ -147,6 +147,25 @@ describe("a stroke", () => {
     expect(back.every((event) => event.kind === "cut" && event.depth > 1 && event.whole < 1)).toBe(true);
   });
 
+  test("keeps strokes apart that follow each other faster than frames, or than a slow machine cuts", () => {
+    for (const cutTime of [Infinity, 0]) {
+      const arena = arenaOf(), events: GameEvent[] = [];
+      arena.cutTime = cutTime;
+      for (let i = 0; i < 4; i++) arena.do({ kind: "toss", toss: toss(i + 1, { size: 0.7, spin: 0, from: { x: 3 * (i - 1.5), y: -6 }, peak: { x: 3 * (i - 1.5), y: 1 } }) });
+      play(arena, 1.1);
+      const { y } = middleOf(arena);
+      // Two strokes through two jellies each, and the hand goes over a third one in between.
+      for (const [from, to] of [[-6.5, -0.3], [6.5, 0.3]] as const) {
+        arena.stroke("start", { x: from, y });
+        arena.stroke("move", { x: (from + to) / 2, y });
+        arena.stroke("end", { x: to, y });
+      }
+      for (let i = 0; i < 6; i++) events.push(...arena.step(FRAME));
+      const cuts = events.flatMap((event) => (event.kind === "cut" ? [[event.id, event.stroke, event.depth]] : []));
+      expect(cuts.sort((a, b) => a[0]! - b[0]!)).toEqual([[1, 1, 1], [2, 1, 1], [3, 2, 1], [4, 2, 1]]);
+    }
+  });
+
   test("cuts at the rim, but a touch and a slow blade do not", () => {
     const stroke = (from: Spot, to: Spot, frames: number): number => {
       const arena = hanging({ mould: "dome", spin: 0 });

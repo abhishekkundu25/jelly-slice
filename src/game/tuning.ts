@@ -52,6 +52,8 @@ export const COMBO = {
   pays: [30, 90, 200, 400, 700],
   /** A blade that stays down starts a new combo after so long without a jelly. Scribbling is not a line. */
   gap: 0.3,
+  /** After the blade was lifted. A cut can come a little later than the hand, and moves the end of the line by as much. */
+  release: 0.06,
 } as const;
 
 export const CLEAN = {

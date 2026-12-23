@@ -82,7 +82,6 @@ export class JellyArena implements Arena {
   private heavy = true;
   /** Seconds until the blow of the gravity that came back is over. */
   private banged = 0;
-  private strokes = 0;
   /** Jellies that the stroke has touched or cut. */
   private readonly touched = new Set<JellyId>();
   private rehearsing = false;
@@ -152,7 +151,6 @@ export class JellyArena implements Arena {
     const { blade } = this;
     if (phase === "move") return blade.move(at);
     if (phase === "start") {
-      this.strokes++;
       this.touched.clear();
       this.bladeBeat = 0;
       blade.start(at);
@@ -161,7 +159,7 @@ export class JellyArena implements Arena {
       blade.move(at);
       blade.end();
     }
-    this.events.push({ kind: "stroke", time: this.time, stroke: this.strokes, phase, at });
+    this.events.push({ kind: "stroke", time: this.time, stroke: blade.stroke, phase, at });
   }
 
   step(real: number): readonly GameEvent[] {
@@ -206,7 +204,8 @@ export class JellyArena implements Arena {
     this.obey({ kind: "clear" });
     this.obey({ kind: "gravity", on: true });
     this.lead("end", this.blade.at);
-    Object.assign(this, { time: 0, strokes: 0, banged: 0, lateness: 0 });
+    Object.assign(this, { time: 0, banged: 0, lateness: 0 });
+    this.blade.stroke = 0;
     this.events = [];
   }
 
@@ -369,7 +368,7 @@ export class JellyArena implements Arena {
     };
   }
 
-  private cut({ id, from, to, aside, speed }: Slash, dt: number): readonly Target[] | null {
+  private cut({ id, stroke, from, to, aside, speed }: Slash, dt: number): readonly Target[] | null {
     const piece = this.pieces.get(id)!, { state, jelly, share, mould } = piece, { toss, filling } = jelly;
     const full = this.pieces.size >= feel.MOST_PIECES;
     // Of a hazard only the first cut counts.
@@ -403,7 +402,7 @@ export class JellyArena implements Arena {
       return one;
     });
     const nick = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, at = { x: nick.x - aside.x, y: nick.y - aside.y };
-    const { time, strokes: stroke } = this;
+    const { time } = this;
     this.events.push(
       { kind: "cut", time, id: toss.id, stroke, at, speed, whole: share, parts, depth: jelly.cuts, liquid, flavour: toss.flavour, hazard: toss.hazard, spills, nick },
       { kind: "splash", time, at: to, liquid, strength: clamp((share * toss.size ** 2 * speed) / feel.BLADE_FASTEST, 0, 1) },

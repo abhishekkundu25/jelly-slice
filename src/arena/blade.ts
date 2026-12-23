@@ -20,6 +20,8 @@ export interface Target {
 /** A straight cut through a target. */
 export interface Slash {
   readonly id: number;
+  /** The number of the stroke that makes it. The next one can have begun already when a cut had to wait. */
+  readonly stroke: number;
   /** Where the line enters and leaves the target, at the start of the frame. */
   readonly from: Spot;
   readonly to: Spot;
@@ -57,9 +59,12 @@ const TOO_LATE = 6;
 /** How wide a strip of the surface tells where a line enters and leaves, as a part of the reach. */
 const STRIP = 0.14;
 
-/** A place of the blade, and when it was there: 0 is the begin of the frame at hand and 1 its end. */
+/** A place of the blade in one of its strokes, and when it was there: 0 is the begin of the frame at hand and 1 its end. */
 interface Step extends Spot {
+  readonly stroke: number;
   readonly when: number;
+  /** How fast the blade was when it got there. */
+  readonly speed: number;
 }
 
 /**
@@ -72,29 +77,32 @@ export class Blade {
   /** The most that it was lately. */
   private sharp = 0;
   down = false;
+  /** How many strokes there have been. */
+  stroke = 0;
   at: Spot = { x: 0, y: 0 };
   /** Its way that is not worked out yet, beginning with the last place that is. */
   private way: Step[] = [];
   /** Where it has been since the last frame, and how far that was. */
-  private fresh: Spot[] = [];
+  private fresh: Omit<Step, "when" | "speed">[] = [];
   private made = 0;
   private readonly lately: { readonly time: number; readonly way: number }[] = [];
   private readonly traces = new Map<number, Trace>();
 
   start(at: Spot): void {
+    // What is left of the stroke before still counts, and is as fast as it was.
+    if (!this.pending) {
+      this.way = [];
+      this.lately.length = 0;
+      this.speed = this.sharp = this.made = 0;
+    }
     this.down = true;
     this.at = at;
-    // What is left of the stroke before still counts.
-    if (this.way.length < 2) this.way = [{ ...at, when: 0 }];
-    else this.fresh.push(at);
-    this.lately.length = 0;
-    this.traces.clear();
-    this.speed = this.sharp = this.made = 0;
+    this.fresh.push({ ...at, stroke: ++this.stroke });
   }
 
   move(at: Spot): void {
     if (!this.down) return;
-    this.fresh.push(at);
+    this.fresh.push({ ...at, stroke: this.stroke });
     this.made += Math.hypot(at.x - this.at.x, at.y - this.at.y);
     this.at = at;
   }
@@ -105,7 +113,12 @@ export class Blade {
 
   /** Whether there is something to look at in this frame. */
   get active(): boolean {
-    return this.down || this.fresh.length > 0 || this.way.length > 1;
+    return this.down || this.pending;
+  }
+
+  /** Whether a part of its way is not worked out yet. */
+  private get pending(): boolean {
+    return this.fresh.length > 0 || this.way.length > 1;
   }
 
   /** Goes along the way since the last frame. `dt` is real time. */
@@ -113,10 +126,10 @@ export class Blade {
     if (!this.active) return;
     const { way, fresh } = this;
     this.measure(dt);
-    fresh.forEach((spot, i) => way.push({ ...spot, when: (i + 1) / fresh.length }));
+    fresh.forEach((spot, i) => way.push({ ...spot, when: (i + 1) / fresh.length, speed: this.sharp }));
     this.fresh = [];
     // A blade that stands still is met by what flies.
-    if (this.down && way.at(-1)!.when < 1) way.push({ ...this.at, when: 1 });
+    if (this.down && way.at(-1)!.when < 1) way.push({ ...this.at, stroke: this.stroke, when: 1, speed: this.sharp });
     const targets = new Map(Array.from(all, (one) => [one.id, one]));
     for (const id of this.traces.keys()) if (!targets.has(id)) this.traces.delete(id);
     let done = 0;
@@ -129,6 +142,11 @@ export class Blade {
 
   /** Goes along one straight part of the way. Returns whether all of it is done. */
   private follow(from: Step, to: Step, targets: Map<number, Target>, edge: Edge): boolean {
+    if (from.stroke !== to.stroke) {
+      // Between two strokes the blade was in the air.
+      this.traces.clear();
+      return true;
+    }
     // Those that it meets first come first.
     const met = [...targets.values()].map((target) => ({ target, along: alongOf(target, from, to) })).sort((a, b) => a.along - b.along);
     for (const { target } of met) {
@@ -178,7 +196,7 @@ export class Blade {
       if (!itself || !turned(trace.made.x, trace.made.y)) return null;
       Object.assign(trace, { ...a, made: null });
     } else if (turned(a.x - trace.x, a.y - trace.y)) Object.assign(trace, a);
-    const speed = Math.min(BLADE_FASTEST, this.sharp);
+    const speed = Math.min(BLADE_FASTEST, to.speed);
     if (speed < BLADE_SLOWEST) return null;
     const line = lineThrough(target, trace, b, trace.own ? -THINNEST : target.shy ? 0 : NEAR_MISS);
     if (!line) return null;
@@ -188,7 +206,7 @@ export class Blade {
       return null;
     }
     const { x, y } = target, spot = (t: number): Spot => ({ x: x + line.x + line.ux * t, y: y + line.y + line.uy * t });
-    return { id: target.id, from: spot(near), to: spot(far), aside: { x: line.x - trace.x, y: line.y - trace.y }, speed };
+    return { id: target.id, stroke: to.stroke, from: spot(near), to: spot(far), aside: { x: line.x - trace.x, y: line.y - trace.y }, speed };
   }
 }
 
