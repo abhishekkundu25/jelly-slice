@@ -461,6 +461,23 @@ it("starts warmer for who has earned it, but not in the round of the day", () =>
   expect(heat(90000, "daily")).toBe(0);
 });
 
+it("counts only the first round of a day, and shows the last seven days", () => {
+  let text = "{\"days\":{\"20261230\":900}}";
+  const keep = { read: () => text, write: (next: string) => void (text = next) }, day = seedOfDay(2027, 1, 2);
+  const tally = { score: 500, seconds: 9, line: 3, sky: 0, rushes: 0, clean: 0, cut: 0, waves: 0 };
+  expect(table("daily", day, createRules(keep)).game.isPractice).toBe(false);
+  expect(createRecords(keep).dayOf(day)).toBeNull();
+  expect(createRecords(keep).add("daily", day, tally)).toEqual(["score", "line"]);
+  // More points and a longer line, but it is practice.
+  expect(createRecords(keep).add("daily", day, { ...tally, score: 800, line: 5 })).toEqual([]);
+  const after = createRecords(keep);
+  expect([after.dayOf(day), after.bestOf("daily", day), after.best.score, after.best.line, after.rounds]).toEqual([500, 500, 500, 3, 2]);
+  expect(after.weekOf(day).map(({ score }) => score)).toEqual([null, null, null, 900, null, null, 500]);
+  expect(after.weekOf(day).map(({ seed }) => seed)).toEqual([20261227, 20261228, 20261229, 20261230, 20261231, 20270101, 20270102]);
+  expect(table("daily", day, createRules(keep)).game.isPractice).toBe(true);
+  expect(table("main", day, createRules(keep)).game.isPractice).toBe(false);
+});
+
 it("knows what somebody usually makes from the last three ordinary rounds", () => {
   let text: string | null = null;
   const records = () => createRecords({ read: () => text, write: (next) => void (text = next) });

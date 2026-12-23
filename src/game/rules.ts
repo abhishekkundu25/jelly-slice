@@ -56,6 +56,8 @@ export interface Game extends Rules {
   readonly tally: Readonly<Tally>;
   /** The small feats, and which is next. */
   readonly steps: Ladder;
+  /** Whether the round of this day was played before, so that this one does not count. */
+  readonly isPractice: boolean;
   /** Records that the last round broke. */
   readonly broken: readonly string[];
   /** Names of the waves so far, for tuning. */
@@ -85,6 +87,7 @@ export function createRules(keep?: Keep): Game {
   let feats = noFeats(), fresh: Step[] = [];
   /** Real seconds when the last heart was lost. */
   let hurtAt = 0;
+  let isPractice = false;
   let hearts = HEARTS, mercy = 0, best = 0, praised = false;
   let charge = 0, starWaits = 0, feasts = 0;
   /** Everything that is in the picture, also in pieces. */
@@ -540,6 +543,9 @@ export function createRules(keep?: Keep): Game {
     get steps() {
       return { next: nextStep(), done: STEPS.map(({ id }) => records.steps.includes(id)), fresh };
     },
+    get isPractice() {
+      return isPractice;
+    },
     get broken() {
       return broken;
     },
@@ -552,13 +558,14 @@ export function createRules(keep?: Keep): Game {
       director = createDirector(seed, field);
       dice = random(seed, 99);
       best = records.bestOf(mode, seed);
+      isPractice = mode === "daily" && records.dayOf(seed) !== null;
       flyers.clear();
       bodies.clear();
       sleepers = [];
       clearing = null;
       [tally, broken, waves] = [empty(), [], []];
       [feats, fresh, hurtAt] = [noFeats(), [], 0];
-      [phase, clock, hearts, mercy, praised] = ["ready", 0, HEARTS, 0, false];
+      [phase, clock, hearts, mercy, praised] = ["ready", 0, HEARTS, 0, isPractice];
       const usual = mode === "main" ? (records.usual ?? 0) : null;
       isNew = usual !== null && usual < NEW.score;
       [charge, starWaits, feasts] = [mode === "first" ? METER.first : isNew ? NEW.meter : METER.start, 0, 0];
