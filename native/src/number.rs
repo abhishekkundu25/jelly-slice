@@ -59,27 +59,6 @@ pub extern "C" fn hypot2_here(x: f64, y: f64) -> f64 {
     sqrt(first + b * b) * most
 }
 
-/// `hypot3` of two vectors at once, given as x, y and z.
-#[inline(always)]
-pub fn hypot3_pair([x, y, z]: [V; 3]) -> [f64; 2] {
-    if !unsafe { HYPOT_IS_HERE } {
-        return [hypot3(x.first(), y.first(), z.first()), hypot3(x.second(), y.second(), z.second())];
-    }
-    let [x, y, z] = [x, y, z].map(|x| V(f64x2_abs(x.0)));
-    let most = V(f64x2_pmax(f64x2_pmax(x.0, y.0), z.0));
-    let (mut sum, mut lost) = (V::splat(0.0), V::splat(0.0));
-    for part in [x, y, z] {
-        let n = part / most;
-        let more = n * n - lost;
-        let next = sum + more;
-        lost = (next - sum) - more;
-        sum = next;
-    }
-    let length = f64x2_mul(f64x2_sqrt(sum.0), most.0);
-    let length = V(v128_andnot(length, f64x2_eq(most.0, f64x2_splat(0.0))));
-    [length.first(), length.second()]
-}
-
 #[inline(always)]
 pub fn hypot2(x: f64, y: f64) -> f64 {
     unsafe { if HYPOT_IS_HERE { hypot2_here(x, y) } else { hypot2_there(x, y) } }

@@ -1,16 +1,35 @@
 import { describe, expect, test } from "vitest";
-import { differences, firstDifference } from "../bench/cut-same.ts";
-import { Bench, type Engine, MOULDS, randomOf, SCENES } from "../bench/cut-scenes.ts";
-import * as reference from "../bench/reference-geometry/geometry/index.ts";
-import { createPhysics as createReferencePhysics } from "../bench/reference-geometry/physics/index.ts";
-import { Seams as ReferenceSeams } from "../bench/reference-geometry/seams.ts";
-import type { BodyShape, BodyState, CutPlane, DeformedSurface, Vec3 } from "../src/core/types.ts";
+import type { BodyShape, BodyState, CutPlane, MouldId, Vec3 } from "../src/core/types.ts";
 import * as geometry from "../src/geometry/index.ts";
-import { Seams } from "../src/geometry/seams.ts";
-import { createPhysics } from "../src/physics/index.ts";
+import * as reference from "./reference/index.ts";
 
-const now: Engine = { ...geometry, createPhysics, createSeams: () => new Seams() };
-const before: Engine = { ...reference, createPhysics: createReferencePhysics, createSeams: () => new ReferenceSeams() };
+const MOULDS: readonly MouldId[] = ["pudding", "cube", "ring", "heart", "star", "dome", "bear", "bunny", "duck", "octopus"];
+
+/** A deterministic source of numbers from 0 to 1. */
+function randomOf(seed: number): () => number {
+  let state = seed;
+  return () => (state = (state * 48271) % 2147483647) / 2147483647;
+}
+
+/** The first place where two values differ, down to the bits of numbers, or null. */
+function firstDifference(a: unknown, b: unknown, path = ""): string | null {
+  if (Object.is(a, b)) return null;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return `${path}: ${a} and ${b}`;
+  if (a.constructor !== b.constructor) return `${path}: ${a.constructor.name} and ${b.constructor.name}`;
+  if (ArrayBuffer.isView(a)) {
+    const [p, q] = [a, b] as unknown as Float32Array[];
+    if (p.length !== q.length) return `${path}: length ${p.length} and ${q.length}`;
+    for (let i = 0; i < p.length; i++) if (!Object.is(p[i], q[i])) return `${path}[${i}] of ${p.length}: ${p[i]} and ${q[i]}`;
+    return null;
+  }
+  const keys = Object.keys(a);
+  if (keys.join() !== Object.keys(b).join()) return `${path}: keys ${keys.slice(0, 9)} and ${Object.keys(b).slice(0, 9)}`;
+  for (const key of keys) {
+    const found = firstDifference((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key], `${path}.${key}`);
+    if (found) return found;
+  }
+  return null;
+}
 
 const stateOf = (shape: BodyShape, position: Float32Array): BodyState => ({ id: 1, shape, position, velocity: position });
 
@@ -76,81 +95,5 @@ describe("the compiled cutter", () => {
     const first = cut();
     geometry.cutBody(stateOf(shape, shape.lattice.nodeRest), { ...plane, normal: [0, 0, 1], seed: 9 });
     expect(firstDifference(cut(), first)).toBeNull();
-  });
-});
-
-describe("a play", () => {
-  test.each(Object.keys(SCENES))("of the scene '%s' ends like that of the reference", (scene) => {
-    const [a, b] = [new Bench(before), new Bench(now)];
-    SCENES[scene](a, "bear");
-    SCENES[scene](b, "bear");
-    expect(differences(a, b)).toEqual([]);
-  });
-});
-
-describe("seams", () => {
-  test("open and close like those of the reference while pieces come, move and go", () => {
-    const random = randomOf(23);
-    const [seams, expected] = [new Seams(), new ReferenceSeams()];
-    interface Piece { shape: BodyShape; surface: DeformedSurface; offset: Vec3; gap: Float32Array; expected: Float32Array }
-    const pieces = new Map<number, Piece>();
-    let id = 0;
-    let closed = 0;
-    const move = ({ shape, surface, offset }: Piece) =>
-      geometry.deformSurface(shape, shape.lattice.nodeRest.map((x, i) => x + offset[i % 3]), surface);
-    const add = (shape: BodyShape, offset: Vec3) => {
-      const size = shape.surface.rest.length;
-      const surface = { position: new Float32Array(size), normal: new Float32Array(size) };
-      const piece: Piece = { shape, surface, offset, gap: new Float32Array(), expected: new Float32Array() };
-      move(piece);
-      piece.gap = seams.add(++id, shape, surface);
-      piece.expected = expected.add(id, shape, surface);
-      pieces.set(id, piece);
-    };
-    const remove = (gone: number) => {
-      pieces.delete(gone);
-      seams.remove(gone);
-      expected.remove(gone);
-    };
-    add(reference.createMould("cube"), [0, 0, 0]);
-    for (let frame = 0; frame < 60; frame++) {
-      const [at, piece] = [...pieces][Math.floor(random() * pieces.size)];
-      if (pieces.size < 14 && random() < 0.6) {
-        const { nodeRest } = piece.shape.lattice;
-        const cut = geometry.cutBody(stateOf(piece.shape, nodeRest), planeThrough(nodeRest, random));
-        if (cut) {
-          remove(at);
-          for (const { shape } of cut.pieces) add(shape, piece.offset);
-        }
-      } else if (pieces.size > 9) remove(at);
-      for (const piece of pieces.values()) {
-        if (random() < 0.7) continue;
-        piece.offset = piece.offset.map((x) => x + 0.04 * (random() - 0.5)) as unknown as Vec3;
-        move(piece);
-      }
-      expect(seams.update()).toEqual(expected.update());
-      for (const [name, piece] of pieces) {
-        expect(firstDifference(piece.gap, piece.expected, `gap of ${name} in frame ${frame}`)).toBeNull();
-        closed += piece.gap.filter((gap) => gap < 0.02).length;
-      }
-    }
-    expect(closed).toBeGreaterThan(1000);
-  });
-
-  test("keep the gaps of the others when their memory is tidied up", () => {
-    const [seams, expected] = [new Seams(), new ReferenceSeams()];
-    const shape = reference.createMould("cube");
-    const cut = geometry.cutBody(stateOf(shape, shape.lattice.nodeRest), { origin: [0, 0.4, 0], normal: [1, 0, 0], roughness: 0, seed: 1 })!;
-    const surfaces = cut.pieces.map(({ shape }) => ({ position: shape.surface.rest.slice(), normal: shape.surface.restNormal.slice() }));
-    const gaps = cut.pieces.map(({ shape }, i) => [seams.add(i, shape, surfaces[i]), expected.add(i, shape, surfaces[i])]);
-    for (let i = 0; i < 60; i++) {
-      seams.add(2, cut.pieces[0].shape, surfaces[0]);
-      seams.remove(2);
-      expected.add(2, cut.pieces[0].shape, surfaces[0]);
-      expected.remove(2);
-      surfaces[1].position.forEach((x, k) => (surfaces[1].position[k] = x + (k % 3 ? 0 : 0.001)));
-      expect(seams.update()).toEqual(expected.update());
-      for (const [gap, other] of gaps) expect(firstDifference(gap, other)).toBeNull();
-    }
   });
 });

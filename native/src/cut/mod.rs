@@ -1,5 +1,5 @@
 //! Cuts a body in two or more. See `cutBody` in src/geometry/cut.ts, which hands over the arrays, and
-//! bench/reference-geometry for the TypeScript that this must equal to the last bit.
+//! tests/reference for the TypeScript that this must equal to the last bit.
 
 mod build;
 mod cap;

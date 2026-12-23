@@ -1,6 +1,6 @@
 import { instantiate } from "./heap.ts";
 
-/** The functions in native/src that make new bodies. */
+/** The functions of the cutter in native/src/cut. */
 interface Kernel {
   readonly memory: WebAssembly.Memory;
   clear_arena(): void;
@@ -10,10 +10,6 @@ interface Kernel {
   hypot2_here(x: number, y: number): number;
   /** Takes the address of an `Input` in native/src/cut/mod.rs and returns that of an `Output`, or 0. */
   cut_body(input: number): number;
-  /** Takes the address of a `Shape` in native/src/body.rs and returns that of a `Derived`. */
-  derive_body(shape: number): number;
-  /** Takes the address of an `Input` in native/src/neck.rs and returns that of an `Output`, or 0. */
-  find_neck(input: number): number;
 }
 
 type List = Float64Array | Float32Array | Uint32Array | Uint8Array;

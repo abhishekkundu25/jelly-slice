@@ -10,11 +10,11 @@ const MOST_OWN = 1200;
 /** Doubles of a `Flyer` in native/src/flight.rs, and where the first of them is that is no whole number. */
 const FLYER = 14, FALL = 3, MIDDLE = 6, DRIFT = 9, REACH = 12, SOUND = 13;
 
-/** As in native/src/body.rs: cells hold at least so much jelly, and nodes weigh at least so much of a cell. */
+/** Cells hold at least so much jelly, and nodes weigh at least so much of a cell. */
 const LEAST_FILL = 0.08, LEAST_MASS = 0.05;
-/** The part of its stiffness that a cell keeps when all of it is liquid, as in src/physics/derive.ts. */
+/** The part of its stiffness that a cell keeps when all of it is liquid. */
 const LIQUID = 0.08;
-/** As in src/physics/pool.ts: corners that hold hardly any jelly would otherwise swing on by themselves. */
+/** Corners that hold hardly any jelly would otherwise swing on by themselves. */
 const EMPTY_DRAG = 0.01;
 
 interface Kernel {

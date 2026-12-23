@@ -1,5 +1,3 @@
-import type { Quality } from "./stage";
-
 /** Seconds per frame that still look smooth, and how long it must be missed before the picture gets simpler. */
 const SMOOTH = 1 / 48;
 const PATIENCE = 1.5;
@@ -19,7 +17,7 @@ const NO_HELP = 0.85;
  * and then, since what slowed the machine down may be over. When even the simplest picture is no faster, something
  * else is slow, like physics or a browser that saves power, and the best picture comes back.
  */
-export class Governor<Q = Quality> {
+export class Governor<Q> {
   private average = 1 / 60;
   private late = 0;
   private lateFrames = 0;
@@ -35,7 +33,7 @@ export class Governor<Q = Quality> {
   quality: Q;
 
   /** `order` is from best looking to fastest, `patience` the seconds that it lets pass, and `begin` where it starts. */
-  constructor(private readonly order = ["high", "medium", "low"] as unknown as readonly Q[], private readonly patience = PATIENCE, begin = 0) {
+  constructor(private readonly order: readonly Q[], private readonly patience = PATIENCE, begin = 0) {
     this.quality = order[begin]!;
   }
 

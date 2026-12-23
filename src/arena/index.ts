@@ -103,7 +103,7 @@ export class JellyArena implements Arena {
 
   constructor(private readonly scene: Scene, liquids = new RemoteLiquids(LIQUIDS.map(({ id }) => id))) {
     this.liquids = liquids;
-    stiffnessOf({ firmness: feel.FIRMNESS, damping: feel.DAMPING, tearStretch: 2 }, this.stiffness);
+    stiffnessOf({ firmness: feel.FIRMNESS, damping: feel.DAMPING }, this.stiffness);
     liquids.onGush = (at, strength) => this.gush(at, strength);
     this.resize(this.half);
     scene.setLiquids(liquids);

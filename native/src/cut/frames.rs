@@ -1,4 +1,4 @@
-//! Averaged deformation gradients at the nodes, as `computeNodeFrames` in bench/reference/deform.ts has them.
+//! Averaged deformation gradients at the nodes, as `computeNodeFrames` in tests/reference/deform.ts has them.
 
 use super::points::corner_weight;
 use crate::lane::V;

@@ -1,8 +1,7 @@
 //! The Gauss-Seidel sweep over the cells, two independent cells at a time.
 //!
-//! Every operation is the one that `solveCells` in bench/reference/physics/elasticity.ts does, in the same
-//! association. Read that function for the physics. Only the order of the cells differs, and only between
-//! cells that share no node.
+//! The physics is easier to read in the JavaScript that this comes from, `solveCells`:
+//! `git show 6d13d5a:bench/reference/physics/elasticity.ts`.
 
 use crate::lane::V;
 
