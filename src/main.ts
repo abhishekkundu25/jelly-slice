@@ -10,6 +10,8 @@ const EVERY = 1.3;
 
 const page = openArena(document.querySelector<HTMLCanvasElement>("#scene")!, MOULDS), { arena } = page;
 const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
+/** Somebody else has the clock, see docs/arena.md. */
+const driven = new URLSearchParams(location.search).has("driven");
 let last = performance.now(), wait = 0.5, next = 1;
 
 function toss(): void {
@@ -25,7 +27,6 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
   const real = Math.max(0, (now - last) / 1000);
   last = now;
-  if (new URLSearchParams(location.search).has("driven")) return;
   wait -= real;
   if (wait <= 0) {
     wait = EVERY;
@@ -33,6 +34,5 @@ function frame(now: number): void {
   }
   page.frame(real);
 }
-requestAnimationFrame(frame);
-
-if (import.meta.env.DEV) Object.assign(window, { page, arena });
+if (!driven) requestAnimationFrame(frame);
+if (import.meta.env.DEV || driven) Object.assign(window, { page, arena });

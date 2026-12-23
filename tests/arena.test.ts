@@ -73,3 +73,68 @@ describe("a stroke", () => {
     expect(arena.liquids.volume).toBe(0);
   });
 });
+
+const MOULDS = ["pudding", "cube", "ring", "heart", "star", "dome", "bear", "bunny", "duck", "octopus", "wedge", "wheel"] as const;
+const LIQUIDS = ["honey", "cherry", "raspberry", null] as const;
+
+function randomOf(seed: number): () => number {
+  let state = seed;
+  return () => (state = (state * 48271) % 2147483647) / 2147483647;
+}
+
+/** Somebody who tosses and swipes without end. */
+function* swiper(arena: JellyArena, seed: number, seconds: number): Iterable<{ readonly time: number; readonly events: readonly GameEvent[] }> {
+  const random = randomOf(seed), pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!, { half } = arena;
+  let id = 1, down = false, at: Spot = { x: 0, y: 0 }, way: Spot = { x: 0, y: 0 };
+  for (let time = 0; time < seconds; time += FRAME) {
+    if (random() < 0.04) {
+      const x = (random() - 0.5) * 1.6 * half.x;
+      arena.do({ kind: "toss", toss: { id: id++, mould: pick(MOULDS), flavour: "lime", liquid: pick(LIQUIDS), size: 0.6 + 0.7 * random(), from: { x, y: -half.y - 1.6 }, peak: { x: x * (random() - 0.2), y: half.y * (0.9 * random() - 0.1) }, spin: random(), hazard: random() < 0.1, delay: random() } });
+    }
+    if (random() < 0.004) arena.do({ kind: "gravity", on: random() < 0.6 });
+    if (random() < 0.004) arena.do({ kind: "time", pace: pick([1, 1, 0.3, 0.05]), over: random() });
+    if (!down && random() < 0.12) {
+      at = { x: (random() - 0.5) * 2 * half.x, y: (random() - 0.5) * 2 * half.y };
+      arena.stroke("start", at);
+      down = true;
+    }
+    if (down) {
+      for (let k = Math.floor(3 * random()); k > 0; k--) {
+        if (random() < 0.2) way = { x: 3 * (random() - 0.5), y: 3 * (random() - 0.5) };
+        at = { x: at.x + way.x, y: at.y + way.y };
+        if (Math.abs(at.x) > half.x) way = { x: -way.x, y: way.y };
+        if (Math.abs(at.y) > half.y) way = { x: way.x, y: -way.y };
+        arena.stroke("move", at);
+      }
+      if (random() < 0.05) {
+        arena.stroke("end", at);
+        down = false;
+      }
+    }
+    yield { time, events: arena.step(FRAME * (0.5 + random())) };
+  }
+}
+
+describe("a long game", () => {
+  test.each([1, 2, 3])("stays sound, seed %i", (seed) => {
+    const arena = new JellyArena(nobody), alive = new Set<number>();
+    let cuts = 0;
+    for (const { events } of swiper(arena, seed, 40)) {
+      for (const event of events) {
+        if (event.kind === "tossed") alive.add(event.id);
+        if (event.kind === "lost") expect(alive.delete(event.id)).toBe(true);
+        if (event.kind !== "cut") continue;
+        cuts++;
+        expect(alive.has(event.id)).toBe(true);
+        expect(event.parts[0] + event.parts[1]).toBeCloseTo(event.whole, 1);
+      }
+      for (const { state, share } of arena.pieces.values()) {
+        expect(state.position.every(Number.isFinite)).toBe(true);
+        expect(state.reach).toBeLessThan(4);
+        expect(share).toBeLessThanOrEqual(1);
+      }
+      expect(Number.isFinite(arena.liquids.volume)).toBe(true);
+    }
+    expect(cuts).toBeGreaterThan(30);
+  }, 60_000);
+});

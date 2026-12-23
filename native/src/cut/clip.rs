@@ -1,6 +1,6 @@
 //! Finds where the fracture crosses the surface, and inserts that line into the mesh as a chain of edges.
 
-use super::SURFACE_SPACING;
+use super::spacing;
 use super::fracture::Fracture;
 use super::points::{Place, Points, Sets, Source};
 use crate::lane::{max, min, sqrt};
@@ -8,10 +8,19 @@ use crate::number::{Vector, cross, distance, dot, minus, wide};
 use alloc::vec;
 use alloc::vec::Vec;
 
-const NEAR_PLANE: f64 = 0.1 * SURFACE_SPACING;
+#[inline(always)]
+fn near_plane() -> f64 {
+    0.1 * spacing()
+}
 const SMALLEST_PATCH: u32 = 6;
-const MERGE_ALONG: f64 = 0.45 * SURFACE_SPACING;
-const MERGE_ACROSS: f64 = 0.4 * SURFACE_SPACING;
+#[inline(always)]
+fn merge_along() -> f64 {
+    0.45 * spacing()
+}
+#[inline(always)]
+fn merge_across() -> f64 {
+    0.4 * spacing()
+}
 pub const NONE: u32 = u32::MAX;
 
 /// A finished mesh as it comes from TypeScript.
@@ -89,11 +98,11 @@ impl Distances {
     }
 
     fn is_near(&self, p: u32) -> bool {
-        self.0[p as usize].abs() < NEAR_PLANE
+        self.0[p as usize].abs() < near_plane()
     }
 
     pub fn change_side(&mut self, p: usize) {
-        self.0[p] = if self.0[p] < 0.0 { NEAR_PLANE } else { -NEAR_PLANE };
+        self.0[p] = if self.0[p] < 0.0 { near_plane() } else { -near_plane() };
     }
 
     fn exact(&mut self, source: &Source, points: &Points, fracture: &Fracture, p: usize) -> f64 {
@@ -112,8 +121,8 @@ impl Distances {
         for place in &points.place {
             let side = sides[place.cell as usize];
             let is_inside = place.uvw.iter().all(|x| (x - 0.5).abs() <= 0.5 + OUTSIDE);
-            let d = if side != 0.0 && is_inside { side } else { fracture.rough_distance(source.world(place), RELIEF_MARGIN) };
-            near_count += (d.abs() < NEAR_PLANE) as u32;
+            let d = if side != 0.0 && is_inside { side } else { fracture.rough_distance(source.world(place), relief_margin()) };
+            near_count += (d.abs() < near_plane()) as u32;
             distance.push(d);
         }
         let mut distance = Distances(distance);
@@ -150,7 +159,7 @@ impl Distances {
         for &p in &near {
             let root = clusters.find(p) as usize;
             if sizes[root] >= SMALLEST_PATCH {
-                self.0[p as usize] = if votes[root] < 0.0 { -NEAR_PLANE } else { NEAR_PLANE };
+                self.0[p as usize] = if votes[root] < 0.0 { -near_plane() } else { near_plane() };
             }
         }
     }
@@ -202,8 +211,11 @@ impl Distances {
     }
 }
 
-/// Beyond the relief, only points this far from the plane surely have a distance of at least `NEAR_PLANE`.
-const RELIEF_MARGIN: f64 = 1.01 * NEAR_PLANE;
+/// Beyond the relief, only points this far from the plane surely have a distance of at least `near_plane`.
+#[inline(always)]
+fn relief_margin() -> f64 {
+    1.01 * near_plane()
+}
 /// Points this far outside of their cell, in cells, are not covered by `sides_of_cells`.
 const OUTSIDE: f64 = 0.02;
 
@@ -217,7 +229,7 @@ fn sides_of_cells(source: &Source, fracture: &Fracture) -> Vec<f64> {
     }).collect();
     // The weights of the corners add up to 1, and outside of the cell their sizes to a little more.
     let slack = (1.0 + 2.0 * OUTSIDE) * (1.0 + 2.0 * OUTSIDE) * (1.0 + 2.0 * OUTSIDE);
-    let margin = fracture.reach + RELIEF_MARGIN + 1e-12 * size;
+    let margin = fracture.reach + relief_margin() + 1e-12 * size;
     source.cells.iter().map(|corners| {
         let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
         for &node in corners {
@@ -490,7 +502,7 @@ fn merge_near_cut(mesh: &mut Clipped, rest: &[Vector], following: &mut [u32], ne
         while merger.following[i] != NONE {
             let p = (i + first) as u32;
             let q = merger.following[i];
-            if distance_of(rest, p, q) > MERGE_ALONG || (!merger.collapse_along(q, p) && !merger.collapse_along(p, q)) {
+            if distance_of(rest, p, q) > merge_along() || (!merger.collapse_along(q, p) && !merger.collapse_along(p, q)) {
                 break;
             }
         }
@@ -501,7 +513,7 @@ fn merge_near_cut(mesh: &mut Clipped, rest: &[Vector], following: &mut [u32], ne
         }
         let p = (i + first) as u32;
         for near in merger.neighbours_of(p) {
-            if !merger.is_cut_point(near) && distance_of(rest, p, near) < MERGE_ACROSS {
+            if !merger.is_cut_point(near) && distance_of(rest, p, near) < merge_across() {
                 merger.collapse(near, p);
             }
         }
@@ -576,7 +588,7 @@ impl Merger<'_> {
             let c = self.rest[corners[(k + 2) % 3] as usize];
             let n = cross(minus(b, a), minus(c, a));
             let along = dot(n, self.mesh.vertex_normal[vertex as usize]);
-            if along < 0.5 * sqrt(dot(n, n)) || along < 1e-3 * SURFACE_SPACING * SURFACE_SPACING {
+            if along < 0.5 * sqrt(dot(n, n)) || along < 1e-3 * spacing() * spacing() {
                 return false;
             }
         }

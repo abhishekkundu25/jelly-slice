@@ -15,7 +15,7 @@ import { Flight, type Flyer } from "./flight";
 export type Scene = Pick<Stage, "addBody" | "updateBody" | "removeBody" | "setLiquids">;
 
 /** Edge of the cells of the lattice, and of the triangles of the surface. A jelly is small on the screen here. */
-const CELL = 0.24, SPACING = 0.045;
+const CELL = 0.24, SPACING = 0.06;
 /** The particles of loose liquid. */
 const LEVEL: Level = { scale: 1.6, pace: 2.1, most: 2400 };
 /** A frame never counts as longer than this. */

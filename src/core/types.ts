@@ -20,6 +20,8 @@ export interface SurfaceMesh {
   readonly kind: Uint8Array;
   /** 3 * triangleCount, counter-clockwise seen from outside */
   readonly indices: Uint32Array;
+  /** Typical length of an edge. Absent for that of `createMould`. */
+  readonly spacing?: number;
 }
 
 /**

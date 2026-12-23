@@ -96,10 +96,10 @@ export function polygonise(
 
 /**
  * Where inside and outside alternate around a grid face, four sheets would meet in one edge. The
- * sample closest to the surface changes sign instead.
+ * sample closest to the surface changes sign instead. That could go to and fro, so after a while samples only go inside.
  */
 function resolveAmbiguousFaces(values: Float32Array, strides: readonly number[]): void {
-  for (let changed = true; changed; ) {
+  for (let changed = true, round = 0; changed; round++) {
     changed = false;
     for (let axis = 0; axis < 3; axis++) {
       const u = strides[axis];
@@ -107,8 +107,8 @@ function resolveAmbiguousFaces(values: Float32Array, strides: readonly number[])
       for (let s = 0; s + u + v < values.length; s++) {
         const inside = values[s] < 0;
         if (inside !== values[s + u + v] < 0 || inside === values[s + u] < 0 || inside === values[s + v] < 0) continue;
-        let closest = s;
-        for (const other of [s + u, s + v, s + u + v]) {
+        let closest = values[s] < 0 && round > 8 ? s + u : s;
+        for (const other of round > 8 ? (values[s] < 0 ? [s + v] : [s + u + v]) : [s + u, s + v, s + u + v]) {
           if (Math.abs(values[other]) < Math.abs(values[closest])) closest = other;
         }
         values[closest] = values[closest] < 0 ? 1e-6 : -1e-6;
