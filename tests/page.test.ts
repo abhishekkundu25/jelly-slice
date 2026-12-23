@@ -87,6 +87,26 @@ test("a pause stops the world, counts down, and can be paused again", () => {
   expect(run(1)).toBeCloseTo(1, 1);
 });
 
+test("a round that nobody plays pauses by itself, and one that somebody plays does not", () => {
+  const { flow, said, run } = play();
+  run(2 * TIMES.away);
+  flow.cut("main");
+  run(1);
+  said.length = 0;
+  run(TIMES.away - 2);
+  run(0.2, true);
+  run(TIMES.away - 1);
+  expect(said).toEqual([]);
+  run(2);
+  expect(said).toEqual(["halt true"]);
+  expect(run(60)).toBe(0);
+  flow.resume();
+  run(TIMES.beat * 3 + 0.05);
+  expect(flow.halted).toBe("no");
+  run(TIMES.away - 1);
+  expect(flow.halted).toBe("no");
+});
+
 test("nobody has to wait for a count where nothing can be lost", () => {
   const { flow, said } = play();
   flow.pause();
