@@ -59,6 +59,8 @@ function begin(mode: Mode): void {
   const seed = mode === "daily" ? today() : Math.floor(Math.random() * 1e9);
   before = rules.records.bestOf(mode, seed);
   played = mode;
+  // The rim of the world tells when one has lasted longer than in the best round. That of the day has no such time.
+  page.show.record = mode === "daily" ? null : rules.records.bestSeconds;
   written = arena.half;
   lobby.leave();
   photo.reset();
