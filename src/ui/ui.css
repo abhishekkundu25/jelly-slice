@@ -1,737 +1,667 @@
-/* Enamelware: solid white, one dark-blue rim. Only the jelly and the time stone bring other colours. */
-.jl {
-  --px: clamp(1px, 0.55px + 0.03125vw, 1.35px);
-  --ink: #1c3557;
-  --enamel: #fcfdfd;
-  --hover: #e6ecf2;
-  --focus: #1769d2;
-  --emerald: #07754c;
-  --key: calc(44 * var(--px));
-  --edge: calc(16 * var(--px));
-  --top: max(var(--edge), env(safe-area-inset-top));
-  --right: max(var(--edge), env(safe-area-inset-right));
-  --bottom: max(var(--edge), env(safe-area-inset-bottom));
+/* Everything that moves while somebody plays is a transform or an opacity. */
+:root {
+  /* How much larger all of it is than on a phone. */
+  --k: 1;
+  --ink: #fff;
+  --soft: rgb(226 217 255 / 0.74);
+  --berry: #ff3d74;
+  --sheet: #1b1638;
+  --edge: max(14px, 2.2vmin);
   --left: max(var(--edge), env(safe-area-inset-left));
-  --spring: linear(0, 0.45 12%, 0.93 24%, 1.1 36%, 1.08 46%, 0.985 62%, 0.99 74%, 1.003 88%, 1);
+  --right: max(var(--edge), env(safe-area-inset-right));
+  --top: max(var(--edge), env(safe-area-inset-top));
+  --bottom: max(var(--edge), env(safe-area-inset-bottom));
+}
 
+#ui {
   position: fixed;
   inset: 0;
-  z-index: 10;
+  overflow: hidden;
   pointer-events: none;
   color: var(--ink);
-  font: 500 calc(13 * var(--px)) / 1.2 "Avenir Next", Avenir, "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, sans-serif;
+  font: 600 calc(16px * var(--k))/1.3 ui-rounded, "SF Pro Rounded", "Avenir Next", "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, sans-serif;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-  -webkit-tap-highlight-color: transparent;
 }
-
-.jl *,
-.jl *::before,
-.jl *::after {
-  box-sizing: border-box;
-}
-
-.jl [hidden] {
-  display: none;
-}
-
-/* The trail of a swipe and the ring around a poke, over the scene and under the keys. */
-.jl-trail {
+#ui > *,
+#ui .pops > * {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
 }
-
-.jl-trail path:first-child {
+#ui svg {
   fill: none;
-  stroke: rgb(255 255 255 / 0.4);
-  stroke-width: 9;
+  stroke-linecap: round;
   stroke-linejoin: round;
 }
-
-.jl-trail path:last-child {
-  fill: #fff;
-  stroke: rgb(28 53 87 / 0.35);
-  stroke-width: 1;
-}
-
-.jl-tray {
-  position: absolute;
-  padding: calc(4 * var(--px));
-  background: var(--enamel);
-  border: calc(2 * var(--px)) solid var(--ink);
-  border-radius: calc(16 * var(--px));
-  box-shadow: 0 calc(5 * var(--px)) calc(12 * var(--px)) calc(-5 * var(--px)) rgb(28 40 56 / 0.4);
-  pointer-events: auto;
-  touch-action: manipulation;
-}
-
-.jl-key {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: var(--key);
-  height: var(--key);
-  margin: 0;
-  padding: 0;
+#ui button {
   border: 0;
-  border-radius: calc(10.5 * var(--px));
+  padding: 0;
   background: none;
   color: inherit;
   font: inherit;
-  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#ui :focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
 }
 
-.jl-key input {
+/* Numbers. */
+.digits {
+  position: absolute;
+  contain: strict;
+  height: calc(156 * var(--s));
+  width: calc(94 * var(--places) * var(--s));
+  will-change: transform;
+}
+.digits .row {
   position: absolute;
   inset: 0;
-  z-index: 1;
-  width: 100%;
+  transform-origin: 0 48%;
+}
+.digits .cell {
+  position: absolute;
+  top: 0;
+  width: calc(94 * var(--s));
   height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
+  overflow: hidden;
+}
+.digits .strip {
+  height: 1100%;
+  background-size: 100% 100%;
+  will-change: transform;
 }
 
-.jl-key:focus-visible,
-.jl-key:has(:focus-visible) {
-  outline: calc(3 * var(--px)) solid var(--focus);
-  outline-offset: calc(1 * var(--px));
-  z-index: 2;
-}
-
-.jl-icon {
-  display: grid;
-}
-
-.jl-icon svg {
+.jelly-line {
+  position: relative;
   display: block;
-  width: calc(26 * var(--px));
-  height: calc(26 * var(--px));
+}
+.jelly-line > span {
+  position: absolute;
+  top: 0;
+  will-change: transform;
+}
+.jelly-line svg {
+  display: block;
   overflow: visible;
 }
 
-.jl-key > .jl-icon,
-.jl-key > .jl-face,
-.jl-key > .jl-swatch {
-  transition: transform 420ms var(--spring);
+/* In play. */
+.hud {
+  inset: 0;
+  transition: opacity 0.25s;
 }
-
-.jl-key:active > :last-child,
-.jl-key.is-pressed > :last-child {
-  transform: translateY(6%) scale(1.07, 0.86);
-  transition: transform 70ms ease-out;
+#ui:not(.playing) .hud {
+  opacity: 0;
 }
-
-@media (hover: hover) {
-  .jl-key:hover:not(:has(:checked), [aria-pressed="true"], [aria-expanded="true"]) {
-    background: var(--hover);
-  }
-}
-
-.jl-key[aria-pressed="true"],
-.jl-key[aria-expanded="true"],
-.jl-moulds .jl-key:has(:checked) {
-  background: var(--ink);
-  color: var(--enamel);
-}
-
-/* Tools */
-
-.jl-tools {
-  --width: min(60 * var(--px), (100vw - 36px) / 6);
-  --height: calc(56 * var(--px));
-  left: 50%;
-  bottom: var(--bottom);
-  display: flex;
-  transform: translateX(-50%);
-}
-
-.jl-tools::before {
-  content: "";
+.hud > * {
   position: absolute;
-  width: var(--width);
-  height: var(--height);
-  border-radius: calc(10.5 * var(--px));
-  background: var(--ink);
-  transform: translateX(calc(var(--at) * 100%));
-  transition: transform 420ms var(--spring), background 200ms;
 }
-
-.jl-tools:has([value="time"]:checked)::before {
-  background: var(--emerald);
+.hud .score {
+  --s: calc(0.29px * var(--k));
+  left: calc(var(--left) - 2px);
+  top: calc(var(--top) - 4px);
+  transform-origin: 12% 50%;
 }
-
-.jl-tools .jl-key {
-  width: var(--width);
-  height: var(--height);
-  transition: color 120ms;
+.hud .star {
+  left: 50%;
+  top: calc(var(--top) - 6px);
+  width: calc(62px * var(--k));
+  height: calc(62px * var(--k));
+  margin-left: calc(-31px * var(--k));
+  will-change: transform;
 }
-
-.jl-tools .jl-key:has(:checked) {
-  color: var(--enamel);
+.hud .star .rim,
+.hud .star .halo {
+  position: absolute;
+  inset: 0;
 }
-
-.jl-face {
-  display: grid;
-  justify-items: center;
-  gap: calc(3 * var(--px));
+.hud .star .halo {
+  inset: -70%;
+  background: radial-gradient(closest-side, rgb(255 214 120 / 0.75), rgb(255 90 170 / 0.3) 45%, transparent);
+  opacity: calc(var(--level, 0) * 0.35);
+  transition: opacity 0.3s 0.1s;
 }
-
-.jl-name {
-  font-size: calc(12 * var(--px));
-  font-weight: 600;
-  line-height: 1;
+/* Always 100 by 100, because the star is. */
+.hud .star .glass {
+  position: absolute;
+  width: 100px;
+  height: 100px;
+  transform: scale(calc(0.62 * var(--k)));
+  transform-origin: 0 0;
+  background: rgb(20 14 48 / 0.45);
 }
-
-/* The time stone: a cut emerald inside the arc of time that can still be turned back. */
-
-.jl-tools .jl-key:last-child svg {
-  width: calc(30 * var(--px));
-  height: calc(30 * var(--px));
-  margin: calc(-2 * var(--px));
+.hud .star .level {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  will-change: transform;
 }
-
-.jl-past {
-  stroke: var(--emerald);
+.hud .star .bright {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#ff4668 6%, #ff8f2e 28%, #ffe04a 45%, #58d95f 62%, #3aa7ff 78%, #a45cff 96%);
+  will-change: transform;
 }
-
-.jl-gem path {
-  fill: #0d9a63;
+.hud .star .wave {
+  position: absolute;
+  left: 0;
+  top: -5px;
+  width: 200px;
+  height: 11px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 11' preserveAspectRatio='none'%3E%3Cpath d='M0 6Q12.5 1 25 6T50 6V11Q37.5 11 25 11T0 11Z' fill='%23fff' fill-opacity='.65'/%3E%3C/svg%3E") 0 0 / 50px 11px;
+  animation: wave 1.6s linear infinite;
 }
-
-.jl-gem path:nth-child(2) {
-  fill: #3fce94;
-}
-
-.jl-gem path:nth-child(3) {
-  fill: var(--emerald);
-}
-
-:checked + .jl-face .jl-past {
-  stroke: #b4f5d8;
-}
-
-:checked + .jl-face .jl-gem path {
-  fill: #35c98d;
-  animation: jl-glint 700ms ease-out;
-}
-
-:checked + .jl-face .jl-gem path:nth-child(2) {
-  fill: #b4f5d8;
-  animation-delay: 90ms;
-}
-
-:checked + .jl-face .jl-gem path:nth-child(3) {
-  fill: #149c67;
-  animation-delay: 180ms;
-}
-
-@keyframes jl-glint {
-  30% {
-    fill: #fff;
-  }
-}
-
-/* Gadgets are switches: they stay on while tools come and go. */
-
-.jl-gadgets {
-  right: var(--right);
-  bottom: var(--bottom);
-  display: flex;
-}
-
-.jl-gadgets .jl-key {
-  width: calc(78 * var(--px));
-  height: calc(56 * var(--px));
-}
-
-.jl-gadgets .jl-key[aria-pressed="true"] {
-  background: none;
-  color: inherit;
-}
-
-.jl-switch {
+.hud .star .rim svg {
   display: block;
-  width: calc(50 * var(--px));
-  height: calc(30 * var(--px));
-  padding: calc(1.5 * var(--px));
-  border: calc(1.75 * var(--px)) solid var(--ink);
-  border-radius: calc(15 * var(--px));
-  background: var(--hover);
-  transition: background 160ms;
-}
-
-.jl-switch .jl-icon {
-  place-items: center;
-  width: calc(23.5 * var(--px));
-  height: calc(23.5 * var(--px));
-  border-radius: 50%;
-  background: var(--ink);
-  color: var(--enamel);
-  transition: transform 420ms var(--spring), background 160ms, color 160ms;
-}
-
-.jl-switch svg {
-  width: calc(16 * var(--px));
-  height: calc(16 * var(--px));
-}
-
-[aria-pressed="true"] .jl-switch {
-  background: var(--ink);
-}
-
-[aria-pressed="true"] .jl-switch .jl-icon {
-  background: var(--enamel);
-  color: var(--ink);
-  transform: translateX(calc(20 * var(--px)));
-}
-
-/* Hint */
-
-.jl-hint {
-  position: absolute;
-  left: 50%;
-  bottom: calc(var(--bottom) + 80 * var(--px));
-  width: max-content;
-  max-width: calc(100vw - 32px);
-  margin: 0;
-  padding: calc(7 * var(--px)) calc(12 * var(--px));
-  border-radius: calc(9 * var(--px));
-  background: var(--enamel);
-  font-size: calc(14 * var(--px));
-  text-align: center;
-  opacity: 0;
-  transform: translate(-50%, calc(5 * var(--px)));
-  transition: opacity 180ms, transform 180ms;
-}
-
-.jl-hint.is-shown {
-  opacity: 1;
-  transform: translate(-50%, 0);
-  transition: opacity 260ms, transform 420ms var(--spring);
-}
-
-/* Bar */
-
-.jl-bar {
-  top: var(--top);
-  right: var(--right);
-  display: flex;
-  gap: 2px;
-  align-items: center;
-}
-
-.jl-jelly-toggle {
-  display: none;
-}
-
-.jl-pieces {
-  padding: 0 calc(8 * var(--px)) 0 calc(10 * var(--px));
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.jl-pieces b {
-  font-weight: 700;
-}
-
-/* Panels */
-
-.jl-picker {
-  top: 50%;
-  left: var(--left);
-  display: flex;
-  transform: translateY(-50%);
-}
-
-.jl-moulds,
-.jl-flavours,
-.jl-fillings {
-  display: grid;
-  align-content: start;
-}
-
-.jl-insides {
-  display: grid;
-  align-content: space-between;
-}
-
-.jl-flavours,
-.jl-fillings {
-  grid-template-columns: repeat(3, var(--key));
-}
-
-.jl-fillings {
-  grid-template-columns: repeat(4, 1fr);
-}
-
-.jl-pocket {
-  fill: var(--swatch);
-  stroke: var(--enamel);
-  stroke-width: 1.6;
-}
-
-.jl-fillings .jl-key:has(:checked) {
-  background: var(--ink);
-  color: var(--enamel);
-}
-
-.jl-fillings .jl-key:has(:checked) .jl-pocket {
-  stroke: var(--ink);
-}
-
-.jl-swatch {
-  width: calc(24 * var(--px));
-  height: calc(24 * var(--px));
-  border-radius: 50%;
-  background: var(--swatch);
-  box-shadow: inset 0 0 0 calc(1 * var(--px)) rgb(28 53 87 / 0.6);
-}
-
-.jl-flavours .jl-key:has(:checked) .jl-swatch {
-  outline: calc(2.25 * var(--px)) solid var(--ink);
-  outline-offset: calc(2.5 * var(--px));
-}
-
-.jl-settings {
-  top: calc(var(--top) + 64 * var(--px));
-  right: var(--right);
-  width: calc(304 * var(--px));
-  padding: calc(6 * var(--px)) calc(14 * var(--px));
-  transform-origin: 80% 0;
-}
-
-.jl-settings:not(.is-open) {
-  visibility: hidden;
-  opacity: 0;
-  transform: scale(0.95);
-}
-
-.jl-settings,
-.jl-panel.is-open {
-  transition: transform 420ms var(--spring), opacity 120ms, visibility 120ms;
-}
-
-.jl-slider,
-.jl-row {
-  display: grid;
-  grid-template-columns: calc(68 * var(--px)) 1fr;
-  align-items: center;
-  height: var(--key);
-}
-
-.jl-quality {
-  display: flex;
-  justify-content: space-between;
-}
-
-.jl-quality .jl-key {
-  width: auto;
-  min-width: calc(44 * var(--px));
-  padding: 0 calc(8 * var(--px));
-}
-
-.jl-quality .jl-key:has(:checked) {
-  background: var(--ink);
-  color: var(--enamel);
-}
-
-.jl-slider input {
-  appearance: none;
   width: 100%;
   height: 100%;
+}
+/* Now. */
+.hud .star.full .rim,
+.hud .star.full .glass {
+  animation: beat 0.62s cubic-bezier(0.3, 0, 0.4, 1) infinite alternate;
+}
+.hud .star.full .glass {
+  animation-name: beat-glass;
+}
+.hud .star.full .halo {
+  animation: glow 0.62s ease-in-out infinite alternate;
+}
+.hud .sky {
+  --s: calc(0.24px * var(--k));
+  left: calc(50% - 94px * 3.5 * 0.24 * var(--k));
+  top: calc(var(--top) + 58px * var(--k));
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.hud.floating.cutting .sky {
+  opacity: 0.95;
+}
+.hud.floating .score,
+.hud.floating .hearts {
+  opacity: 0.45;
+}
+.hud .score,
+.hud .hearts {
+  transition: opacity 0.5s;
+}
+.hud.ending .rim {
+  animation: blink 0.28s ease-in-out infinite alternate;
+}
+.hud .hearts {
+  right: calc(var(--right) + 42px * var(--k));
+  top: calc(var(--top) + 4px);
+  display: flex;
+  gap: 5px;
+}
+.heart {
+  position: relative;
+  display: block;
+  width: calc(27px * var(--k));
+  height: calc(27px * var(--k));
+}
+.heart svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.hearts .last {
+  animation: heart 0.9s ease-in-out infinite;
+}
+.paint {
+  position: absolute;
+}
+
+.pops {
+  inset: 0;
+}
+.pops > * {
+  left: 0;
+  top: 0;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.pops .loss {
+  margin: calc(-13px * var(--k));
+}
+.pops .loss .empty {
+  display: none;
+}
+.pops .drop {
+  width: calc(13px * var(--k));
+  height: calc(13px * var(--k));
+  margin: calc(-6px * var(--k));
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 30%, #fff 0 14%, currentColor 38%);
+}
+.flash {
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(ellipse at 50% 50%, transparent 45%, rgb(255 30 80 / 0.55));
+  will-change: opacity;
+}
+.flash.low {
+  background: linear-gradient(transparent 70%, rgb(255 30 80 / 0.5));
+}
+
+/* The button in the corner. In play it lets every swipe through, and main.ts looks for a tap on it. */
+.button {
+  right: calc(var(--right) - 9px);
+  top: calc(var(--top) - 5px);
+  width: calc(44px * var(--k));
+  height: calc(44px * var(--k));
+  border-radius: 50%;
+  pointer-events: auto;
+}
+.button svg {
+  position: absolute;
+  inset: 23%;
+  stroke: #fff;
+  stroke-width: 2.6;
+  transition: opacity 0.2s;
+  opacity: 0.7;
+}
+.playing .button {
+  pointer-events: none;
+}
+.playing .button svg:first-child,
+#ui:not(.playing) .button svg:last-child {
+  opacity: 0;
+}
+
+/* The title. */
+.title {
+  left: 50%;
+  top: 0;
   margin: 0;
-  background: none;
-  cursor: pointer;
+  display: flex;
+  gap: calc(56 * var(--s));
+  align-items: center;
+  visibility: hidden;
+  transition: visibility 0s 1s;
+}
+.title.shown {
+  visibility: visible;
+  transition: none;
+}
+.title.shown .jelly-line > span {
+  animation: hang 3.4s ease-in-out calc(var(--i) * -0.55s) infinite alternate;
+}
+[data-shape="wide"] .title {
+  --s: min(0.104vw, 0.185vh);
+  transform: translateX(-50%);
+  top: 17vh;
+}
+[data-shape="tall"] .title {
+  --s: min(0.2vw, 0.1vh);
+  flex-direction: column;
+  gap: 0;
+  transform: translateX(-50%);
+  top: 13vh;
+}
+[data-shape="tall"] .title .jelly-line + .jelly-line {
+  margin-top: calc(-26 * var(--s));
+}
+[data-shape="low"] .title {
+  --s: min(0.082vw, 0.21vh);
+  flex-direction: column;
+  gap: 0;
+  transform: translate(-50%, -50%);
+  left: 30%;
+  top: 50%;
+}
+
+/* What points at the jelly. */
+.invite,
+.today {
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  visibility: hidden;
+}
+.invite.shown,
+.today.shown {
+  visibility: visible;
+}
+#ui .invite:focus-visible {
+  outline: none;
+}
+.invite:focus-visible .label {
+  outline: 3px solid #fff;
+  outline-offset: 6px;
+  border-radius: 8px;
+}
+.invite .label,
+.today {
+  white-space: nowrap;
+  color: var(--soft);
+}
+.invite .label {
+  position: absolute;
+  top: var(--below);
+  left: 0;
+  transform: translateX(-50%);
+  font-size: calc(19px * var(--k));
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+#ui .today {
+  font-size: calc(15px * var(--k));
+  display: flex;
+  justify-content: center;
+  padding-top: var(--day);
+  outline-offset: 0;
+}
+.invite.points .label {
+  opacity: 1;
+}
+.invite .point {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+}
+.invite.points .point {
+  animation: point 2.5s cubic-bezier(0.5, 0, 0.3, 1) infinite;
+}
+.invite .tip {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #fff 0 38%, rgb(255 255 255 / 0.28) 42% 88%, transparent);
+}
+.invite .trail {
+  position: absolute;
+  right: 0;
+  top: -4px;
+  width: 150px;
+  height: 8px;
+  border-radius: 100% 0 0 100% / 50%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.85));
+  transform-origin: 100% 50%;
+}
+.invite.points .trail {
+  animation: trail 2.5s cubic-bezier(0.5, 0, 0.3, 1) infinite;
+}
+[data-shape="wide"] {
+  --below: 21vh;
+  --day: 10vh;
+}
+[data-shape="tall"] {
+  --below: 13.5vh;
+  --day: 6.5vh;
+}
+[data-shape="low"] {
+  --below: 29vh;
+  --day: 13vh;
+}
+
+/* The end of a round. */
+.card {
+  left: 0;
+  right: 0;
+  top: 11vh;
+  opacity: 0;
+  visibility: hidden;
+  transition: visibility 0s 0.2s;
+  text-align: center;
+}
+.card.shown {
+  opacity: 1;
+  visibility: visible;
+  transition: none;
+}
+.card > * {
+  position: relative;
+  margin: 0 auto;
+}
+.card .total {
+  --s: min(0.17vw, 0.115vh);
+  left: 50%;
+  margin-left: calc(-47 * var(--places) * var(--s));
+}
+.card .party {
+  --s: min(0.075vw, 0.05vh);
+  width: max-content;
+  height: calc(150 * var(--s));
+}
+.card .bar {
+  width: min(64vw, 300px * var(--k));
+  height: calc(12px * var(--k));
+  margin-top: 1vh;
+  border-radius: 99px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 0.13);
+}
+.card .bar .level {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(#ff8fb0, #ff3d74);
+}
+.card .note {
+  margin-top: calc(10px * var(--k));
+  color: var(--soft);
+}
+.card .told {
+  margin-top: 1.6vh;
+  font-size: calc(20px * var(--k));
+}
+.card .told.best {
+  color: #ffd166;
+}
+[data-shape="low"] .card {
+  right: 42%;
+  top: 14vh;
+}
+[data-shape="low"] .card .total {
+  --s: min(0.12vw, 0.26vh);
+}
+[data-shape="low"] .card .party {
+  --s: min(0.05vw, 0.11vh);
+}
+
+/* 3, 2, 1. */
+.count {
+  left: 50%;
+  top: 46%;
+  --s: calc(0.9px * var(--k));
+}
+.count .number {
+  position: absolute;
+  opacity: 0;
+}
+.count .jelly-line {
+  transform: translate(-50%, -50%);
+}
+
+/* The pause and the settings. */
+.panel {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: rgb(6 4 16 / 0.62);
+  color: inherit;
+  pointer-events: auto;
   touch-action: none;
 }
-
-.jl-slider input:focus-visible {
-  outline: calc(3 * var(--px)) solid var(--focus);
-  outline-offset: calc(-3 * var(--px));
-  border-radius: calc(10 * var(--px));
+.panel::backdrop {
+  background: none;
 }
-
-.jl-slider input::-webkit-slider-runnable-track {
-  height: calc(4 * var(--px));
-  border-radius: calc(2 * var(--px));
-  background: linear-gradient(to right, var(--ink) var(--fill), #8492a4 var(--fill));
+.panel[open] {
+  display: grid;
+  place-items: center;
+  animation: come 0.16s ease-out;
 }
-
-.jl-slider input::-moz-range-track {
-  height: calc(4 * var(--px));
-  border-radius: calc(2 * var(--px));
-  background: linear-gradient(to right, var(--ink) var(--fill), #8492a4 var(--fill));
+.sheet {
+  box-sizing: border-box;
+  width: min(330px * var(--k), 100vw - 40px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  padding: 20px 24px 24px;
+  border-radius: 30px;
+  background: var(--sheet);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.5), inset 0 1.5px rgb(255 255 255 / 0.12);
 }
-
-.jl-slider input::-webkit-slider-thumb {
+.sheet h2 {
+  margin: 0 0 6px;
+  font-size: 24px;
+  text-align: center;
+}
+.sheet .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 46px;
+}
+.sheet input {
   appearance: none;
-  width: calc(22 * var(--px));
-  height: calc(22 * var(--px));
-  margin-top: calc(-9 * var(--px));
-  border: calc(1.75 * var(--px)) solid var(--ink);
+  -webkit-appearance: none;
+  margin: 0;
+  cursor: pointer;
+}
+.sheet input[type="range"] {
+  width: 160px;
+  height: 34px;
+  border-radius: 17px;
+  background: linear-gradient(var(--berry), var(--berry)) 0 50% / var(--at) 8px no-repeat, linear-gradient(rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.16)) 0 50% / 100% 8px no-repeat;
+  touch-action: none;
+}
+.sheet input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
-  background: var(--flavour);
-  transition: transform 420ms var(--spring);
+  background: radial-gradient(circle at 35% 28%, #fff 0 18%, #ffc9d8 60%, #ff9ab7);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.4);
 }
-
-.jl-slider input::-moz-range-thumb {
-  width: calc(22 * var(--px));
-  height: calc(22 * var(--px));
-  border: calc(1.75 * var(--px)) solid var(--ink);
+.sheet input[type="range"]::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border: 0;
   border-radius: 50%;
-  background: var(--flavour);
-  transition: transform 420ms var(--spring);
+  background: #ffd9e4;
 }
-
-.jl-slider input:active::-webkit-slider-thumb {
-  transform: scale(1.18, 0.88);
+.sheet input[type="checkbox"] {
+  position: relative;
+  width: 54px;
+  height: 32px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.16);
+  transition: background 0.15s;
 }
-
-.jl-slider input:active::-moz-range-thumb {
-  transform: scale(1.18, 0.88);
+.sheet input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, #fff 0 18%, #ffe6ed 60%, #ffc9d8);
+  transition: transform 0.2s cubic-bezier(0.3, 1.6, 0.6, 1);
 }
-
-/* Names of icon-only controls. The empty alternative text keeps them from being read twice. */
-
-@media (hover: hover) {
-  .jl-bar .jl-key::after,
-  .jl-picker .jl-key::after {
-    content: attr(data-tip) / "";
-    position: absolute;
-    top: calc(100% + 9 * var(--px));
-    right: 0;
-    z-index: 3;
-    padding: calc(5 * var(--px)) calc(8 * var(--px));
-    border-radius: calc(7 * var(--px));
-    background: var(--ink);
-    color: var(--enamel);
-    white-space: nowrap;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 100ms;
-  }
-
-  .jl-picker .jl-key::after {
-    top: 50%;
-    right: auto;
-    left: calc(100% + 6 * var(--px));
-    transform: translateY(-50%);
-  }
-
-  .jl-moulds .jl-key::after {
-    left: calc(200% + 6 * var(--px));
-  }
-
-  .jl-key:hover::after,
-  .jl-key:focus-visible::after,
-  .jl-key:has(:focus-visible)::after {
-    opacity: 1;
-    transition-delay: 250ms;
-  }
-
-  .jl-key[aria-expanded="true"]::after {
-    display: none;
-  }
+.sheet input[type="checkbox"]:checked {
+  background: var(--berry);
 }
-
-@media (max-width: 999px) {
-  .jl-gadgets {
-    flex-direction: column;
-  }
+.sheet input[type="checkbox"]:checked::after {
+  transform: translateX(22px);
 }
-
-/* Phones: shape and flavour fold into the bar. */
-
-@media (max-width: 719px), (max-height: 499px) {
-  .jl {
-    --edge: 12px;
-  }
-
-  .jl-jelly-toggle {
+#ui .sheet .done {
+  display: block;
+  width: 100%;
+  height: 56px;
+  margin-top: 14px;
+  border-radius: 28px;
+  background: linear-gradient(#ff5c8a, #e3174f);
+  box-shadow: inset 0 2px rgb(255 255 255 / 0.35);
+  font-size: 20px;
+  font-weight: 700;
+  cursor: pointer;
+}
+@media (max-height: 430px) {
+  .sheet {
+    width: min(620px, 100vw - 40px);
     display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 36px;
+    padding: 14px 24px 18px;
   }
-
-  .jl-jelly-toggle:not([aria-expanded="true"]) svg {
-    color: var(--flavour);
-    filter: drop-shadow(0.8px 0 var(--ink)) drop-shadow(-0.8px 0 var(--ink)) drop-shadow(0 0.8px var(--ink))
-      drop-shadow(0 -0.8px var(--ink));
-  }
-
-  .jl-picker {
-    display: grid;
-    gap: 4px;
-    transform-origin: 50% 0;
-  }
-
-  .jl-picker:not(.is-open) {
-    visibility: hidden;
-    opacity: 0;
-    transform: scale(0.95);
-    transition: transform 120ms, opacity 120ms, visibility 120ms;
+  .sheet h2,
+  .sheet .done {
+    grid-column: 1 / -1;
   }
 }
 
-@media (max-width: 719px) and (min-height: 500px) {
-  .jl-bar,
-  .jl-picker,
-  .jl-settings {
-    right: auto;
-    left: 50%;
-    translate: -50% 0;
-  }
-
-  .jl-picker {
-    top: calc(var(--top) + 60px);
-    transform: none;
-  }
-
-  .jl-insides {
-    gap: 4px;
-  }
-
-  .jl-moulds,
-  .jl-flavours,
-  .jl-fillings {
-    grid-template-columns: repeat(auto-fit, 44px);
-    justify-content: center;
-    width: min(352px, 100vw - 36px);
-  }
-
-  .jl-moulds {
-    grid-template-columns: repeat(6, 44px);
-  }
-
-  .jl-settings {
-    top: calc(var(--top) + 60px);
-    width: min(320px, 100vw - 24px);
-    transform-origin: 50% 0;
-  }
-
-  .jl-gadgets {
-    right: 50%;
-    bottom: calc(var(--bottom) + 76px);
-    flex-direction: row;
-    translate: 50% 0;
-  }
-
-  .jl-gadgets .jl-key {
-    height: 52px;
-  }
-
-  .jl-hint {
-    bottom: calc(var(--bottom) + 148px);
-  }
+.says {
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
-@media (max-width: 359px) {
-  .jl-bar {
-    gap: 0;
-  }
-
-  .jl-pieces {
-    padding: 0 2px 0 6px;
-  }
-
-  .jl-pieces span {
-    display: none;
-  }
+@keyframes wave {
+  to { transform: translateX(-50px); }
+}
+@keyframes beat {
+  from { transform: scale(0.96); }
+  to { transform: scale(1.2); }
+}
+@keyframes beat-glass {
+  from { transform: translate(1.2px, 1.2px) scale(calc(0.595 * var(--k))); }
+  to { transform: translate(calc(-6.2px * var(--k)), calc(-6.2px * var(--k))) scale(calc(0.744 * var(--k))); }
+}
+@keyframes glow {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+@keyframes blink {
+  to { opacity: 0.35; }
+}
+@keyframes heart {
+  0%, 40%, 100% { transform: scale(1); }
+  14% { transform: scale(1.22); }
+  26% { transform: scale(0.96); }
+}
+@keyframes hang {
+  from { transform: translateY(2%) rotate(-1.6deg) scale(1.01, 0.985); }
+  to { transform: translateY(-2%) rotate(1.6deg) scale(0.99, 1.015); }
+}
+@keyframes point {
+  0% { transform: rotate(-16deg) translateX(-130px); opacity: 0; }
+  14% { opacity: 0.95; }
+  46% { transform: rotate(-16deg) translateX(130px); opacity: 0.95; }
+  56%, 100% { transform: rotate(-16deg) translateX(140px); opacity: 0; }
+}
+@keyframes trail {
+  0%, 6% { transform: scaleX(0); }
+  28% { transform: scaleX(1); }
+  48%, 100% { transform: scaleX(0); }
+}
+@keyframes come {
+  from { opacity: 0; }
 }
 
-/* A phone on its side has no height to spare, so both trays stand at the edges, under the thumbs. */
-
-@media (max-height: 499px) {
-  .jl-tools {
-    --height: clamp(44px, (100dvh - 44px - 2 * env(safe-area-inset-bottom)) / 6, 58px);
-    --width: 60px;
-    top: 50%;
-    right: var(--right);
-    bottom: auto;
-    left: auto;
-    flex-direction: column;
-    transform: translateY(-50%);
-  }
-
-  .jl-tools::before {
-    transform: translateY(calc(var(--at) * 100%));
-  }
-
-  .jl-bar {
-    top: 50%;
-    right: auto;
-    left: var(--left);
-    flex-direction: column;
-    transform: translateY(-50%);
-  }
-
-  .jl-pieces {
-    display: grid;
-    justify-items: center;
-    padding: 4px 0 2px;
-    font-size: 11px;
-  }
-
-  .jl-pieces b {
-    font-size: 15px;
-  }
-
-  .jl-picker,
-  .jl-settings {
-    top: 50%;
-    right: auto;
-    left: calc(var(--left) + 64px);
-    translate: 0 -50%;
-    transform: none;
-    transform-origin: 0 50%;
-  }
-
-  .jl-settings {
-    width: 236px;
-  }
-
-  .jl-row {
-    grid-template-columns: 1fr;
-    align-items: end;
-    height: 70px;
-  }
-
-  .jl-gadgets {
-    top: var(--top);
-    right: calc(var(--right) + 80px);
-    bottom: auto;
-    flex-direction: row;
-  }
-
-  .jl-moulds,
-  .jl-flavours {
-    grid-template-columns: repeat(5, 44px);
-  }
-
-  .jl-hint {
-    bottom: var(--bottom);
-    max-width: calc(100vw - 280px);
-  }
+[data-motion="less"] #ui *,
+[data-motion="less"] #ui *::after {
+  animation-name: none;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .jl *,
-  .jl *::before,
-  .jl *::after {
-    transition-duration: 0s !important;
-    transition-delay: 0s !important;
-    animation: none !important;
-  }
-
-  .jl-key:active > :last-child,
-  .jl-key.is-pressed > :last-child,
-  .jl-slider input:active::-webkit-slider-thumb {
-    transform: none;
-  }
-
-  .jl-slider input:active::-moz-range-thumb {
-    transform: none;
-  }
+[data-motion="less"] #ui .star.full .halo {
+  opacity: 1;
+}
+[data-motion="less"] #ui .invite.points .point {
+  opacity: 0.9;
+  transform: rotate(-16deg) translateX(100px);
 }

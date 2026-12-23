@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { defineConfig, type Plugin } from "vite";
 
@@ -19,8 +21,20 @@ const sizes: Plugin = {
   },
 };
 
+/** Lists what the page is made of for src/sw.js, which keeps it for when there is no net. */
+const offline: Plugin = {
+  name: "offline",
+  apply: "build",
+  enforce: "post",
+  writeBundle({ dir }, bundle) {
+    const files = ["./", ...Object.keys(bundle).filter((name) => name !== "index.html"), ...readdirSync("public")];
+    const version = createHash("sha256").update(JSON.stringify(files)).update(readFileSync(`${dir}/index.html`)).digest("hex").slice(0, 12);
+    writeFileSync(`${dir}/sw.js`, readFileSync("src/sw.js", "utf8").replace('"VERSION"', JSON.stringify(version)).replace('["FILES"]', JSON.stringify(files)));
+  },
+};
+
 export default defineConfig({
   base: "./",
-  plugins: [sizes],
+  plugins: [sizes, offline],
   build: { target: "es2023", chunkSizeWarningLimit: 1500 },
 });

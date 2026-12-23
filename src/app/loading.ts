@@ -1,4 +1,4 @@
-/** The bear in index.html that fills while the page loads. A page without it has nothing here. */
+/** The jelly in index.html that fills while the page loads. A page without it has nothing here. */
 interface Loading {
   readonly root: HTMLElement;
   /** How full it is, 0 to 1. */
@@ -17,9 +17,9 @@ declare global {
 }
 
 /** What the page does before anybody can play, in this order, and how many milliseconds that takes on a fast computer. */
-const PARTS = { stage: 120, sound: 20, jelly: 60, picture: 35, pour: 45, first: 15 };
+const PARTS = { stage: 330, page: 30, arena: 700, first: 30 };
 type Part = keyof typeof PARTS;
-/** The last part fills only so much of what is left, because a full bear says that the game is ready. */
+/** The last part fills only so much of what is left, because a full jelly says that the game is ready. */
 const ALMOST = 0.85;
 /** Milliseconds in which the rest fills up, and in which the pictures fade, once the game can be played. */
 const REST = 130, FADE = 120;
@@ -37,8 +37,8 @@ const breathe = (): Promise<void> =>
   });
 
 /**
- * Call it before each part. The bear rises by the share that the part has in what is left to do. How fast the computer
- * is shows in the parts that are done, so a slow one has a slow bear, and not one that waits at the end of each part.
+ * Call it before each part. The jelly rises by the share that the part has in what is left to do. How fast the computer
+ * is shows in the parts that are done, so on a slow one it is slow, and does not wait at the end of each part.
  */
 export async function next(part: Part): Promise<void> {
   const { loading } = window;
@@ -57,36 +57,20 @@ export async function next(part: Part): Promise<void> {
 }
 
 /**
- * Call it when the game can be played and has drawn its first picture, which looks like the full bear. Fills it, and
- * takes the pictures away. Calls `done` at the end, or as soon as something is pressed, with whether that was so.
+ * Call it when the game can be played and has drawn its first pictures, which look like the full jelly. Fills it, and
+ * takes it away. Nobody has to wait for that: a swipe goes through to the game.
  */
-export function openUp(done: (pressed: boolean) => void): void {
+export function openUp(): void {
   const { loading } = window;
-  if (!loading) return done(false);
+  if (!loading) return;
   const { root } = loading;
   loading.stop();
   loading.rise(1, REST);
-  const presses = ["pointerdown", "keydown"] as const;
-  let playing = false;
-  const play = (pressed: boolean) => {
-    if (playing) return;
-    playing = true;
-    for (const type of presses) removeEventListener(type, press, true);
-    done(pressed);
-  };
-  const fade = () => {
-    clearTimeout(filling);
+  setTimeout(() => {
     root.animate({ opacity: [1, 0] }, { duration: FADE, fill: "forwards" });
     setTimeout(() => {
       root.remove();
       delete window.loading;
-      play(false);
     }, FADE);
-  };
-  const filling = setTimeout(fade, REST);
-  const press = () => {
-    if (window.loading && loading.full() < 1) fade();
-    play(true);
-  };
-  for (const type of presses) addEventListener(type, press, true);
+  }, REST);
 }
