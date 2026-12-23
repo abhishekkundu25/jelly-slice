@@ -19,13 +19,17 @@ export const Spark = {
   Glint: 3,
   /** A dark ring with an ember on its edge. */
   Gloom: 4,
+  /** A star with four points that opens and closes. */
+  Star: 5,
+  /** Bent light from `x`, `y` to `dx`, `dy` from there. `size` is how wide it is. */
+  Arc: 6,
 } as const;
 
 export interface SparkOptions {
   readonly kind: (typeof Spark)[keyof typeof Spark];
   readonly x: number;
   readonly y: number;
-  /** Metres in a second, or for a line where it ends, seen from its start. */
+  /** Metres in a second, or for a line or an arc where it ends, seen from its start. */
   readonly dx?: number;
   readonly dy?: number;
   readonly size: number;

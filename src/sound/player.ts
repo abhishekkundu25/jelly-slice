@@ -4,9 +4,10 @@ declare const sampleRate: number, currentFrame: number;
 declare class AudioWorkletProcessor { readonly port: MessagePort }
 declare function registerProcessor(name: string, processor: typeof Player): void;
 
-export type Command = { id: number; stop: number } | {
-  id: number; at: number; name: Patch; index: number; speed: number; gain: number; pan: number; bus: number;
-};
+export type Command = { id: number; stop: number } | Start;
+export interface Start {
+  id: number; at: number; pos: number; name: Patch; index: number; speed: number; gain: number; pan: number; bus: number;
+}
 
 interface Voice {
   id: number;
@@ -33,12 +34,15 @@ class Player extends AudioWorkletProcessor {
       for (const c of data) {
         if ("stop" in c) {
           const voice = this.voices.find(v => v.id === c.id);
-          if (voice) voice.end = Math.round(c.stop * sampleRate) + this.fade;
+          if (voice) {
+            const stop = Math.round(c.stop * sampleRate);
+            voice.end = stop <= voice.at ? stop : stop + this.fade;
+          }
         } else {
           const angle = (c.pan + 1) * Math.PI * 0.25;
           this.voices.push({
             id: c.id, clip: bank[c.name][c.index], bus: c.bus, at: Math.round(c.at * sampleRate), end: Infinity,
-            pos: 0, step: c.speed * rate / sampleRate, left: c.gain * Math.cos(angle), right: c.gain * Math.sin(angle),
+            pos: c.pos, step: c.speed * rate / sampleRate, left: c.gain * Math.cos(angle), right: c.gain * Math.sin(angle),
           });
         }
       }
@@ -49,6 +53,11 @@ class Player extends AudioWorkletProcessor {
     const frames = outputs[0][0].length;
     for (let index = this.voices.length - 1; index >= 0; index--) {
       const v = this.voices[index];
+      if (v.end <= v.at) {
+        this.voices[index] = this.voices[this.voices.length - 1];
+        this.voices.pop();
+        continue;
+      }
       if (v.at >= currentFrame + frames) continue;
       const l = outputs[v.bus][0], r = outputs[v.bus][1];
       const a = v.clip;

@@ -42,6 +42,8 @@ interface Held {
 export class Lobby {
   private readonly held = new Map<JellyId, Held>();
   private nextId = FIRST_ID;
+  /** The one that was cut to start a round. */
+  private opened: JellyId | null = null;
   private clock = 0;
   private arenaTime = 0;
   private passes = false;
@@ -72,6 +74,15 @@ export class Lobby {
     this.passes = false;
   }
 
+  /** Sends off everything that flies, so fast in metres in a second, but not what was cut to start a round. */
+  sweep(speed: number): void {
+    for (const { state, jelly: { toss: { id } } } of this.arena.pieces.values()) {
+      if (id === this.opened) continue;
+      const aside = 0.4 * speed * Math.sign(state.middle[0]);
+      this.arena.flight.push(state, (_x, _y, _z, v, i) => ((v[i]! += aside), (v[i + 1]! -= speed)));
+    }
+  }
+
   /** Which of the jellies that start a round is nearest. */
   nearest({ x, y }: Spot): Mode {
     const far = (role: Mode) => {
@@ -99,7 +110,9 @@ export class Lobby {
       if (event.kind !== "cut" && event.kind !== "lost") continue;
       const held = this.held.get(event.id);
       this.held.delete(event.id);
-      if (held && event.kind === "cut") cut ??= held.role === "daily" ? "daily" : "main";
+      if (!held || event.kind !== "cut") continue;
+      this.opened = event.id;
+      cut ??= held.role === "daily" ? "daily" : "main";
     }
     const dt = this.arena.time - this.arenaTime;
     this.arenaTime = this.arena.time;

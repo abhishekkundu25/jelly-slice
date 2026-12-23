@@ -26,6 +26,20 @@ export const BANG = 0.75;
 export const GLOOM = { miss: 0.42, ouch: 0.95, clears: 1.9 } as const;
 
 /** How soon the light of a cut is gone. */
-export const FLASH = 0.13, BREATH = 0.34;
+export const FLASH = 0.083, BREATH = 0.34;
 /** Drops in a cut, by how much is cut. */
 export const BEADS = { least: 5, most: 13, fall: 11 } as const;
+/** The two lights that run out of a clean cut, and the stars at its ends. */
+export const CLEAN = { size: 0.072, fast: 17, life: 0.42, star: 0.8, stays: 0.24 } as const;
+/** When the blade comes over a jelly. */
+export const TOUCH = { size: 0.34, life: 0.15, lamp: 0.42 } as const;
+/** From so far on, the blade and the cut are joined by an arc, for so long. */
+export const NICK = { far: 0.14, life: 0.066 } as const;
+/** When weight comes back: seconds in which pieces sink into the world, how bright one lights it, and how soon that is gone. */
+export const LANDING = { lasts: 1.4, power: 1.05, fades: 3.6, drops: 3, up: 5.5 } as const;
+/** Beams of the star come and go with this. */
+export const HOLD = 9;
+/** The last heart: beats in a second, and how strong. */
+export const HEART = { rate: 1.05, power: 0.75 } as const;
+/** Seconds for which the rim is gold where the best round has ended. */
+export const GOLD = 1.6;

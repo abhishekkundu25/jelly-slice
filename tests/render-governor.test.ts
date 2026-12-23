@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { Governor } from "../src/app/governor";
-import type { Quality } from "../src/render";
+import type { Quality } from "../src/app/stage";
 
 interface Machine {
   /** Milliseconds that a frame takes to draw at each quality, and the script, at a time in seconds. */

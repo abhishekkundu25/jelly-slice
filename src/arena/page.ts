@@ -14,6 +14,8 @@ export interface ArenaPage {
   readonly ready: Promise<void>;
   /** Light and camera. It hears the arena by itself, but the caller has to tell it what the rules say. */
   readonly show: Show;
+  /** With false the blade only leaves its light, also in the stroke at hand. With true the next stroke cuts again. */
+  sharpen(on: boolean): void;
   /** The blade goes there. */
   stroke(phase: "start" | "move" | "end", at: Spot): void;
   /** Goes on by `real` seconds and draws. Returns what happened. */
@@ -37,8 +39,16 @@ export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[])
   stage.warmUp();
   const rehearsed = arena.rehearse(() => stage.render(0));
 
+  let sharp = true, cuts = false;
+  const sharpen = (on: boolean): void => {
+    sharp = on;
+    if (on || !cuts) return;
+    cuts = false;
+    arena.stroke("end", arena.blade.at);
+  };
   const stroke = (phase: "start" | "move" | "end", at: Spot): void => {
-    arena.stroke(phase, at);
+    if (phase === "start") cuts = sharp;
+    if (cuts) arena.stroke(phase, at);
     show.stroke(phase, at);
   };
   const spotOf = ({ clientX, clientY }: MouseEvent): Spot => ({ x: ((2 * clientX) / innerWidth - 1) * arena.half.x, y: (1 - (2 * clientY) / innerHeight) * arena.half.y });
@@ -65,7 +75,7 @@ export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[])
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 
   return {
-    arena, stage, show, stroke,
+    arena, stage, show, stroke, sharpen,
     ready: Promise.all([made, rehearsed]).then(() => {}),
     frame(real) {
       const events = arena.step(real);

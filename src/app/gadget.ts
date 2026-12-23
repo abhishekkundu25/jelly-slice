@@ -1,5 +1,5 @@
 import type { ToolCollider } from "../core/types";
-import type { Stage } from "../render";
+import type { Stage } from "./stage";
 import type { Pointer } from "./tool";
 
 /** Something exotic that stays in the scene while it is on, whichever tool is in use. */

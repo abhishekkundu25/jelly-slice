@@ -3,11 +3,8 @@ import codeChunk from "./shaders/code.glsl?raw";
 import common from "./shaders/common.glsl?raw";
 import fullscreenVertex from "./shaders/fullscreen.vert.glsl?raw";
 import { MOST_CORES, MOST_MOULDS } from "./cores";
-import { LIQUIDS, MEDIA, PATTERNS } from "./flavours";
+import { MEDIA, PATTERNS } from "./flavours";
 import { patternBlock } from "./media";
-
-/** Number of small lights in table.glsl. */
-const GLOWS = 2;
 
 export type Uniforms = Record<string, THREE.IUniform>;
 
@@ -25,7 +22,7 @@ export function shader({ vertex, fragment, uniforms, defines, blocks = [], ...re
     vertexShader: `${codeChunk}\n${vertex}`,
     fragmentShader: `${common}\n${codeChunk}\n${fragment}`,
     uniforms,
-    defines: { MEDIA: MEDIA.length, FIRST_LIQUID: MEDIA.length - LIQUIDS.length, PATTERNS: PATTERNS.length, CORES: MOST_CORES, MOULDS_IN_USE: MOST_MOULDS, GLOWS, ...defines },
+    defines: { MEDIA: MEDIA.length, PATTERNS: PATTERNS.length, CORES: MOST_CORES, MOULDS_IN_USE: MOST_MOULDS, ...defines },
     blending: THREE.NoBlending,
     ...rest,
   });
@@ -48,7 +45,7 @@ export function screenMesh(material: THREE.Material): THREE.Mesh {
   return mesh;
 }
 
-export function screenShader(fragment: string, uniforms: Uniforms, defines: Record<string, number> = {}, blocks: readonly THREE.UniformsGroup[] = []): THREE.RawShaderMaterial {
+export function screenShader(fragment: string, uniforms: Uniforms, defines: Record<string, number | string> = {}, blocks: readonly THREE.UniformsGroup[] = []): THREE.RawShaderMaterial {
   return shader({ vertex: fullscreenVertex, fragment, uniforms, defines, blocks, depthTest: false, depthWrite: false });
 }
 
@@ -58,7 +55,7 @@ export class ScreenPass {
   private readonly scene = new THREE.Scene();
   private readonly mesh: THREE.Mesh;
 
-  constructor(fragment: string, readonly uniforms: Uniforms, defines: Record<string, number> = {}, blocks: readonly THREE.UniformsGroup[] = []) {
+  constructor(fragment: string, readonly uniforms: Uniforms, defines: Record<string, number | string> = {}, blocks: readonly THREE.UniformsGroup[] = []) {
     this.material = screenShader(fragment, uniforms, defines, blocks);
     this.mesh = screenMesh(this.material);
     this.scene.add(this.mesh);
@@ -85,61 +82,6 @@ function scissor(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget 
   } else {
     renderer.setScissorTest(area !== null);
     if (area) renderer.setScissor(area);
-  }
-}
-
-/** Draws points whose place is computed from gl_VertexID. */
-export class PointPass {
-  private readonly scene = new THREE.Scene();
-  private readonly geometry = attributeless(0);
-
-  constructor(readonly material: THREE.RawShaderMaterial) {
-    const points = new THREE.Points(this.geometry, material);
-    points.frustumCulled = false;
-    this.scene.add(points);
-  }
-
-  get uniforms(): Uniforms {
-    return this.material.uniforms;
-  }
-
-  setCount(count: number): void {
-    this.geometry.setDrawRange(0, count);
-  }
-
-  draw(renderer: THREE.WebGLRenderer): void {
-    renderer.render(this.scene, screenCamera);
-  }
-
-  dispose(): void {
-    this.geometry.dispose();
-    this.material.dispose();
-  }
-}
-
-/** Draws a number of points for each tile in a list, with a vertex shader that reads the tile from `aTile`. */
-export class TilePass {
-  private readonly scene = new THREE.Scene();
-  private readonly geometry = new THREE.InstancedBufferGeometry();
-
-  constructor(tiles: THREE.InstancedBufferAttribute, readonly material: THREE.RawShaderMaterial, points: number) {
-    this.geometry.setAttribute("aTile", tiles);
-    this.geometry.setDrawRange(0, points);
-    const object = new THREE.Points(this.geometry, material);
-    object.frustumCulled = false;
-    this.scene.add(object);
-  }
-
-  /** Draws the first `count` tiles into a target that is empty before. */
-  draw(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, count: number): void {
-    this.geometry.instanceCount = count;
-    clear(renderer, target, 0);
-    renderer.render(this.scene, screenCamera);
-  }
-
-  dispose(): void {
-    this.geometry.dispose();
-    this.material.dispose();
   }
 }
 

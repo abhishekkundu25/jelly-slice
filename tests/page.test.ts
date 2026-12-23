@@ -4,17 +4,22 @@ import { lengthOf, standOf } from "../src/ui/digits.ts";
 import { Flow, TIMES, type Hooks } from "../src/ui/flow.ts";
 import { setLine } from "../src/ui/letters.ts";
 import { buzzFor } from "../src/ui/phone.ts";
+import { frameOf } from "../src/ui/photo.ts";
 import { placesOf, shapeOf } from "../src/ui/places.ts";
 import { beside } from "../src/ui/pops.ts";
 import { readSettings, safely, writeSettings } from "../src/ui/settings.ts";
 import { WORDS } from "../src/game/tuning.ts";
 
 const FRAME = 1 / 60;
+/** Seconds that the number takes in these tests. */
+const COUNTS = 0.6;
+const NEXT = TIMES.hold + COUNTS + TIMES.read;
 
 function play() {
   const said: string[] = [];
   const say = (name: string) => (what?: unknown) => void said.push(what === undefined ? name : `${name} ${what}`);
-  const hooks: Hooks = { open: say("open"), begin: say("begin"), recover: say("recover"), gather: say("gather"), halt: say("halt"), count: say("count") };
+  const show = () => (said.push("show"), COUNTS);
+  const hooks: Hooks = { show, open: say("open"), begin: say("begin"), hold: say("hold"), gather: say("gather"), arm: say("arm"), halt: say("halt"), count: say("count") };
   const flow = new Flow(hooks);
   const run = (seconds: number, isDown = false) => {
     let world = 0;
@@ -24,7 +29,7 @@ function play() {
   return { flow, said, run };
 }
 
-test("a cut starts a round, and the end of it leads to the next one within a second", () => {
+test("a round ends with a look at what cost it, then with its number, and then the next one can be cut", () => {
   const { flow, said, run } = play();
   run(3);
   expect(said).toEqual([]);
@@ -32,24 +37,36 @@ test("a cut starts a round, and the end of it leads to the next one within a sec
   flow.cut("main");
   run(TIMES.opening + 0.05);
   expect(said).toEqual(["open", "begin daily"]);
+  said.length = 0;
   flow.over();
-  run(TIMES.gather + 0.05);
-  expect(said.slice(2)).toEqual(["recover", "gather"]);
-  expect(flow.scene).toBe("lobby");
+  run(TIMES.hold - 0.05);
+  expect(said).toEqual(["hold"]);
+  run(0.1);
+  expect(said).toEqual(["hold", "show"]);
+  flow.cut("main");
+  run(NEXT - TIMES.hold - 0.15);
+  expect(said).toEqual(["hold", "show", "gather"]);
+  run(0.2);
+  expect(said).toEqual(["hold", "show", "gather", "arm"]);
+  expect(NEXT).toBeLessThan(1.9);
   flow.cut("main");
   run(1);
   expect(said.at(-1)).toBe("begin main");
 });
 
-test("a blade that is still down when a round ends does not cut the next jelly, but cannot stop the game either", () => {
-  const { flow, said, run } = play();
-  flow.cut("main");
-  run(1);
-  flow.over();
-  run(TIMES.latest - 0.1, true);
-  expect(said).not.toContain("gather");
-  run(0.2, true);
-  expect(said).toContain("gather");
+test("a hand that swings on has to rest before it can cut the next jelly, but cannot stop the game", () => {
+  for (const swings of [true, false]) {
+    const { flow, said, run } = play();
+    flow.cut("main");
+    run(1);
+    flow.over();
+    // Strokes of 0.2 seconds with 0.1 between them.
+    for (let t = 0; t < NEXT + 0.6; t += 0.3) run(0.2, true), run(0.1);
+    expect(said).not.toContain("arm");
+    if (swings) for (let t = 0; t < TIMES.latest; t += 0.3) run(0.2, true), run(0.1);
+    else run(TIMES.rest);
+    expect(said).toContain("arm");
+  }
 });
 
 test("a pause stops the world, counts down, and can be paused again", () => {
@@ -101,28 +118,62 @@ test("digits roll over like those of a counter", () => {
   expect([0, 9, 10, 4564, 99999999].map(lengthOf)).toEqual([1, 1, 2, 4, 7]);
 });
 
-test("what pops up stays in the picture and beside the jelly", () => {
-  const size = { width: 200, height: 60 }, room = { width: 390, height: 844, top: 80 };
-  for (const x of [10, 195, 380]) for (const y of [90, 400, 830]) for (const turn of [0, 0.5, 1.3, 2, 3.1, 4.5]) {
-    const at = beside({ x, y }, 50, { x: Math.cos(turn), y: Math.sin(turn) }, size, room);
-    expect(at.x).toBeGreaterThanOrEqual(100);
-    expect(at.x).toBeLessThanOrEqual(290);
-    expect(at.y).toBeGreaterThanOrEqual(110);
-    expect(at.y).toBeLessThanOrEqual(814);
-    const gap = Math.hypot(Math.max(0, Math.abs(at.x - x) - 100), Math.max(0, Math.abs(at.y - y) - 30));
-    expect(gap).toBeGreaterThan(49);
+test("what pops up stays in the picture, beside the jelly and off the liquid that falls out of it", () => {
+  const size = { width: 110, height: 44 }, room = { width: 390, height: 844 }, clear = 50;
+  const gap = (at: { x: number; y: number }, x: number, y: number) => Math.hypot(Math.max(0, Math.abs(at.x - x) - 55), Math.max(0, Math.abs(at.y - y) - 22));
+  for (const x of [30, 195, 360]) for (const y of [150, 400, 760]) for (const turn of [0, 0.5, 1.3, 2, 3.1, 4.5]) for (const flow of [{ x: 0, y: 0 }, { x: 30 * Math.cos(turn), y: 30 * Math.sin(turn) + 25 }]) {
+    const at = beside({ at: { x, y }, clear, way: { x: Math.cos(turn), y: Math.sin(turn) }, flow, top: 80 }, size, room)!;
+    expect(at.x).toBeGreaterThanOrEqual(55);
+    expect(at.x).toBeLessThanOrEqual(335);
+    expect(at.y).toBeGreaterThanOrEqual(102);
+    expect(at.y).toBeLessThanOrEqual(822);
+    expect(gap(at, x, y)).toBeGreaterThan(clear - 2);
+    expect(gap(at, x + flow.x, y + flow.y)).toBeGreaterThan(0.6 * clear - 2);
   }
+});
+
+test("two things that pop up at the same place both can be read", () => {
+  const size = { width: 110, height: 44 }, room = { width: 390, height: 844 }, site = { at: { x: 195, y: 400 }, clear: 50, way: { x: 1, y: 0 }, flow: { x: 10, y: 25 }, top: 80 };
+  const first = beside(site, size, room)!, second = beside(site, size, room, [{ ...first, ...size }])!;
+  expect(Math.abs(first.x - second.x) >= 109 || Math.abs(first.y - second.y) >= 43).toBe(true);
+});
+
+test("nothing pops up on a hazard or near one, and rather not at all", () => {
+  const size = { width: 110, height: 44 }, room = { width: 390, height: 844 }, site = { at: { x: 195, y: 400 }, clear: 50, way: { x: 1, y: 0 }, flow: { x: 0, y: 25 }, top: 80 };
+  const usual = beside(site, size, room)!, danger = { ...usual, reach: 40 }, at = beside(site, size, room, [], [danger])!;
+  expect(Math.hypot(Math.max(0, Math.abs(at.x - danger.x) - 55), Math.max(0, Math.abs(at.y - danger.y) - 22))).toBeGreaterThanOrEqual(60);
+  expect(beside(site, size, room, [], [{ ...site.at, reach: 400 }])).toBeNull();
 });
 
 test("the end tells what was best, and how close it was", () => {
   const tally = { score: 900, seconds: 60, line: 4, sky: 20, rushes: 2, clean: 5, cut: 30, waves: 20 };
-  expect(highlight({ tally, broken: ["clean"], best: { score: 1000, line: 4, sky: 30, clean: 5 } })).toEqual(expect.objectContaining({ text: "5 clean cuts in a row", isBest: true }));
-  expect(highlight({ tally, broken: [], best: { score: 1000, line: 5, sky: 21, clean: 9 } }).text).toBe("20 cuts while weightless");
+  expect(highlight({ tally, broken: ["clean"], best: { score: 1000, line: 4, sky: 30, clean: 5 } })).toEqual({ text: "5 clean cuts in a row, a new best", isBest: true });
+  expect(highlight({ tally, broken: [], best: { score: 1000, line: 5, sky: 21, clean: 9 } }).text).toBe("20 cuts weightless, best 21");
+  expect(highlight({ tally, broken: [], best: { score: 1000, line: 4, sky: 21, clean: 9 } }).text).toBe("20 cuts weightless, best 21");
+  expect(highlight({ tally, broken: [], best: { score: 1000, line: 9, sky: 60, clean: 9 } }).text).toBe("5 clean cuts in a row");
   expect(highlight({ tally: { ...tally, line: 0, sky: 0, clean: 1, cut: 1 }, broken: [], best: { score: 1, line: 0, sky: 0, clean: 1 } }).text).toBe("1 jelly cut");
   expect(verdict(900, 0)).toBe("");
   expect(verdict(900, 1000)).toBe("100 short of your best");
   expect(verdict(100, 1000)).toBe("Best 1\u2009000");
   expect(verdict(1000, 1000)).toBe("Exactly your best");
+});
+
+test("the picture of a line holds all of it and never leaves the game", () => {
+  for (const [width, height] of [[780, 1688], [1688, 780], [2560, 1600]] as const) {
+    const y = 18 * Math.max(Math.tan((14 * Math.PI) / 180), (0.225 * height) / width), half = { x: (y * width) / height, y };
+    for (const spots of [[{ x: 0, y: 0 }], [{ x: -half.x, y: -half.y }, { x: -half.x + 1, y: -half.y }], [{ x: -2, y: 1 }, { x: 0, y: 1.5 }, { x: 2.2, y: 1 }]]) {
+      const [left, top, wide, high] = frameOf(spots, half, width, height);
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(top).toBeGreaterThanOrEqual(0);
+      expect(left + wide).toBeLessThanOrEqual(width + 1e-6);
+      expect(top + high).toBeLessThanOrEqual(height + 1e-6);
+      expect(wide / high).toBeCloseTo(1.5);
+      for (const { x, y: at } of spots) {
+        expect((width * (1 + x / half.x)) / 2).toBeGreaterThanOrEqual(left - 1e-6);
+        expect((height * (1 - at / half.y)) / 2).toBeLessThanOrEqual(top + high + 1e-6);
+      }
+    }
+  }
 });
 
 test("every word of the rules can be written with our letters", () => {

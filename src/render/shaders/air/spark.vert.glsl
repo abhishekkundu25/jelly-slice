@@ -32,7 +32,15 @@ void main() {
     at += 0.5 * aWay.zw;
     size = vec2(0.5 * way * (1.0 + 0.5 * t) + aTime.z, aTime.z);
     vTime.y = size.x / size.y;
-  } else if (vKind == 2 || vKind == 4) size *= 1.0 - pow(1.0 - t, 3.0);
+  } else if (vKind == 6) {
+    float way = length(aWay.zw);
+    along = aWay.zw / max(way, 1e-3);
+    at += 0.5 * aWay.zw;
+    // Room for the bow.
+    size = vec2(0.5 * way + aTime.z, 0.35 * way + 2.0 * aTime.z);
+    vTime.y = size.y / aTime.z;
+  } else if (vKind == 5) size *= 0.35 + 0.65 * smoothstep(0.0, 0.25, t);
+  else if (vKind == 2 || vKind == 4) size *= 1.0 - pow(1.0 - t, 3.0);
   else {
     float slow = (1.0 - exp(-5.0 * gone)) / 5.0;
     at += aWay.zw * slow - vec2(0.0, 0.5 * aColor.w * gone * gone);

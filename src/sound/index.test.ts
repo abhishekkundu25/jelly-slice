@@ -60,3 +60,25 @@ it("resumes after interruptions and waits out a hidden tab or frozen page", () =
   expect(device.state).toBe("running");
   sound.dispose();
 });
+
+it("can pause before unlock and keeps a visible device available for controls", () => {
+  const { device, doc, opened, sound } = page();
+  sound.resume();
+  sound.pause();
+  sound.pause();
+  expect(opened).not.toHaveBeenCalled();
+  sound.unlock();
+  sound.button();
+  sound.setMusic(0.5);
+  sound.setEffects(0.8);
+  expect(device.state).toBe("running");
+  doc.hidden = true;
+  doc.dispatchEvent(new Event("visibilitychange"));
+  sound.resume();
+  sound.resume();
+  expect(device.state).toBe("suspended");
+  doc.hidden = false;
+  doc.dispatchEvent(new Event("visibilitychange"));
+  expect(device.state).toBe("running");
+  sound.dispose();
+});

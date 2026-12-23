@@ -2,6 +2,8 @@ import type { Random } from "../audio/dsp";
 import type { Output } from "./mix";
 import { mix, pulse, themes } from "./tuning";
 
+// Let the silent beats consume the same draws as played ones. The next phrase stays in place.
+const silence = { play() {} };
 const tick = 15 / pulse.bpm;
 export const pitch = (n: number) => 2 ** (n / 12);
 const when = (step: number) => (step + (step % 2) * pulse.swing) * tick;
@@ -9,6 +11,10 @@ const when = (step: number) => (step + (step % 2) * pulse.swing) * tick;
 export class Song {
   heat = 0;
   floating = false;
+  between = false;
+  private danger = Infinity;
+  private hushUntil = -Infinity;
+  private lastBeat = -1;
   private start = 0;
   private step = 0;
   private changes = pulse.changes[0];
@@ -20,10 +26,18 @@ export class Song {
   constructor(private readonly out: Output, private readonly r: Random) {}
 
   begin(time: number) {
+    this.hushUntil = -Infinity;
     this.start = time;
     this.step = 0;
     this.heat = 0;
-    this.floating = false;
+    this.floating = this.between = false;
+    this.danger = Infinity;
+  }
+
+  wait(time: number) {
+    if (this.between) return;
+    this.between = true;
+    this.out.cancel("music", time);
   }
 
   // Only the pitch follows the grid. Never wait for the skin to break.
@@ -33,7 +47,25 @@ export class Song {
     return gap > 0 && gap <= pulse.snap ? time + gap : time;
   }
 
-  advance(now: number) {
+  ray(time: number) {
+    if (time >= this.hushUntil) this.out.cancel("music", time);
+    this.hushUntil = time + pulse.starSpace;
+  }
+
+  hearts(left: number, time: number) {
+    this.danger = left === 1 ? time : Infinity;
+  }
+
+  advance(now: number, stageTime: number) {
+    const beat = Math.floor(stageTime * pulse.heartRate);
+    if (beat !== this.lastBeat) {
+      this.lastBeat = beat;
+      const age = now - this.danger;
+      if (age > pulse.heartGap && !this.between && !this.floating && now >= this.hushUntil) {
+        const level = mix.heartbeat * (0.48 + 0.52 * Math.exp(-age / pulse.heartFade));
+        this.out.play("heartbeat", now, level, 1, 0, 0);
+      }
+    }
     // A stalled page should come back in time, without a burst of old notes.
     this.step = Math.max(this.step, Math.floor((now - this.start) / tick));
     while (this.start + when(this.step) < now + pulse.ahead) {
@@ -44,7 +76,8 @@ export class Song {
   }
 
   private beat(time: number) {
-    const { out, r, heat, floating } = this;
+    const { r, heat, floating } = this;
+    const out = this.between || (!floating && time < this.hushUntil) ? silence : this.out;
     const bar = Math.floor(this.step / 16);
     const part = bar % 4;
     const i = this.step % 16;

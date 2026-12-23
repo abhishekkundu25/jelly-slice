@@ -183,6 +183,14 @@
 .hud.floating .hearts {
   opacity: 0.45;
 }
+/* Something flies behind it, and that matters more. */
+.hud.covered .star,
+.hud.floating.covered .sky {
+  opacity: 0.22;
+}
+.hud .star {
+  transition: opacity 0.18s;
+}
 .hud .score,
 .hud .hearts {
   transition: opacity 0.5s;
@@ -235,6 +243,20 @@
   margin: calc(-6px * var(--k));
   border-radius: 50%;
   background: radial-gradient(circle at 36% 30%, #fff 0 14%, currentColor 38%);
+}
+.pops .beam {
+  width: calc(17px * var(--k));
+  height: calc(17px * var(--k));
+  margin: calc(-8px * var(--k));
+  background: radial-gradient(circle, #fff 0 18%, currentColor 34%, transparent 70%);
+}
+.pops .finale {
+  --s: calc(0.82px * var(--k));
+  margin: calc(-78 * var(--s)) 0 0 calc(-329 * var(--s));
+}
+/* Or a hair of the digit above shows at this size. */
+.finale .cell {
+  clip-path: inset(1.5% 0);
 }
 .flash {
   inset: 0;
@@ -351,7 +373,8 @@
 #ui .today {
   font-size: calc(15px * var(--k));
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
   padding-top: var(--day);
   outline-offset: 0;
 }
@@ -401,6 +424,49 @@
   --day: 13vh;
 }
 
+.invite .label > *,
+.today > * {
+  display: block;
+  text-align: center;
+  font-weight: inherit;
+}
+.invite .label b {
+  color: var(--ink);
+}
+.invite .label > span,
+.today > span {
+  font-size: 0.8em;
+  opacity: 0.85;
+}
+
+/* What cost the last heart. */
+.spot {
+  left: 0;
+  top: 0;
+}
+.spot > * {
+  position: absolute;
+  opacity: 0;
+}
+.spot > i {
+  width: 300vmax;
+  height: 300vmax;
+  margin: -150vmax;
+  background: radial-gradient(circle, transparent calc(74px * var(--k)), rgb(6 3 16 / 0.62) calc(230px * var(--k)));
+}
+#ui .spot > svg {
+  width: calc(150px * var(--k));
+  height: calc(150px * var(--k));
+  margin: calc(-75px * var(--k));
+  stroke: #ff5c86;
+  stroke-width: 3;
+}
+/* What popped up in the round does not belong to its end. */
+.over .pops {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
 /* The end of a round. */
 .card {
   left: 0;
@@ -428,7 +494,8 @@
 .card .party {
   --s: min(0.075vw, 0.05vh);
   width: max-content;
-  height: calc(150 * var(--s));
+  /* The number begins below its letters. */
+  height: calc(182 * var(--s));
 }
 .card .bar {
   width: min(64vw, 300px * var(--k));
@@ -463,6 +530,51 @@
 }
 [data-shape="low"] .card .party {
   --s: min(0.05vw, 0.11vh);
+}
+
+/* The longest line of the round, as it was. */
+.photo {
+  --wide: min(40vw, 27vh);
+  left: 7vw;
+  bottom: max(5vh, var(--bottom));
+  width: var(--wide);
+  opacity: 0;
+  visibility: hidden;
+  transform: rotate(-4deg);
+  transition: visibility 0s 0.2s;
+  text-align: center;
+  font-size: calc(14px * var(--k));
+  color: var(--soft);
+}
+.photo.shown {
+  opacity: 1;
+  visibility: visible;
+  transition: none;
+}
+.photo canvas {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  border: calc(3px * var(--k)) solid rgb(255 255 255 / 0.9);
+  border-radius: calc(16px * var(--k));
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.5);
+}
+.photo p {
+  margin: calc(6px * var(--k)) 0 0;
+}
+[data-shape="wide"] .photo {
+  --wide: min(22vw, 40vh);
+  left: auto;
+  right: 7vw;
+  bottom: auto;
+  top: 15vh;
+}
+[data-shape="low"] .photo {
+  --wide: min(36vh, 18vw);
+  left: auto;
+  right: var(--right);
+  bottom: auto;
+  top: 19vh;
 }
 
 /* 3, 2, 1. */

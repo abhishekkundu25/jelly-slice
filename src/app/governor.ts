@@ -1,4 +1,4 @@
-import type { Quality } from "../render";
+import type { Quality } from "./stage";
 
 /** Seconds per frame that still look smooth, and how long it must be missed before the picture gets simpler. */
 const SMOOTH = 1 / 48;

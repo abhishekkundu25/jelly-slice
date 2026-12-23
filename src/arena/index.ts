@@ -7,14 +7,14 @@ import { poseOf, sidesOf, type Side } from "../liquid";
 import type { Level } from "../liquid/loose";
 import { RemoteLiquids } from "../liquid/remote";
 import { stiffnessOf, type Stiffness } from "../physics/material";
-import { FLAVOURS, LIQUIDS, type Flavour, type Stage } from "../render";
+import { FLAVOURS, LIQUIDS, type Flavour, type Sky } from "../render";
 import { Blade, type Slash, type Target } from "./blade";
 import * as feel from "./feel";
 import { Flight, type Flyer, type Launch } from "./flight";
 import { hasPocket, shapeOf } from "./moulds";
 
 /** What the arena shows itself on. */
-export type Scene = Pick<Stage, "addBody" | "updateBody" | "removeBody" | "setLiquids">;
+export type Scene = Pick<Sky, "addBody" | "updateBody" | "removeBody" | "setLiquids">;
 
 /** How finely loose liquid is divided, and how much of it there is when its thread is too slow for that. */
 const FULL: Level = { scale: 2, pace: 2.1, most: 1600, thin: feel.THIN }, LESS: Level = { ...FULL, most: 800 };
@@ -157,6 +157,17 @@ export class JellyArena implements Arena {
         this.banged = 0;
         return;
     }
+  }
+
+  /** The piece under a finger, whose middle is nearest to it: where that is, and how far it reaches from there. */
+  under({ x, y }: Spot): (Spot & { readonly reach: number }) | null {
+    let best: (Spot & { readonly reach: number }) | null = null, least = 1;
+    for (const { state: { middle, reach } } of this.pieces.values()) {
+      const near = nearness(middle[2]), one = { x: middle[0] * near, y: middle[1] * near, reach: reach * near };
+      const far = Math.hypot(one.x - x, one.y - y) / (one.reach + feel.FINGER);
+      if (far < least) [best, least] = [one, far];
+    }
+    return best;
   }
 
   stroke(phase: "start" | "move" | "end", at: Spot): void {

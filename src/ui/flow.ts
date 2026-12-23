@@ -2,9 +2,10 @@
 
 /**
  * `lobby`: a jelly waits, and cutting it starts a round. `opening`: it was cut, and one may look at that for a moment.
- * `play`. `ending`: the last heart is gone, and the jelly for the next round is on its way.
+ * `play`. `ending`: the last heart is gone, and the picture holds on what cost it. `card`: the score is counted, and the
+ * blade is blunt, so that a hand that is still swinging does not sweep it away.
  */
-export type Scene = "lobby" | "opening" | "play" | "ending";
+export type Scene = "lobby" | "opening" | "play" | "ending" | "card";
 export type Mode = "main" | "daily";
 
 export interface Hooks {
@@ -12,10 +13,14 @@ export interface Hooks {
   open(): void;
   /** The round starts now. */
   begin(mode: Mode): void;
-  /** The world gets its speed back after the last heart. */
-  recover(): void;
-  /** The jelly for the next round may come. */
+  /** The last heart is gone. */
+  hold(): void;
+  /** The end of the round is shown. Returns in how many seconds its number stands still. */
+  show(): number;
+  /** The jelly for the next round comes. */
   gather(): void;
+  /** From now on a new stroke can cut it. */
+  arm(): void;
   /** Everything stands still, or goes on. It can be told to stand still again while it counts down. */
   halt(on: boolean): void;
   /** 3, 2, 1 and null. */
@@ -26,10 +31,12 @@ export interface Hooks {
 export const TIMES = {
   /** From the first cut to the start of the round. */
   opening: 0.4,
-  /** From the end of a round until the world has its speed back. */
-  slow: 0.45,
-  /** Until the next jelly comes. A blade that is still down gets a little longer, or it would cut that by mistake. */
-  gather: 0.5, latest: 1.1,
+  /** For so long one looks at what cost the last heart. */
+  hold: 0.7,
+  /** From when the number stands still until a stroke can start the next round. The jelly for it comes so long before. */
+  read: 0.35, rise: 0.45,
+  /** A hand that swings on has to rest for so long, but nobody has to wait for that longer than `latest`. */
+  rest: 0.3, latest: 1.5,
   /** Between two numbers when it goes on after a pause. */
   beat: 0.4,
 } as const;
@@ -41,7 +48,10 @@ export class Flow {
   halted: "no" | "paused" | "counting" = "no";
   private mode: Mode = "main";
   private since = 0;
-  private recovered = false;
+  /** Seconds after which the next jelly comes, once it is known, and those in which no blade was down. */
+  private armed = 0;
+  private gathered = false;
+  private quiet = 0;
 
   constructor(private readonly hooks: Hooks) {}
 
@@ -55,8 +65,8 @@ export class Flow {
 
   over(): void {
     if (this.scene !== "play") return;
-    this.recovered = false;
     this.enter("ending");
+    this.hooks.hold();
   }
 
   pause(): void {
@@ -70,7 +80,7 @@ export class Flow {
   /** Counts down where somebody plays, and goes on at once elsewhere. */
   resume(): void {
     if (this.halted !== "paused") return;
-    if (this.scene === "lobby" || this.scene === "ending") return this.go();
+    if (this.scene !== "play" && this.scene !== "opening") return this.go();
     this.halted = "counting";
     this.since = 0;
     this.hooks.count(COUNT);
@@ -81,6 +91,7 @@ export class Flow {
     if (this.halted === "paused") return 0;
     const before = this.since;
     this.since += real;
+    this.quiet = isDown ? 0 : this.quiet + real;
     if (this.halted === "counting") {
       const left = (time: number) => COUNT - Math.floor(time / TIMES.beat);
       if (left(this.since) <= 0) {
@@ -92,14 +103,18 @@ export class Flow {
     if (this.scene === "opening" && this.since >= TIMES.opening) {
       this.enter("play");
       this.hooks.begin(this.mode);
-    } else if (this.scene === "ending") {
-      if (!this.recovered && this.since >= TIMES.slow) {
-        this.recovered = true;
-        this.hooks.recover();
-      }
-      if (this.since >= (isDown ? TIMES.latest : TIMES.gather)) {
-        this.enter("lobby");
+    } else if (this.scene === "ending" && this.since >= TIMES.hold) {
+      this.enter("card");
+      this.gathered = false;
+      this.armed = this.hooks.show() + TIMES.read;
+    } else if (this.scene === "card") {
+      if (!this.gathered && this.since >= this.armed - TIMES.rise) {
+        this.gathered = true;
         this.hooks.gather();
+      }
+      if (this.since >= this.armed && (this.quiet >= TIMES.rest || this.since >= this.armed + TIMES.latest)) {
+        this.enter("lobby");
+        this.hooks.arm();
       }
     }
     return real;

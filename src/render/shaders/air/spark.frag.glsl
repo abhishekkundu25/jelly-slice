@@ -24,6 +24,13 @@ void main() {
     float light = exp(-9.0 * vAt.y * vAt.y) * (1.0 - vAt.x * vAt.x);
     light *= smoothstep(1.0, 0.4, abs(vAt.y));
     c = vec4(mix(vColor, vec3(1.0), 0.6 * light) * light * (1.0 - t * t), 0.0);
+  } else if (vKind == 5) {
+    vec2 q = abs(vAt);
+    float open2 = (1.0 - t) * (1.0 - smoothstep(0.75, 1.0, d)), light = exp(-60.0 * q.x * q.y / (0.05 + d) - 3.2 * d) + 1.4 * exp(-60.0 * d * d);
+    c = vec4(mix(vColor * 1.15, vec3(1.0), smoothstep(1.2, 2.2, light)) * min(light, 1.3) * open2, 0.0);
+  } else if (vKind == 6) {
+    float bow = 0.72 * (1.0 - vAt.x * vAt.x) - 0.12, off = abs(vAt.y - bow) * vTime.y, ends = smoothstep(1.0, 0.85, abs(vAt.x)) * (1.0 - t);
+    c = vec4(mix(vColor, vec3(1.0), exp(-3.0 * off * off)) * (exp(-1.6 * off * off) + 0.3 * exp(-0.7 * off)) * ends, 0.6 * exp(-2.0 * off * off) * ends);
   } else {
     float inside = smoothstep(1.0, 0.55, d) * pow(1.0 - t, 1.3), ember = exp(-pow((d - 0.86) * 14.0, 2.0)) * (1.0 - t);
     c = vec4(vColor * ember, 0.72 * inside);

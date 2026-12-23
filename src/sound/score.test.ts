@@ -6,10 +6,10 @@ import { mix, pulse } from "./tuning";
 
 function setup(seed = 13) {
   const out = {
-    play: vi.fn<Output["play"]>(), blade: vi.fn(), duck: vi.fn(), float: vi.fn(), quiet: vi.fn(),
+    play: vi.fn<Output["play"]>(), blade: vi.fn(), duck: vi.fn(), float: vi.fn(), quiet: vi.fn(), cancel: vi.fn(),
   };
   const score = new Score(out, seed);
-  return { score, out, notes: () => out.play.mock.calls.filter(([kind]) => kind === "note" || kind === "ring") };
+  return { score, out, notes: () => out.play.mock.calls.filter(n => (n[0] === "note" || n[0] === "ring") && n[6] !== "reply") };
 }
 
 const at = { x: -0.8, y: 1 };
@@ -137,4 +137,213 @@ it("leaves the ending clear of late splashes until the next round", () => {
   expect(out.play.mock.calls.some(([kind]) => kind === "pour")).toBe(false);
   score.hear([start, splash], 3);
   expect(out.play.mock.calls.some(([kind]) => kind === "pour")).toBe(true);
+});
+
+it("gives a sealed graze a short dry edge, a smaller body and no liquid tail", () => {
+  const { score, out } = setup();
+  const nick = { x: 1, y: 0 };
+  score.hear([{ ...cut(0, 1), spills: false, nick, parts: [0.025, 0.475] },
+    { kind: "splash", at, strength: 1, time: 0, liquid: "cherry" }], 0);
+  const dry = out.play.mock.calls;
+  expect(dry.map(n => n[0])).toEqual(["plain", "dry", "note"]);
+  expect(dry[0][4]).toBeGreaterThan(0);
+  score.hear([cut(1, 2)], 1);
+  expect(dry[1][2]).toBeLessThan(out.play.mock.calls[4][2] * 0.6);
+  expect(dry[2][2]).toBeLessThan(out.play.mock.calls[5][2] * 0.6);
+});
+
+it("answers a clean first cut with a quiet octave, at most once per 180 ms", () => {
+  const { score, out } = setup();
+  const clean = { ...cut(0, 1), depth: 1, parts: [0.205, 0.295] as const };
+  score.hear([clean], 0);
+  const main = out.play.mock.calls.find(([kind]) => kind === "note")!;
+  const replies = () => out.play.mock.calls.filter(call => call[6] === "reply");
+  expect(replies()[0][1]).toBeCloseTo(main[1] + 0.052);
+  expect(replies()[0][3]).toBeCloseTo(2 * main[3]);
+  expect(replies()[0][2]).toBeLessThan(main[2]);
+  score.hear([clean], 0.1);
+  score.hear([{ ...clean, depth: 2 }], 0.28);
+  score.hear([{ ...clean, parts: [0.2, 0.3] }], 0.4);
+  expect(replies()).toHaveLength(1);
+  score.hear([clean], 0.65);
+  expect(replies()).toHaveLength(2);
+});
+
+it("marks a slow touch, but stays out of the way of an immediate cut", () => {
+  const { score, out } = setup();
+  const contact = { kind: "touch", id: 2, at, speed: 6, time: 0 } as const;
+  score.hear([contact], 0);
+  score.hear([{ ...contact, speed: 32 }], 0.3);
+  score.hear([contact, cut(1, 2)], 1);
+  expect(out.play.mock.calls.filter(([name]) => name === "contact")).toHaveLength(1);
+});
+
+it("fits the five notes into 160 ms, cancels the meter and leaves the tears on contact", () => {
+  const { score, out, notes } = setup();
+  const frames = [0, 1, 1, 2, 3];
+  for (let f = 0; f <= 3; f++) {
+    const time = f / 60;
+    const batch: GameEvent[] = frames.filter(n => n === f).map(() => ({
+      ...cut(time, 1), depth: 1, parts: [0.24, 0.26],
+    }));
+    if (f === 0 || f === 2) batch.push({ kind: "charge", level: 0.82 });
+    score.hear(batch, time);
+  }
+  const hits = out.play.mock.calls.filter(([name]) => name === "cherry");
+  expect(hits.map(n => n[1])).toEqual(frames.map(f => f / 60));
+  const line = notes().filter(n => n[6] === "run");
+  expect(line).toHaveLength(5);
+  expect(line[4][2]).toBeGreaterThan(line[0][2] * 0.8);
+  for (const [i, note] of line.entries()) {
+    expect(note[1]).toBeCloseTo(i * 0.038, 6);
+    if (i) expect(note[3]).toBeGreaterThan(line[i - 1][3]);
+  }
+  const meter = notes().filter(n => n[6] === "meter");
+  expect(meter[0][1]).toBeGreaterThan(1 / 60);
+  expect(out.cancel).toHaveBeenCalledWith("meter", 1 / 60);
+  expect(out.cancel).toHaveBeenCalledWith("reply", 1 / 60);
+});
+
+it("gives the burr the first 80 ms even if the other piece was cut first", () => {
+  const { score, out, notes } = setup();
+  const splash = { kind: "splash", at, time: 1, strength: 1, liquid: "cherry" } as const;
+  score.hear([cut(1, 1), splash, { ...cut(1, 1), hazard: true }, { kind: "ouch", left: 1, at }], 1);
+  score.hear([cut(1.07, 1), splash], 1.07);
+  expect(notes()).toHaveLength(0);
+  expect(out.play.mock.calls.filter(n => n[0] === "cherry").every(n => n[2] <= mix.snap * 0.1)).toBe(true);
+  expect(out.play.mock.calls.filter(n => n[0] === "warning")[0][1]).toBe(1);
+  expect(out.play.mock.calls.some(n => n[0] === "pour")).toBe(false);
+  score.hear([cut(1.09, 2), splash], 1.09);
+  expect(notes()).toHaveLength(1);
+  expect(out.play.mock.calls.some(n => n[0] === "pour")).toBe(true);
+});
+
+it("places three short descending notes against the drop and cancels them on an early exit", () => {
+  const { score, out, notes } = setup();
+  score.hear([{ kind: "rush", phase: "start", seconds: 7.6, cuts: 0 }], 0);
+  score.hear([{ kind: "rush", phase: "ending", seconds: 1.7, cuts: 0 }], 6.3);
+  const count = notes();
+  expect(count).toHaveLength(3);
+  for (const [i, note] of count.entries()) {
+    expect(note[0]).toBe("note");
+    expect(note[6]).toBe("count");
+    expect(8 - note[1]).toBeCloseTo((3 - i) * 0.24);
+    if (i) expect(note[3]).toBeLessThan(count[i - 1][3]);
+  }
+  score.hear([{ kind: "ouch", at, left: 1 }, { kind: "rush", phase: "end", seconds: 0, cuts: 0 }], 7.4);
+  expect(out.cancel).toHaveBeenCalledWith("count", 7.4);
+  expect(out.play.mock.calls.find(n => n[0] === "fall")![1]).toBe(7.4);
+});
+
+it("holds the picture and the last spatial heart for 700 ms before either ending", () => {
+  for (const kind of ["ouch", "miss"] as const) {
+    const { score, out, notes } = setup();
+    score.hear([start], 0);
+    score.hear([{ kind, left: 0, at }, { ...start, phase: "over", score: kind === "ouch" ? 40 : 50 }], 2);
+    const losses = out.play.mock.calls.filter(n => n[0] === "heart");
+    expect(losses).toHaveLength(1);
+    expect(losses[0][1]).toBe(2);
+    expect(losses[0][3]).toBe(kind === "ouch" ? 0.84 : 1);
+    expect(losses[0][4]).toBeLessThan(0);
+    expect(notes()[0][1]).toBe(2.7);
+  }
+});
+
+it("rests after the last body and after a drop, even if the finale arrives late", () => {
+  const { score, out } = setup();
+  const toss = (id: number) => ({ kind: "tossed", id, time: 0, at, hazard: false, size: 1 } as const);
+  const gone = (id: number) => ({ kind: "lost", id, time: 0, wasCut: true, hazard: false } as const);
+  score.hear([start, toss(1), toss(2)], 0);
+  score.hear([gone(1)], 0.2);
+  expect(out.cancel).not.toHaveBeenCalledWith("music", 0.2);
+  score.hear([gone(2), { kind: "miss", left: 2, at }], 0.4);
+  expect(out.cancel).toHaveBeenCalledWith("music", 0.4);
+  out.play.mockClear();
+  for (let i = 25; i < 105; i++) score.hear([], i / 60);
+  expect(out.play).not.toHaveBeenCalled();
+  score.hear([toss(3), { kind: "rush", phase: "start", seconds: 6.6, cuts: 0 }], 2);
+  score.hear([{ kind: "rush", phase: "end", seconds: 0, cuts: 0 }], 8.6);
+  score.hear([toss(4)], 9);
+  out.play.mockClear();
+  score.hear([{ kind: "gush", liquid: "cherry", at, time: 9, strength: 1 }], 9.01);
+  for (let i = 541; i < 650; i++) score.hear([], i / 60);
+  expect(out.play).not.toHaveBeenCalled();
+  score.hear([toss(5)], 11);
+  for (let i = 661; i < 730; i++) score.hear([], i / 60);
+  expect(out.play.mock.calls.some(n => n[0] === "kick")).toBe(true);
+});
+
+it("lets the star count up to five, silently losing a ray if a target leaves", () => {
+  const { score, out } = setup();
+  const counts = [1, 2, 3, 4, 5, 5, 6, 3, 4, 0, 1];
+  for (const [i, count] of counts.entries()) score.hear([{ kind: "hold", count, at }], i / 4);
+  const ticks = out.play.mock.calls.filter(n => n[0] === "tick");
+  expect(ticks.map(n => n[1])).toEqual([0, 0.25, 0.5, 0.75, 1, 2, 2.5]);
+  expect(ticks[0][4]).toBeLessThan(0);
+  for (let i = 1; i < 5; i++) expect(ticks[i][3]).toBeGreaterThan(ticks[i - 1][3]);
+  expect(ticks[5][3]).toBe(ticks[3][3]);
+  expect(ticks[6][3]).toBe(ticks[0][3]);
+});
+
+it("keeps the last heart under the band, recedes and skips rests, weightless and recovery", () => {
+  const { score, out } = setup();
+  score.hear([start, { kind: "ouch", left: 1, at }], 1);
+  const beats = () => out.play.mock.calls.filter(n => n[0] === "heartbeat");
+  for (let i = 61; i <= 180; i++) score.hear([], i / 60, i / 60 + 3);
+  expect(beats()).toHaveLength(2);
+  for (const [i, beat] of beats().entries()) {
+    expect(Math.abs(beat[1] + 3 - (5 + i) / 1.05)).toBeLessThan(1 / 60);
+  }
+  expect(beats()[1][2]).toBeLessThan(beats()[0][2]);
+  score.hear([{ kind: "rush", phase: "start", seconds: 6.6, cuts: 0 }], 3);
+  score.hear([], 4);
+  score.hear([{ kind: "rush", phase: "end", seconds: 0, cuts: 0 }], 5);
+  score.hear([], 6);
+  score.hear([{ kind: "tossed", at, time: 7, id: 1, size: 1, hazard: false }, { kind: "heart", left: 2, at }], 7);
+  score.hear([], 8);
+  expect(beats()).toHaveLength(2);
+});
+
+it("gives busier skies a heavier half second on the rim without moving the impact", () => {
+  const strikes = [0, 3, 18, 64].map(cuts => {
+    const { score, out } = setup();
+    score.hear([{ kind: "rush", phase: "end", seconds: 0, cuts }], 2);
+    const played = out.play.mock.calls;
+    expect(played[0].slice(0, 3)).toEqual(["fall", 2, mix.fall]);
+    if (cuts) {
+      expect(played.at(-1)![0]).toBe("settle");
+      expect(played[1][1]).toBeGreaterThan(2.08);
+      expect(played.at(-1)![1]).toBeLessThan(2.5);
+    } else expect(played).toHaveLength(1);
+    return played.filter(n => n[0] === "rim");
+  });
+  for (const [i, hits] of strikes.entries()) {
+    if (i) expect(hits.length).toBeGreaterThan(strikes[i - 1].length);
+    if (i > 1) {
+      expect(hits[0][2]).toBeGreaterThan(strikes[i - 1][0][2]);
+      expect(hits[0][3]).toBeLessThan(strikes[i - 1][0][3]);
+    }
+  }
+});
+
+it("gives the waiting star space but restarts the band if the star is missed", () => {
+  const { score, out } = setup();
+  score.hear([start], 0);
+  out.play.mockClear();
+  score.hear([{ kind: "hold", count: 1, at }], 0.1);
+  for (let i = 7; i < 40; i++) score.hear([], i / 60);
+  expect(out.play.mock.calls.map(n => n[0])).toEqual(["tick"]);
+  for (let i = 40; i < 82; i++) score.hear([], i / 60);
+  expect(out.play.mock.calls.some(n => n[0] === "kick")).toBe(true);
+});
+
+it("answers a cluster of tiny fragments once without a note, touch or near miss", () => {
+  const { score, out } = setup();
+  const burst = { kind: "burst", id: 2, at, time: 1, liquid: "cherry", flavour: "lime" } as const;
+  score.hear([{ kind: "blade", speed: 23, at, time: 1 },
+    { kind: "touch", time: 1, at, speed: 7, id: 2 }, burst, burst], 1);
+  score.hear([{ kind: "stroke", phase: "end", at, time: 1.03, stroke: 1 }], 1.03);
+  score.hear([], 1.2);
+  expect(out.play.mock.calls.map(n => n[0])).toEqual(["plain"]);
+  expect(out.play.mock.calls[0][2]).toBeLessThan(mix.snap / 4);
 });
