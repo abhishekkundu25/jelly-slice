@@ -3,7 +3,8 @@ import { random } from "./random";
 import { pulse, themes, touch } from "./tuning";
 
 export function script(name: string) {
-  const seconds = Object.hasOwn(themes, name) ? 19 : name === "round" ? 60 : name === "cuts" ? 17 : name === "combo" ? 4 : name === "storm" ? 3 : 7;
+  const lengths: Record<string, number> = { round: 60, cuts: 17, combo: 5, storm: 3, grades: 14 };
+  const seconds = Object.hasOwn(themes, name) ? 19 : lengths[name] ?? 7;
   const frames = Array.from({ length: seconds * 60 }, (): GameEvent[] => []);
   const r = random(5678);
   const add = (at: number, event: GameEvent) => frames[Math.round(at * 60)]?.push(event);
@@ -29,6 +30,15 @@ export function script(name: string) {
     add(0, { kind: "heat", level: 0.39 });
     add(16 * 60 / pulse.bpm, { kind: "heat", level: 0.77 });
     add(32 * 60 / pulse.bpm, { ...over, score: 0 });
+  } else if (name === "grades") {
+    const at = { x: 0, y: 0.32 };
+    for (let i = 0; i < 15; i++) {
+      const time = 0.25 + i * 0.9, share = [0.052, 0.251, 0.497][i % 3];
+      add(time, { kind: "cut", time, at, nick: at, stroke: i, id: i + 1, speed: 32, depth: 1,
+        whole: 1, parts: [share, 1 - share], liquid: "cherry", flavour: "lime", hazard: false, spills: share > 0.1 });
+      add(time, { kind: "splash", time, at, liquid: "cherry", strength: 0.8 });
+      if (share > 0.1) add(time + 1 / 60, { kind: "gush", time: time + 1 / 60, at, liquid: "cherry", strength: 0.5 });
+    }
   } else if (name === "cuts") {
     for (let i = 0; i < 20; i++) strike(0.2 + i * 0.82, i + 1, i, (i % 4 - 1.5) * 1.36, 1 + Math.floor(i / 4));
   } else if (name === "combo") {

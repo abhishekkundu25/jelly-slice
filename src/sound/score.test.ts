@@ -9,7 +9,7 @@ function setup(seed = 13) {
     play: vi.fn<Output["play"]>(), blade: vi.fn(), duck: vi.fn(), float: vi.fn(), quiet: vi.fn(), cancel: vi.fn(),
   };
   const score = new Score(out, seed);
-  return { score, out, notes: () => out.play.mock.calls.filter(([kind]) => kind === "note" || kind === "ring") };
+  return { score, out, notes: () => out.play.mock.calls.filter(n => (n[0] === "note" || n[0] === "ring") && n[6] !== "reply") };
 }
 
 const at = { x: -0.8, y: 1 };
@@ -137,4 +137,43 @@ it("leaves the ending clear of late splashes until the next round", () => {
   expect(out.play.mock.calls.some(([kind]) => kind === "pour")).toBe(false);
   score.hear([start, splash], 3);
   expect(out.play.mock.calls.some(([kind]) => kind === "pour")).toBe(true);
+});
+
+it("gives a sealed graze a short dry edge, a smaller body and no liquid tail", () => {
+  const { score, out } = setup();
+  const nick = { x: 1, y: 0 };
+  score.hear([{ ...cut(0, 1), spills: false, nick, parts: [0.025, 0.475] },
+    { kind: "splash", at, strength: 1, time: 0, liquid: "cherry" }], 0);
+  const dry = out.play.mock.calls;
+  expect(dry.map(n => n[0])).toEqual(["plain", "dry", "note"]);
+  expect(dry[0][4]).toBeGreaterThan(0);
+  score.hear([cut(1, 2)], 1);
+  expect(dry[1][2]).toBeLessThan(out.play.mock.calls[4][2] * 0.6);
+  expect(dry[2][2]).toBeLessThan(out.play.mock.calls[5][2] * 0.6);
+});
+
+it("answers a clean first cut with a quiet octave, at most once per 180 ms", () => {
+  const { score, out } = setup();
+  const clean = { ...cut(0, 1), depth: 1, parts: [0.205, 0.295] as const };
+  score.hear([clean], 0);
+  const main = out.play.mock.calls.find(([kind]) => kind === "note")!;
+  const replies = () => out.play.mock.calls.filter(call => call[6] === "reply");
+  expect(replies()[0][1]).toBeCloseTo(main[1] + 0.052);
+  expect(replies()[0][3]).toBeCloseTo(2 * main[3]);
+  expect(replies()[0][2]).toBeLessThan(main[2]);
+  score.hear([clean], 0.1);
+  score.hear([{ ...clean, depth: 2 }], 0.28);
+  score.hear([{ ...clean, parts: [0.2, 0.3] }], 0.4);
+  expect(replies()).toHaveLength(1);
+  score.hear([clean], 0.65);
+  expect(replies()).toHaveLength(2);
+});
+
+it("marks a slow touch, but stays out of the way of an immediate cut", () => {
+  const { score, out } = setup();
+  const contact = { kind: "touch", id: 2, at, speed: 6, time: 0 } as const;
+  score.hear([contact], 0);
+  score.hear([{ ...contact, speed: 32 }], 0.3);
+  score.hear([contact, cut(1, 2)], 1);
+  expect(out.play.mock.calls.filter(([name]) => name === "contact")).toHaveLength(1);
 });

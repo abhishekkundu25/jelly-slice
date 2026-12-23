@@ -6,13 +6,14 @@ import { pitch, Song } from "./song";
 import { liquid, mix, pulse, touch } from "./tuning";
 
 type Cut = Extract<GameEvent, { kind: "cut" }>;
+type Tossed = Extract<GameEvent, { kind: "tossed" }>;
 const pan = ({ x }: Spot) => mix.panLimit * Math.tanh(x / mix.panWidth);
 const pace = (speed: number) => Math.sqrt(unit(speed / touch.fast));
 
 export class Score {
   private readonly song: Song;
   private readonly r: Random;
-  private readonly sizes = new Map<number, number>();
+  private readonly flying = new Map<number, Tossed>();
   private phase: "ready" | "start" | "over" = "ready";
   private best = 0;
   private record = false;
@@ -27,6 +28,8 @@ export class Score {
   private pour = -Infinity;
   private splash = -Infinity;
   private hurt = -Infinity;
+  private contact = -Infinity;
+  private reply = -Infinity;
   private lastSnap = -Infinity;
   private crowd = 0;
 
@@ -53,7 +56,8 @@ export class Score {
 
   private reset(time: number) {
     this.out.quiet(time);
-    this.sizes.clear();
+    this.flying.clear();
+    this.contact = this.reply = -Infinity;
     this.last = this.pour = this.splash = this.hurt = this.lastSnap = -Infinity;
     this.stroke = -1;
     this.fast = this.crowd = this.streak = 0;
@@ -64,13 +68,13 @@ export class Score {
 
   private cut(e: Cut, time: number) {
     if (this.whiff?.stroke === e.stroke) this.whiff = undefined;
-    const side = pan(e.at);
+    const side = pan(e.nick);
     if (e.hazard) {
       this.breakChain();
       this.out.play("warning", time, mix.warn, 0.68, side, 5);
       return;
     }
-    const kind = e.liquid ?? "plain";
+    const kind = e.spills && e.liquid ? e.liquid : "plain";
     const centered = Math.min(...e.parts) >= e.whole * touch.clean;
     const cleanRun = e.depth === 1 && this.clean && centered;
     const run = this.song.floating || cleanRun || e.stroke === this.stroke || e.time - this.last <= pulse.chain;
@@ -80,10 +84,11 @@ export class Score {
     this.last = e.time;
     if (!this.streak) this.first = liquid[kind].start;
     const speed = pace(e.speed);
-    const size = clamp((this.sizes.get(e.id) ?? 1) * Math.cbrt(e.whole), touch.minSize, touch.maxSize);
+    const size = clamp((this.flying.get(e.id)?.size ?? 1) * Math.cbrt(e.whole), touch.minSize, touch.maxSize);
     const center = unit(2 * Math.min(...e.parts) / Math.max(0.001, e.whole));
-    const high = Math.tanh(e.at.y / 2);
-    const small = size ** touch.sizePitch;
+    const grazed = 1 - unit(center / (2 * touch.graze));
+    const high = Math.tanh(e.nick.y / 2);
+    const small = size ** touch.sizePitch * (1 + touch.lift * grazed);
     const edge = (touch.edge + touch.speedPitch * speed + touch.heightPitch * high + touch.spread * this.r()) * small ** 0.53;
     const weight = small * (1 + (this.r() - 0.5) * touch.weightSpread) * liquid[kind].weight;
     this.crowd = 1 + this.crowd * Math.exp((this.lastSnap - time) / touch.pileup);
@@ -91,7 +96,8 @@ export class Score {
     const level = (1 - touch.speedGain * (1 - speed)) * (1 - touch.centerGain * (1 - center)) / Math.sqrt(this.crowd);
     const floating = this.song.floating;
     this.out.play(kind, time, level * mix.snap * (floating ? mix.floatSkin : 1), edge, side, 5);
-    this.out.play("body", time + touch.bodyDelay, level * mix.body * (floating ? mix.floatWeight : Math.sqrt(size)), weight, side, 3);
+    const body = mix.body * (1 - touch.thin * grazed) * (floating ? mix.floatWeight : Math.sqrt(size));
+    this.out.play(kind === "plain" ? "dry" : "body", time + touch.bodyDelay, level * body, weight, side, 3);
 
     // Fade a second octave in underneath long runs so that they can keep climbing.
     const degree = this.first + this.streak;
@@ -99,10 +105,16 @@ export class Score {
     const n = pulse.scale[(step + 3) % 5] + 12 * (Math.floor((step + 3) / 5) - 1);
     const blend = Math.max(0, n - 12) * Math.PI / 24;
     const at = this.song.align(time);
-    const gain = (floating ? mix.ring : mix.note) * (1 - touch.depthGain * (1 - unit(e.depth / touch.depth))) / this.crowd ** 0.32;
+    const depth = 1 - touch.depthGain * (1 - unit(e.depth / touch.depth));
+    const gain = (floating ? mix.ring : mix.note) * depth * (1 - touch.thin * grazed) / this.crowd ** 0.32;
     const voice = floating ? "ring" : "note";
     this.out.play(voice, at, gain * Math.cos(blend), pitch(n), side, 4);
     if (blend) this.out.play(voice, at, gain * Math.sin(blend), pitch(n - 12), side, 4);
+    if (e.depth === 1 && centered && at + pulse.replyDelay - this.reply >= pulse.replyGap) {
+      this.reply = at + pulse.replyDelay;
+      const octave = pitch(blend > Math.PI / 4 ? n : n + 12);
+      this.out.play("note", this.reply, mix.reply / Math.sqrt(this.crowd), octave, side, 3, "reply");
+    }
     if (time - this.hurt > 0.27) this.out.duck(time, false);
   }
 
@@ -115,6 +127,7 @@ export class Score {
 
   hear(events: readonly GameEvent[], time: number) {
     const { out, song } = this;
+    let opened = true;
     for (const e of events) {
       if (e.kind === "round") {
         if (e.phase === "ready" && events.some(other => other.kind === "round" && other.phase === "start")) continue;
@@ -140,16 +153,25 @@ export class Score {
           song.heat = unit(e.level);
           break;
         case "tossed":
-          this.sizes.set(e.id, e.size);
+          this.flying.set(e.id, e);
           if (e.hazard) out.play("warning", time, mix.warn, 1, pan(e.at), 5);
           else out.play("toss", time, mix.toss * (song.floating ? mix.floatToss : 1), (0.96 + this.r() * 0.14) / Math.sqrt(Math.max(0.3, e.size)), pan(e.at), 1);
           break;
         case "lost":
-          this.sizes.delete(e.id);
+          this.flying.delete(e.id);
           if (e.hazard && !e.wasCut) out.play("toss", time, mix.miss, 0.69, 0, 1);
           break;
         case "cut":
+          // The arena follows every cut, including a sealed one, with its splash.
+          opened = e.spills;
           this.cut(e, time);
+          break;
+        case "touch":
+          if (e.speed <= touch.slow && time - this.contact >= touch.contactGap && !this.flying.get(e.id)?.hazard &&
+              !events.some(other => other.kind === "cut" && other.id === e.id)) {
+            this.contact = time;
+            out.play("contact", time, mix.contact, 0.81 + pace(e.speed), pan(e.at), 0);
+          }
           break;
         case "blade":
           this.fast = Math.max(this.fast, pace(e.speed));
@@ -167,6 +189,10 @@ export class Score {
         case "gush":
         case "splash": {
           const gush = e.kind === "gush";
+          if (!gush && !opened) {
+            opened = true;
+            break;
+          }
           if (time - (gush ? this.pour : this.splash) < (gush ? touch.gushGap : touch.splashGap) || e.strength <= 0) break;
           if (gush) this.pour = time;
           else this.splash = time;
