@@ -1,5 +1,6 @@
 import "./style.css";
 import { next, openUp } from "./app/loading";
+import { keepFresh } from "./app/version";
 import { openArena } from "./arena/page";
 import type { MouldId } from "./core/types";
 import type { Command, GameEvent, Spot } from "./game/contract";
@@ -297,6 +298,6 @@ if (!isDriven) {
 }
 performance.mark("ready");
 openUp();
-if (import.meta.env.PROD) void navigator.serviceWorker?.register("./sw.js").catch(() => {});
+if (import.meta.env.PROD) void keepFresh("./sw.js", () => flow.scene !== "lobby" || flow.halted !== "no").catch(() => {});
 
 if (import.meta.env.DEV) Object.assign(window, { page, arena, rules, flow, ui, lobby, photo });

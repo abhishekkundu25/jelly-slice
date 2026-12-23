@@ -88,7 +88,7 @@ try {
 
   mkdirSync(resolve(root, "public"), { recursive: true });
   // Cut in two. An icon that others cut to a circle has to keep more dark around it.
-  for (const [name, pixels, size] of [["icon-512", 512, 2.35], ["icon-192", 192, 2.35], ["icon-180", 180, 2.1], ["icon-round", 512, 1.75]]) {
+  for (const [name, pixels, size] of [["icon-512", 512, 2.35], ["icon-192", 192, 2.35], ["icon-48", 48, 2.35], ["icon-180", 180, 2.1], ["icon-round", 512, 1.75]]) {
     const icon = await open(pixels, pixels, 2);
     await icon.evaluate(async (size) => {
       const { arena } = window;

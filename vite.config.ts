@@ -21,13 +21,16 @@ const sizes: Plugin = {
   },
 };
 
+/** Icons are for the browser and the home screen, which keep them. They are twice as large as the game. */
+const LARGE = /^icon-(?!48)/;
+
 /** Lists what the page is made of for src/sw.js, which keeps it for when there is no net. */
 const offline: Plugin = {
   name: "offline",
   apply: "build",
   enforce: "post",
   writeBundle({ dir }, bundle) {
-    const files = ["./", ...Object.keys(bundle).filter((name) => name !== "index.html"), ...readdirSync("public")];
+    const files = ["./", ...Object.keys(bundle).filter((name) => name !== "index.html"), ...readdirSync("public").filter((name) => !LARGE.test(name))];
     const version = createHash("sha256").update(JSON.stringify(files)).update(readFileSync(`${dir}/index.html`)).digest("hex").slice(0, 12);
     writeFileSync(`${dir}/sw.js`, readFileSync("src/sw.js", "utf8").replace('"VERSION"', JSON.stringify(version)).replace('["FILES"]', JSON.stringify(files)));
   },
