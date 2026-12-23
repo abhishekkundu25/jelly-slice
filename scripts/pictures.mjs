@@ -3,7 +3,7 @@
 // Run it again when the look of the jelly has changed, or START in src/ui/lobby.ts.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { chromium } from "playwright";
+import { chromium } from "./silent.mjs";
 import { createServer } from "vite";
 
 const root = resolve(import.meta.dirname, ".."), at = process.argv.indexOf("--port"), port = at < 0 ? 5316 : Number(process.argv[at + 1]);

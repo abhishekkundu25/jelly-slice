@@ -3,7 +3,7 @@
 // so many real seconds after its start, after the warning of its end, and after its end.
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { chromium } from "playwright";
+import { chromium } from "./silent.mjs";
 import { createServer } from "vite";
 
 const args = process.argv.slice(2), option = (name, fallback) => (args.includes(name) ? args.splice(args.indexOf(name), 2)[1] : fallback);

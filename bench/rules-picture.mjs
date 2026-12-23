@@ -4,7 +4,7 @@
  * `node bench/rules.ts 500 phone --json /tmp/rounds.json` for the arena made of circles.
  */
 import { readFileSync } from "node:fs";
-import { chromium } from "playwright";
+import { chromium } from "../scripts/silent.mjs";
 
 const all = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const WHO = [["beginner", "#257de0"], ["average", "#f47230"], ["good", "#00b894"], ["greedy", "#f2a600"]];

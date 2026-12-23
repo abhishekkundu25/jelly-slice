@@ -2,7 +2,7 @@
 // Plays a script of tosses and strokes in the arena, frame by frame in a headless browser, and takes pictures. See docs/arena.md.
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./silent.mjs";
 import { createServer } from "vite";
 
 const args = process.argv.slice(2);

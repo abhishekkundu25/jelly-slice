@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "../../scripts/silent.mjs";
 import { createServer } from "vite";
 
 const base = ".builds/listen";

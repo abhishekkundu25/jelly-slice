@@ -5,7 +5,7 @@
 import { createReadStream, existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, resolve } from "node:path";
-import { chromium } from "playwright";
+import { chromium } from "./silent.mjs";
 import { build } from "vite";
 
 const args = process.argv.slice(2);
