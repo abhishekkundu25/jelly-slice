@@ -24,6 +24,7 @@ export class Score {
   private line = 0;
   private noteAt = -Infinity;
   private burrUntil = -Infinity;
+  private stepAfter = -Infinity;
   private pickup = -Infinity;
   private fall?: { start: number; jellies: number; hits: number; mass: number; last?: number };
   private last = -Infinity;
@@ -67,7 +68,7 @@ export class Score {
     this.flying.clear();
     this.fall = undefined;
     this.hitCrumb = false;
-    this.popped = this.pickup = this.burrUntil = this.contact = this.reply = -Infinity;
+    this.popped = this.pickup = this.burrUntil = this.stepAfter = this.contact = this.reply = -Infinity;
     this.pour = this.splash = this.hurt = this.lastSnap = -Infinity;
     this.breakChain();
     this.fast = this.crowd = this.caught = 0;
@@ -76,12 +77,15 @@ export class Score {
     this.song.begin(time);
   }
 
-  private cut(e: Cut, time: number) {
+  private cut(e: Cut, time: number, ouch: boolean) {
     if (this.whiff?.stroke === e.stroke) this.whiff = undefined;
     const side = pan(e.nick);
     if (e.hazard) {
-      this.breakChain();
-      this.out.play("warning", time, mix.warn, 0.68, side, 5);
+      if (ouch) this.out.play("warning", time, mix.warn, touch.stingSpeed, side, 5);
+      else {
+        this.hitCrumb = true;
+        this.out.play("crumble", time, mix.crumble, 1, side, 1);
+      }
       return;
     }
     const kind = e.spills && e.liquid ? e.liquid : "plain";
@@ -200,12 +204,17 @@ export class Score {
   hear(events: readonly GameEvent[], time: number, stageTime = time) {
     const { out, song } = this;
     const ending = events.some(e => e.kind === "round" && e.phase === "over");
+    const ouch = events.some(e => e.kind === "ouch");
+    if (ouch || events.some(e => e.kind === "awake")) {
+      out.cancel("step", time);
+      this.stepAfter = Math.max(this.stepAfter, time + touch.flare / (ouch ? touch.stingSpeed : 1));
+    }
     if (ending) {
       this.fall = undefined;
       // Clear the bed before the fatal hit so its heart keeps its position and pitch.
       out.quiet(time);
       this.whiff = undefined;
-    } else if (events.some(e => (e.kind === "cut" && e.hazard) || e.kind === "ouch")) {
+    } else if (ouch) {
       this.burrUntil = time + touch.burrLead;
       this.whiff = undefined;
       out.blade(time, 0, 0);
@@ -233,7 +242,7 @@ export class Score {
         continue;
       }
       if (this.phase === "over") continue;
-      if (ending && e.kind !== "miss" && e.kind !== "ouch" && !(e.kind === "cut" && e.hazard)) continue;
+      if (ending && e.kind !== "miss" && e.kind !== "ouch" && !(ouch && e.kind === "cut" && e.hazard)) continue;
       switch (e.kind) {
         case "heat":
           song.heat = unit(e.level);
@@ -242,8 +251,13 @@ export class Score {
           this.flying.set(e.id, e);
           // A delayed finale toss can still arrive as the sky falls.
           if (time >= this.pickup) song.between = false;
-          if (e.hazard) out.play("warning", time, mix.warn, 1, pan(e.at), 5);
-          else out.play("toss", time, mix.toss * (song.floating ? mix.floatToss : 1), (0.96 + this.r() * 0.14) / Math.sqrt(Math.max(0.3, e.size)), pan(e.at), 1);
+          if (!e.hazard) out.play("toss", time, mix.toss * (song.floating ? mix.floatToss : 1), (0.96 + this.r() * 0.14) / Math.sqrt(Math.max(0.3, e.size)), pan(e.at), 1);
+          break;
+        case "awake":
+          if (!ouch) out.play("warning", time, mix.warn, 1, pan(e.at), 5);
+          break;
+        case "step":
+          if (time >= this.stepAfter) out.play("step", time, mix.step, 1, pan(e.at), 2, "step");
           break;
         case "lost":
           this.flying.delete(e.id);
@@ -255,8 +269,8 @@ export class Score {
           break;
         case "cut":
           // The arena follows every cut, including a sealed one, with its splash.
-          opened = e.spills;
-          this.cut(e, time);
+          opened = !e.hazard && e.spills;
+          this.cut(e, time, ouch);
           break;
         case "burst":
           this.whiff = undefined;

@@ -3,7 +3,7 @@ import { random } from "./random";
 import { pulse, themes, touch } from "./tuning";
 
 export function script(name: string) {
-  const lengths: Record<string, number> = { round: 60, cuts: 17, combo: 5, storm: 3, grades: 14, star: 10 };
+  const lengths: Record<string, number> = { round: 60, cuts: 17, combo: 5, storm: 3, grades: 14, star: 10, burr: 4 };
   const seconds = Object.hasOwn(themes, name) ? 19 : lengths[name] ?? 7;
   const frames = Array.from({ length: seconds * 60 }, (): GameEvent[] => []);
   const r = random(5678);
@@ -11,6 +11,7 @@ export function script(name: string) {
   const liquids: (LiquidId | null)[] = [null, "honey", "cherry", "raspberry"];
   const spot = (x: number) => ({ x, y: r() * 2 - 0.6 });
   const start = { kind: "round", phase: "start", score: 0, best: 650 } as const;
+  const step = { kind: "step", id: "line2", text: "2 in one stroke", at: { x: 0, y: 1 } } as const;
   const over = { kind: "round", phase: "over", score: 732, best: 732 } as const;
   function strike(time: number, id: number, stroke: number, x: number, depth = 1, hazard = false) {
     const at = spot(x);
@@ -39,6 +40,12 @@ export function script(name: string) {
       add(time, { kind: "splash", time, at, liquid: "cherry", strength: 0.8 });
       if (share > 0.1) add(time + 1 / 60, { kind: "gush", time: time + 1 / 60, at, liquid: "cherry", strength: 0.5 });
     }
+  } else if (name === "burr") {
+    add(0.1, { kind: "tossed", time: 0.1, at: spot(-1), id: 1, size: 1, hazard: true });
+    strike(0.4, 1, 1, -0.9, 1, true);
+    add(1, { kind: "tossed", time: 1, at: spot(1.5), id: 2, size: 1, hazard: true });
+    add(1.6, { kind: "awake", id: 2, at: spot(0.9) });
+    add(2.8, step);
   } else if (name === "cuts") {
     for (let i = 0; i < 20; i++) strike(0.2 + i * 0.82, i + 1, i, (i % 4 - 1.5) * 1.36, 1 + Math.floor(i / 4));
   } else if (name === "combo") {
@@ -99,13 +106,16 @@ export function script(name: string) {
     }
     for (const t of [10.2, 20.3, 45.1]) {
       add(t, { kind: "tossed", time: t, id: 200, hazard: true, at: spot(-2.1), size: 1 });
+      if (t === 10.2) strike(10.5, 200, 110, -1.8, 1, true);
+      else add(t + 0.6, { kind: "awake", id: 200, at: spot(-1.6) });
       if (t === 20.3) {
         strike(21, 3, 120, -1.2, 2);
         strike(21, 200, 120, -1.5, 1, true);
         add(21, { kind: "ouch", at: spot(-1.5), left: 2 });
       }
-      add(t + 1.37, { kind: "lost", time: t + 1.37, id: 200, hazard: true, wasCut: t === 20.3 });
+      add(t + 1.37, { kind: "lost", time: t + 1.37, id: 200, hazard: true, wasCut: t !== 45.1 });
     }
+    add(15.2, step);
     add(13.1, { kind: "blade", at: spot(0), time: 13.1, speed: 25 });
     add(13.2, { kind: "stroke", phase: "end", at: spot(2), stroke: 130, time: 13.2 });
     add(28.6, { kind: "charge", level: 0.82 });

@@ -39,13 +39,50 @@ it("climbs across strokes and throughout one long swipe, then starts over", () =
   expect(pitches[8]).toBe(pitches[0]);
 });
 
-it("makes hazards audible before contact, then withholds the reward", () => {
+it("warns at the flare position when a burr wakes and withholds the reward on impact", () => {
   const { score, out, notes } = setup();
   score.hear([{ kind: "tossed", time: 0, id: 2, at, size: 1, hazard: true }], 0);
-  expect(out.play.mock.calls[0][0]).toBe("warning");
+  expect(out.play).not.toHaveBeenCalled();
+  score.hear([{ kind: "awake", id: 2, at: { x: 1, y: 0 } }], 0.6);
+  expect(out.play.mock.calls[0].slice(0, 2)).toEqual(["warning", 0.6]);
+  expect(out.play.mock.calls[0][4]).toBeGreaterThan(0);
   score.hear([{ ...cut(1, 1), hazard: true }, { kind: "ouch", at, left: 2 }], 1);
   expect(notes()).toHaveLength(0);
   expect(out.duck).toHaveBeenCalledWith(1, true);
+});
+
+it("crumbles a sleeping burr without a warning, splash, missed swipe or break in either chain", () => {
+  const { score, out, notes } = setup();
+  const clean = (time: number, stroke: number) => ({ ...cut(time, stroke), depth: 1, parts: [0.25, 0.25] as const });
+  score.hear([clean(0, 1)], 0);
+  score.hear([{ ...cut(0.1, 1), hazard: true }, { kind: "splash", time: 0.1, liquid: null, at, strength: 1 },
+    cut(0.1, 1)], 0.1);
+  score.hear([{ kind: "blade", time: 0.6, speed: 35, at }, { ...cut(0.6, 2), hazard: true },
+    { kind: "stroke", time: 0.6, stroke: 2, phase: "end", at }], 0.6);
+  score.hear([], 0.8);
+  score.hear([clean(1.5, 3)], 1.5);
+  expect(out.play.mock.calls.filter(n => n[0] === "crumble").map(n => n[1])).toEqual([0.1, 0.6]);
+  expect(out.play.mock.calls.some(n => ["warning", "toss", "pour", "heart"].includes(n[0]))).toBe(false);
+  expect(out.cancel).not.toHaveBeenCalledWith("run", expect.anything());
+  expect(notes()).toHaveLength(3);
+  expect(notes()[1][3]).toBeGreaterThan(notes()[0][3]);
+  expect(notes()[2][3]).toBeGreaterThan(notes()[1][3]);
+});
+
+it("gives a step a small sign that always yields to the burr", () => {
+  const { score, out } = setup();
+  const step = { kind: "step", id: "line2", text: "2 in one stroke", at } as const;
+  score.hear([step], 0);
+  score.hear([step, { kind: "awake", id: 2, at }], 0.1);
+  expect(out.cancel).toHaveBeenCalledWith("step", 0.1);
+  score.hear([step], 0.2);
+  score.hear([step], 0.5);
+  score.hear([{ ...cut(0.6, 1), hazard: true }, { kind: "ouch", left: 2, at }, step], 0.6);
+  expect(out.cancel).toHaveBeenCalledWith("step", 0.6);
+  const signs = out.play.mock.calls.filter(([name]) => name === "step");
+  expect(signs.map(n => n[1])).toEqual([0, 0.5]);
+  expect(signs[0][6]).toBe("step");
+  expect(signs[0][2]).toBeLessThan(mix.chime * 0.67);
 });
 
 it("trades the bass for sustained tones and lands with gravity", () => {

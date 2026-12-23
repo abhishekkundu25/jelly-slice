@@ -10,7 +10,7 @@ export interface Levels {
   muted: boolean;
 }
 
-export type Part = "music" | "run" | "reply" | "meter" | "count" | "water";
+export type Part = "music" | "run" | "reply" | "meter" | "count" | "water" | "step";
 
 export interface Output {
   play(name: Patch, time: number, level: number, speed: number, pan: number, rank: number, part?: Part): void;
