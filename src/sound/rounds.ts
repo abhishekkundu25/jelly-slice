@@ -1,0 +1,87 @@
+import type { GameEvent, LiquidId } from "../game/contract";
+import { random } from "./random";
+
+export function script(name: string) {
+  const seconds = name === "round" ? 60 : name === "cuts" ? 17 : name === "combo" ? 4 : name === "storm" ? 3 : 7;
+  const frames = Array.from({ length: seconds * 60 }, (): GameEvent[] => []);
+  const r = random(5678);
+  const add = (at: number, event: GameEvent) => frames[Math.round(at * 60)]?.push(event);
+  const liquids: (LiquidId | null)[] = [null, "honey", "cherry", "raspberry"];
+  const spot = (x: number) => ({ x, y: r() * 2 - 0.6 });
+  const start = { kind: "round", phase: "start", score: 0, best: 650 } as const;
+  const over = { kind: "round", phase: "over", score: 732, best: 732 } as const;
+  function strike(time: number, id: number, stroke: number, x: number, depth = 1, hazard = false) {
+    const at = spot(x);
+    const liquid = hazard ? null : liquids[(id - 1) % 4];
+    const whole = 0.59 ** (depth - 1);
+    const first = whole * (0.18 + r() * 0.4);
+    add(time, { kind: "cut", time, id, stroke, at, speed: 5 + 19 * r(), whole, parts: [first, whole - first],
+      depth, liquid, flavour: "", hazard });
+    if (name === "round" && liquid) {
+      add(time, { kind: "gush", time, at, liquid, strength: 0.6 + 0.4 * r() });
+      add(time + 0.39, { kind: "splash", time: time + 0.39, at, liquid, strength: 0.3 + 0.4 * r() });
+    }
+  }
+  if (name === "cuts") {
+    for (let i = 0; i < 20; i++) strike(0.2 + i * 0.82, i + 1, i, (i % 4 - 1.5) * 1.36, 1 + Math.floor(i / 4));
+  } else if (name === "combo") {
+    for (let i = 0; i < 8; i++) strike(0.24 + i * 0.18, i + 1, 1, (i - 3.5) * 0.72, 1 + i % 2);
+    add(1.56, { kind: "combo", count: 8, at: spot(2.5) });
+  } else if (name === "storm") {
+    add(0, start);
+    add(0, { kind: "heat", level: 1 });
+    for (let i = 0; i < 20; i++) strike(1, i + 1, 1, 0);
+    add(1, { kind: "rush", phase: "end", seconds: 0 });
+  } else if (name === "end" || name === "best") {
+    add(0, start);
+    add(0, { kind: "heat", level: 0.9 });
+    strike(0.58, 2, 3, -1.2);
+    strike(0.82, 3, 3, 1.1);
+    add(2, { kind: "miss", left: 0, at: spot(-1) });
+    add(2, name === "end" ? { ...over, score: 585, best: 650 } : over);
+  } else {
+    add(0, { ...start, phase: "ready" });
+    add(1.38, start);
+    for (let i = 0; i < 110; i++) {
+      const t = i * 0.5;
+      add(t + 1.4, { kind: "heat", level: Math.min(1, t / 53 + 0.2 * Math.sin(t * 0.72) ** 2) });
+    }
+    let id = 1;
+    let stroke = 1;
+    for (let t = 2.8; t < 54.5; t += 2.25 - 0.026 * t + 0.4 * r()) {
+      const floating = t >= 31 && t < 39;
+      const count = floating ? 6 : 1 + Math.floor(r() * (1.2 + t * 0.05));
+      const step = floating ? 0.178 : 0.126;
+      const direction = r() < 0.5 ? -1 : 1;
+      add(t - 0.13, { kind: "stroke", phase: "start", stroke, time: t - 0.13, at: spot(-2 * direction) });
+      for (let i = 0; i < count; i++) {
+        const time = t + i * step;
+        const x = (i - (count - 1) / 2) * 0.94 * direction + r() - 0.5;
+        add(time - 0.69, { kind: "tossed", id, time: time - 0.69, at: spot(x), size: 0.63 + 0.51 * r(), hazard: false });
+        add(time - 0.085, { kind: "blade", time: time - 0.085, at: spot(x), speed: 11 + r() * 14 });
+        strike(time, id++, stroke, x, 1 + (i % 3));
+      }
+      const end = t + count * step;
+      add(end, { kind: "stroke", phase: "end", stroke, time: end, at: spot(2 * direction) });
+      stroke++;
+    }
+    for (const t of [10.2, 20.3, 45.1]) {
+      add(t, { kind: "tossed", time: t, id: 200, hazard: true, at: spot(-2.1), size: 1 });
+      if (t === 20.3) {
+        strike(21, 200, 120, -1.5, 1, true);
+        add(21, { kind: "ouch", at: spot(-1.5), left: 2 });
+      }
+      add(t + 1.37, { kind: "lost", time: t + 1.37, id: 200, hazard: true, wasCut: t === 20.3 });
+    }
+    add(13.1, { kind: "blade", at: spot(0), time: 13.1, speed: 25 });
+    add(13.2, { kind: "stroke", phase: "end", at: spot(2), stroke: 130, time: 13.2 });
+    add(28.6, { kind: "charge", level: 0.82 });
+    add(31, { kind: "rush", phase: "start", seconds: 8 });
+    add(38, { kind: "rush", phase: "ending", seconds: 1 });
+    add(39, { kind: "rush", phase: "end", seconds: 0 });
+    add(46.1, { kind: "miss", left: 1, at: spot(-0.85) });
+    add(56.1, { kind: "miss", left: 0, at: spot(1) });
+    add(56.1, over);
+  }
+  return frames;
+}
