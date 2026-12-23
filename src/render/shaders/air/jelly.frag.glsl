@@ -112,7 +112,7 @@ Lit litAt(vec3 normal, vec3 point, vec3 dir, float len, float anisotropy, float 
   lit.deep = min(len, 1.3) * mix(0.95, 0.12, smoothstep(-0.8, 0.75, facing));
   // Milk is only as dull as its shade is grey, so its shade is rose, and it catches more light than its depth lets in.
   lit.sky = mix(vec3(0.075, 0.035, 0.17), vec3(0.20, 0.23, 0.36), smoothstep(-0.9, 0.8, normal.y));
-  lit.sky = mix(lit.sky, 1.5 * luminance(lit.sky) * vec3(1.1, 1.0, 0.98) + mix(vec3(0.26, 0.11, 0.17), vec3(0.34, 0.31, 0.30), smoothstep(-0.7, 0.6, normal.y)), milk) + 0.6 * aura;
+  lit.sky = mix(lit.sky, 1.5 * luminance(lit.sky) * vec3(1.1, 1.0, 0.98) + mix(vec3(0.26, 0.11, 0.17), vec3(0.34, 0.31, 0.30), smoothstep(-0.7, 0.6, normal.y)), milk) + mix(0.6, 0.2, milk) * aura;
   lit.lamps = lampsAt(point + dir * 0.4 * len);
   return lit;
 }
@@ -389,7 +389,7 @@ void main() {
       }
 
       // Milk gives back so much light that it would have no shape.
-      scattered /= 1.0 + 0.42 * luminance(scattered);
+      scattered /= 1.0 + 0.58 * luminance(scattered);
 
       float blur = uTexture[flavour].x * (0.6 + 1.6 * hit.way), inner = fresnel(max(dot(inward, hit.normal), 0.0), 1.0 / IOR);
       vec3 leaving = refract(inward, -hit.normal, IOR);

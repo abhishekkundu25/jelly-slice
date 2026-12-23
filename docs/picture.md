@@ -25,4 +25,12 @@ Numbers to tune by hand are in `src/show/feel.ts`.
 ## GPU time
 A frame alone after the GPU has rested, least of 25, on an M6 with four other programs at work. "Before" is the renderer of Jelly Lab in its sky mode.
 
-GPU_TABLE
+| | 1280 x 800, double | before | 390 x 844, triple | before |
+|---|---|---|---|---|
+| Calm, 2 whole | 1.0 ms | 3.3 ms | 0.3 ms | 2.3 ms |
+| Storm, 16 pieces, on a phone 9 | 2.0 ms | 7.4 ms | 0.6 ms | 5.0 ms |
+| Worst, 42 pieces, on a phone 21 | 3.0 ms | 10.3 ms | 0.9 ms | 7.5 ms |
+
+"Before" counts more pieces in a storm, 21 and 11, because the arena cut them otherwise then. At 60 pictures in a second the GPU slows down its clock, and the same frames take 1.5 to 3 times as long: 3.3 ms in calm and 4.4 ms in a storm on a computer, 1.5 and 2.9 ms on a phone's screen.
+
+In the worst case the simplest step takes a third of the time of the best on a computer, 1.0 ms. On a phone it saves less, because the triangles of the jelly cost the same at every step.
