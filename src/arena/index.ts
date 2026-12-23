@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { BodyShape, CutPlane, DeformedSurface, MouldId, Vec3 } from "../core/types";
 import type { Arena, Command, GameEvent, JellyId, LiquidId, Spot, Toss } from "../game/contract";
+import { fieldOf } from "../game/field";
 import { gravityOf } from "../game/tuning";
 import { cutBody, deformSurface } from "../geometry";
 import { poseOf, sidesOf, type Side } from "../liquid";
@@ -16,8 +17,12 @@ import { hasPocket, shapeOf } from "./moulds";
 /** What the arena shows itself on. */
 export type Scene = Pick<Sky, "addBody" | "updateBody" | "removeBody" | "setLiquids">;
 
-/** How finely loose liquid is divided, and how much of it there is when its thread is too slow for that. */
-const FULL: Level = { scale: 2, pace: 2.1, most: 1600, thin: feel.THIN }, LESS: Level = { ...FULL, most: 800 };
+/**
+ * How finely loose liquid is divided where an ordinary jelly has a radius of `USUAL` metres, and when its thread is too
+ * slow for that. Particles grow with the jellies, so that these are as many of them on every screen: on an upright one
+ * jellies are larger by a third, and a giant would need more than there are.
+ */
+const FINE: Level = { scale: 2, pace: 2.1, most: 1600, thin: feel.THIN }, COARSE: Level = { ...FINE, scale: 2.5, most: 800 }, USUAL = 1.17;
 /** It is too slow when liquid is older than so many frames on average, for so many seconds. */
 const LATE = 1.7, PATIENCE = 1.5;
 /** A frame never counts as longer than this. */
@@ -90,6 +95,7 @@ export class JellyArena implements Arena {
   /** Jellies that the stroke has touched or cut. */
   private readonly touched = new Set<JellyId>();
   private rehearsing = false;
+  private level = FINE;
   /** Seconds for which liquid was too late, less those in which it was not. */
   private lateness = 0;
   private bladeBeat = 0;
@@ -98,10 +104,8 @@ export class JellyArena implements Arena {
   constructor(private readonly scene: Scene, liquids = new RemoteLiquids(LIQUIDS.map(({ id }) => id))) {
     this.liquids = liquids;
     stiffnessOf({ firmness: feel.FIRMNESS, damping: feel.DAMPING, tearStretch: 2 }, this.stiffness);
-    liquids.loose.refine(FULL);
-    liquids.grain = FULL;
     liquids.onGush = (at, strength) => this.gush(at, strength);
-    this.look();
+    this.resize(this.half);
     scene.setLiquids(liquids);
   }
 
@@ -118,6 +122,15 @@ export class JellyArena implements Arena {
   resize(half: Spot): void {
     this.half = half;
     this.look();
+    this.grade(this.level);
+  }
+
+  private grade(level: Level): void {
+    const { liquids, half } = this;
+    this.level = level;
+    liquids.grain = { ...level, scale: (level.scale * fieldOf(half).radius * half.y) / USUAL };
+    // This one is only used when there is no thread for it.
+    if (liquids.loose.count === 0) liquids.loose.refine(liquids.grain);
   }
 
   private look(): void {
@@ -287,10 +300,10 @@ export class JellyArena implements Arena {
     }
     liquids.step(dt, pieces.values(), hit ? fall + feel.BANG / dt : fall);
     liquids.flush(pieces.values());
-    if (liquids.lag === 0 || liquids.grain === LESS) return;
+    if (liquids.lag === 0 || this.level === COARSE) return;
     // Then it stays so. A change to and fro would show.
     this.lateness = Math.max(0, this.lateness + dt * Math.sign(liquids.lag / dt - LATE));
-    if (this.lateness > PATIENCE) liquids.grain = LESS;
+    if (this.lateness > PATIENCE) this.grade(COARSE);
   }
 
   /** Makes room: too many pieces only hide the jellies that are to be cut. */
