@@ -75,6 +75,7 @@ interface Kernel {
   end_search(): void;
   mould_size(): number;
   prepare(): void;
+  set_most(count: number): void;
   forget(from: number): void;
   remove(i: number, count: number): void;
   find_pairs(count: number): void;
@@ -197,6 +198,7 @@ export class Loose {
     [this.shownWall, this.shownVolume] = this.isFinest ? this.innerShown : (this.innerShown.map(({ length }) => new Float32Array(length)) as unknown as typeof this.innerShown);
     this.moulds.clear();
     this.tellKinds();
+    this.kernel.set_most(level.most);
   }
 
   /** Whether the lists here are those of the compiled code. */
@@ -459,6 +461,15 @@ export class Loose {
         for (let x = 0; x < nx; x++) grid[c++] = STEPS * Math.max(-1, Math.min(1, field(from[0]! + CELL * x, from[1]! + CELL * y, from[2]! + CELL * z) / scale));
     this.moulds.set(id, number);
     return number;
+  }
+
+  /** Gives up the lowest particles until there is room for so many. */
+  makeRoom(wanted: number): void {
+    const { count, place, now: { most } } = this, over = Math.ceil(count + wanted - most);
+    if (over <= 0) return;
+    const low = Array.from({ length: count }, (_, i) => i).sort((a, b) => place[3 * a + 1]! - place[3 * b + 1]!).slice(0, over);
+    // Those behind first, as the last one always takes the place of the one that goes.
+    for (const i of low.sort((a, b) => b - a)) this.drop(i);
   }
 
   /** What has fallen out of the picture is gone, and so is what has left it to the side. The rest is slowed down by the air. */

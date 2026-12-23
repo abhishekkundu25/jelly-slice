@@ -74,6 +74,8 @@ pub struct World {
     pub pairs: usize,
     pub solid_count: usize,
     pub weight: f32,
+    /// No more particles than this, or 0 for `MOST`.
+    pub most: usize,
     /// Whether there is no table below, see `step`.
     pub flies: bool,
 

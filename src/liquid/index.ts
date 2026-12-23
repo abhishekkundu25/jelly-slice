@@ -44,6 +44,10 @@ const HEAVIEST = 1.4;
  * what is on the other side of its cut, which would take in the liquid of the first. All together would stall the picture.
  */
 const AT_ONCE = 800;
+/** In the sky the surface of a pocket is found with every so many of its points. */
+const SKIPS = 4;
+/** In the sky an opening gets at least this part of all particles, if need be those of liquid that is about to leave the picture. */
+const FAIR = 1 / 8;
 /** Seconds in which particles replace a level in the picture, and the other way round. */
 const HAND_OVER = 0.1, HAND_BACK = 0.4;
 /** Particles in a cup lie still when their middle and their volume have stayed this near to the mean of the last `LATELY` seconds for so long. */
@@ -522,7 +526,7 @@ export class Liquids {
   }
 
   protected hold({ id, pose, reach }: Place, pocket: Pocket, takes: boolean): Held {
-    const sorted = new Float32Array(pocket.points.length / 3), view = this.look(pocket, pose, sorted);
+    const count = pocket.points.length / 3, sorted = new Float32Array(this.sky ? Math.ceil(count / SKIPS) : count), view = this.look(pocket, pose, sorted);
     const one: Held = {
       pocket, sorted, view, seen: view, pose, last: pose, took: 1, reach, speed: null, still: false, shown: pocket.volume, takes,
       due: 0, inside: null, mix: takes ? 0 : 1, within: 0, middle: new THREE.Vector3(), mean: { within: 0, middle: new THREE.Vector3() }, calm: 0, emptied: false,
@@ -533,10 +537,10 @@ export class Liquids {
   }
 
   private look(pocket: Pocket, pose: Pose, sorted: Float32Array): PocketView {
-    const surface = findSurface(pocket, pose, sorted), over = pocket.volume - SPECK * sorted.length;
+    const surface = findSurface(pocket, pose, sorted), all = SPECK * (pocket.points.length / 3), over = pocket.volume - all;
     // What does not fit stands above the opening, and runs off.
     const wide = over > 0 ? pocket.openings.reduce((sum, { points }) => sum + (points.length / 3) * GRAIN ** 2, 0) : 0;
-    return { pose, surface: wide > 0 ? { ...surface, height: surface.height + (pocket.size * over) / wide } : surface, full: Math.min(1, pocket.volume / SPECK / sorted.length), inside: null };
+    return { pose, surface: wide > 0 ? { ...surface, height: surface.height + (pocket.size * over) / wide } : surface, full: Math.min(1, pocket.volume / all), inside: null };
   }
 
   /** Moves the pocket with its piece, and the air in it. */
@@ -649,15 +653,23 @@ export class Liquids {
 
   /** Turns all liquid in a pocket into particles that lie where it is. Returns whether there was room for them. */
   private spill(one: Held, twin: Held | null): boolean {
-    const { pocket, pose, last, view: { surface } } = one, volume = inWorld(pocket), p = new THREE.Vector3();
-    const { particle, level: { most } } = this.loose, room = most - this.loose.count, wanted = Math.min(volume / (HEAVY * particle), room);
+    const { pocket, pose, last, view: { surface } } = one, p = new THREE.Vector3();
+    const { particle, level: { most } } = this.loose;
+    let volume = inWorld(pocket);
+    if (this.sky) {
+      const fair = Math.min(volume / (HEAVY * particle), FAIR * most);
+      this.loose.makeRoom(fair);
+      // What does not fit is lost. Up here nobody counts it, and an opening that trickles for long looks wrong.
+      volume = Math.min(volume, HEAVIEST * particle * Math.max(fair, most - this.loose.count));
+    }
+    const room = most - this.loose.count, wanted = Math.min(volume / (HEAVY * particle), room);
     if (room < 1 || volume / wanted > HEAVIEST * particle) return false;
 
     let found: ArrayLike<number> = this.loose.placesIn(pocket, pose, surface, wanted);
     // A last drop may lie between all of these.
     if (found.length === 0) found = [...pocket.openings[0]!.middle];
     const count = found.length / 3, kind = this.names.indexOf(pocket.liquid);
-    if (volume / count > HEAVIEST * particle && 2 * volume > room * particle) return false;
+    if (!this.sky && volume / count > HEAVIEST * particle && 2 * volume > room * particle) return false;
     // Both halves of a jelly had the same liquid, which goes on as it was while they part.
     const drift = new THREE.Vector3();
     if (twin?.speed && one.speed) drift.copy(twin.speed).sub(one.speed).multiplyScalar(0.5);
@@ -719,9 +731,9 @@ export class Liquids {
   }
 
   private showInside(one: Held): void {
-    const { pocket, pose, view: { surface }, mix, within, sorted } = one, inside = (one.inside ??= new Inside(pocket, this.loose.level.scale));
+    const { pocket, pose, view: { surface }, mix, within } = one, inside = (one.inside ??= new Inside(pocket, this.loose.level.scale));
     inside.fill(this.loose, pose, surface, mix);
-    one.view = { pose, surface, full: Math.min(1, within / pocket.size ** 3 / SPECK / sorted.length), inside };
+    one.view = { pose, surface, full: Math.min(1, within / pocket.size ** 3 / SPECK / (pocket.points.length / 3)), inside };
   }
 }
 

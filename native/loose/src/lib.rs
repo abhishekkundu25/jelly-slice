@@ -57,6 +57,12 @@ pub extern "C" fn prepare() {
     kernel::prepare();
 }
 
+/// How many particles there may be, which stops threads from growing beyond that.
+#[unsafe(no_mangle)]
+pub extern "C" fn set_most(count: usize) {
+    world().most = count.min(MOST);
+}
+
 /// Nothing is known yet of a particle that was put in place `i`.
 #[unsafe(no_mangle)]
 pub extern "C" fn forget(i: usize) {

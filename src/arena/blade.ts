@@ -38,8 +38,15 @@ interface Trace {
 
 /** A turn by more than about 100 degrees begins a new cut. */
 const TURNED = -0.2;
+/** So many frames later a cut that had to wait is not made any more. */
+const TOO_LATE = 6;
 /** How wide a strip of the surface tells where a line enters and leaves, as a part of the reach. */
 const STRIP = 0.14;
+
+/** A place of the blade, and when it was there: 0 is the begin of the frame at hand and 1 its end. */
+interface Step extends Spot {
+  readonly when: number;
+}
 
 /**
  * Finds what a stroke cuts. The way of the blade in a frame is compared with where each jelly is at that moment, so
@@ -50,23 +57,29 @@ export class Blade {
   speed = 0;
   down = false;
   at: Spot = { x: 0, y: 0 };
-  /** Its way since the last frame, beginning with the last place of the frame before. */
-  private way: Spot[] = [];
+  /** Its way that is not worked out yet, beginning with the last place that is. */
+  private way: Step[] = [];
+  /** Where it has been since the last frame, and how far that was. */
+  private fresh: Spot[] = [];
+  private made = 0;
   private readonly lately: { readonly time: number; readonly way: number }[] = [];
   private readonly traces = new Map<number, Trace>();
 
   start(at: Spot): void {
     this.down = true;
     this.at = at;
-    this.way = [at];
+    // What is left of the stroke before still counts.
+    if (this.way.length < 2) this.way = [{ ...at, when: 0 }];
+    else this.fresh.push(at);
     this.lately.length = 0;
     this.traces.clear();
-    this.speed = 0;
+    this.speed = this.made = 0;
   }
 
   move(at: Spot): void {
     if (!this.down) return;
-    this.way.push(at);
+    this.fresh.push(at);
+    this.made += Math.hypot(at.x - this.at.x, at.y - this.at.y);
     this.at = at;
   }
 
@@ -76,57 +89,67 @@ export class Blade {
 
   /** Whether there is something to look at in this frame. */
   get active(): boolean {
-    return this.down || this.way.length > 1;
+    return this.down || this.fresh.length > 0 || this.way.length > 1;
   }
 
   /**
-   * Goes along the way of this frame. `cut` makes a cut and returns the pieces, or null if there is none to be made.
-   * `dt` is real time.
+   * Goes along the way since the last frame. `cut` makes a cut and returns the pieces, or null if there is none to be made.
+   * As soon as `mayGoOn` says no, the rest waits for the next frame, in which all of it is seen from where the targets have
+   * been then. `dt` is real time.
    */
-  sweep(dt: number, all: Iterable<Target>, cut: (slash: Slash) => readonly Target[] | null): void {
+  sweep(dt: number, all: Iterable<Target>, cut: (slash: Slash) => readonly Target[] | null, mayGoOn: () => boolean = () => true): void {
     if (!this.active) return;
-    const { way } = this;
+    const { way, fresh } = this;
     this.measure(dt);
+    fresh.forEach((spot, i) => way.push({ ...spot, when: (i + 1) / fresh.length }));
+    this.fresh = [];
+    // A blade that stands still is met by what flies.
+    if (this.down && way.at(-1)!.when < 1) way.push({ ...this.at, when: 1 });
     const targets = new Map(Array.from(all, (one) => [one.id, one]));
     for (const id of this.traces.keys()) if (!targets.has(id)) this.traces.delete(id);
-    const parts = Math.max(1, way.length - 1);
-    for (let i = 0; i < parts; i++) {
-      const from = way[i]!, to = way[i + 1] ?? from;
-      // Those that it meets first come first.
-      const met = [...targets.values()].map((target) => ({ target, along: alongOf(target, from, to) })).sort((a, b) => a.along - b.along);
-      for (const { target } of met) {
-        const slash = this.pass(target, from, to, i / parts, (i + 1) / parts);
-        if (!slash) continue;
-        const pieces = cut(slash);
-        if (!pieces) continue;
-        targets.delete(target.id);
-        this.traces.delete(target.id);
-        const made = { x: slash.to.x - slash.from.x, y: slash.to.y - slash.from.y };
-        for (const piece of pieces) {
-          targets.set(piece.id, piece);
-          this.traces.set(piece.id, { ...seen(piece, to, (i + 1) / parts), made, own: true });
-        }
+    let done = 0;
+    while (done < way.length - 1 && this.follow(way[done]!, way[done + 1]!, targets, cut, mayGoOn)) done++;
+    this.way = way.slice(done).map((step) => ({ ...step, when: step.when - 1 })).filter(({ when }) => when > -TOO_LATE);
+    if (this.active) return;
+    this.way = [];
+    this.traces.clear();
+  }
+
+  /** Goes along one straight part of the way. Returns whether all of it is done. */
+  private follow(from: Step, to: Step, targets: Map<number, Target>, cut: (slash: Slash) => readonly Target[] | null, mayGoOn: () => boolean): boolean {
+    // Those that it meets first come first.
+    const met = [...targets.values()].map((target) => ({ target, along: alongOf(target, from, to) })).sort((a, b) => a.along - b.along);
+    for (const { target } of met) {
+      const slash = this.pass(target, from, to);
+      if (!slash) continue;
+      if (!mayGoOn()) return false;
+      const pieces = cut(slash);
+      if (!pieces) continue;
+      targets.delete(target.id);
+      this.traces.delete(target.id);
+      const made = { x: slash.to.x - slash.from.x, y: slash.to.y - slash.from.y };
+      for (const piece of pieces) {
+        targets.set(piece.id, piece);
+        this.traces.set(piece.id, { ...seen(piece, to), made, own: true });
       }
     }
-    this.way = this.down ? [this.at] : [];
-    if (!this.down) this.traces.clear();
+    return true;
   }
 
   /** The way of the blade in the last moments by the time it took. A mouse can be silent for a frame. */
   private measure(dt: number): void {
-    const { way, lately } = this;
-    let made = 0;
-    for (let i = 1; i < way.length; i++) made += Math.hypot(way[i]!.x - way[i - 1]!.x, way[i]!.y - way[i - 1]!.y);
-    lately.push({ time: dt, way: made });
+    const { lately } = this;
+    lately.push({ time: dt, way: this.made });
+    this.made = 0;
     let time = 0, sum = 0, i = lately.length;
     while (i > 0 && time < BLADE_MEMORY) (time += lately[--i]!.time), (sum += lately[i]!.way);
     lately.splice(0, i);
     this.speed = time > 0 ? sum / Math.max(time, 1 / 120) : 0;
   }
 
-  /** Follows the blade past one target for a part of the frame. */
-  private pass(target: Target, from: Spot, to: Spot, begin: number, end: number): Slash | null {
-    const a = seen(target, from, begin), b = seen(target, to, end), wide = target.reach + NEAR_MISS;
+  /** Follows the blade past one target. */
+  private pass(target: Target, from: Step, to: Step): Slash | null {
+    const a = seen(target, from), b = seen(target, to), wide = target.reach + NEAR_MISS;
     let trace = this.traces.get(target.id);
     if (distanceTo(a, b) > wide) {
       this.traces.delete(target.id);
@@ -151,8 +174,8 @@ export class Blade {
   }
 }
 
-/** A place of the blade as seen from the middle of a target, at a part of the frame. */
-const seen = ({ x, y, dx, dy }: Target, at: Spot, part: number): { x: number; y: number } => ({ x: at.x - x - dx * part, y: at.y - y - dy * part });
+/** A place of the blade as seen from the middle of a target at that moment. */
+const seen = ({ x, y, dx, dy }: Target, at: Step): { x: number; y: number } => ({ x: at.x - x - dx * at.when, y: at.y - y - dy * at.when });
 
 const alongOf = ({ x, y }: Target, from: Spot, to: Spot): number => (x - from.x) * (to.x - from.x) + (y - from.y) * (to.y - from.y);
 

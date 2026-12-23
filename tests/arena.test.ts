@@ -5,6 +5,11 @@ import { EYE } from "../src/arena/feel.ts";
 
 const FRAME = 1 / 60;
 const nobody: Scene = { addBody() {}, updateBody() {}, removeBody() {}, setLiquids() {} };
+function arenaOf(): JellyArena {
+  const arena = new JellyArena(nobody);
+  arena.cutTime = Infinity;
+  return arena;
+}
 const toss = (id: number, more: Partial<Toss> = {}): Toss => ({
   id, mould: "cube", flavour: "lime", liquid: null, size: 1, from: { x: 0, y: -6 }, peak: { x: 0, y: 1.5 }, spin: 0.3, hazard: false, delay: 0, ...more,
 });
@@ -16,7 +21,7 @@ function play(arena: JellyArena, seconds: number, step = FRAME): GameEvent[] {
 }
 /** An arena with one jelly at the top of its way. */
 function hanging(more: Partial<Toss> = {}): JellyArena {
-  const arena = new JellyArena(nobody);
+  const arena = arenaOf();
   arena.do({ kind: "toss", toss: toss(1, more) });
   while (![...arena.pieces.values()].some(({ state: { drift, middle } }) => drift[1] <= 0 && middle[1] > 0)) arena.step(FRAME);
   return arena;
@@ -29,7 +34,7 @@ const middleOf = (arena: JellyArena): Spot => {
 
 describe("a toss", () => {
   test.each([FRAME, 1 / 120, 1 / 37])("goes through its peak with frames of %f s", (step) => {
-    const arena = new JellyArena(nobody), peak = { x: 2, y: 2 };
+    const arena = arenaOf(), peak = { x: 2, y: 2 };
     arena.do({ kind: "toss", toss: toss(1, { from: { x: -3, y: -6 }, peak }) });
     let top = { x: 0, y: -Infinity };
     for (let t = 0; t < 2; t += step) {
@@ -41,7 +46,7 @@ describe("a toss", () => {
   });
 
   test("waits for its delay, and is lost when it has fallen out of the picture", () => {
-    const arena = new JellyArena(nobody);
+    const arena = arenaOf();
     arena.do({ kind: "toss", toss: toss(7, { delay: 0.5, hazard: true }) });
     expect(play(arena, 0.45)).toEqual([]);
     const events = play(arena, 4);
@@ -117,7 +122,7 @@ function* swiper(arena: JellyArena, seed: number, seconds: number): Iterable<{ r
 
 describe("a long game", () => {
   test.each([1, 2, 3])("stays sound, seed %i", (seed) => {
-    const arena = new JellyArena(nobody), alive = new Set<number>();
+    const arena = arenaOf(), alive = new Set<number>();
     let cuts = 0;
     for (const { events } of swiper(arena, seed, 40)) {
       for (const event of events) {

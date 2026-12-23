@@ -24,6 +24,8 @@ const LONGEST = 1 / 30;
 const OUTLINE = 600;
 /** Seconds between two events about the blade. */
 const BLADE_BEAT = 0.05;
+/** Milliseconds that the cuts of a frame may take. What does not fit waits for the next one, but one is always made. */
+const CUT_TIME = 5;
 /** So far beyond the side of the picture a piece is gone. */
 const BEYOND = 0.4;
 
@@ -63,6 +65,8 @@ export class JellyArena implements Arena {
   readonly flight = new Flight();
   readonly blade = new Blade();
   readonly liquids: RemoteLiquids;
+  /** Can be set to Infinity, so that nothing depends on how fast the machine is. */
+  cutTime = CUT_TIME;
   private readonly jellies = new Map<JellyId, Jelly>();
   private waiting: Waiting[] = [];
   private events: GameEvent[] = [];
@@ -140,7 +144,14 @@ export class JellyArena implements Arena {
     this.pace += clamp(goal.pace - this.pace, -goal.rate * wait, goal.rate * wait);
     const dt = wait * this.pace;
     if (wait > 0 && blade.active) {
-      blade.sweep(wait, Array.from(this.pieces.values(), (piece) => this.targetOf(piece, dt)), (slash) => this.cut(slash, dt));
+      const start = performance.now();
+      let made = 0;
+      const mayGoOn = () => {
+        // Another one takes about as long as those before it.
+        const spent = performance.now() - start;
+        return made++ === 0 || (spent * made) / (made - 1) < this.cutTime;
+      };
+      blade.sweep(wait, Array.from(this.pieces.values(), (piece) => this.targetOf(piece, dt)), (slash) => this.cut(slash, dt), mayGoOn);
       this.tellBlade(wait);
     }
     if (dt > 0) this.move(dt);

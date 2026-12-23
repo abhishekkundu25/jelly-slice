@@ -288,7 +288,7 @@ export class RemoteLiquids extends Liquids {
     const unanswered = this.lastNumber - this.answered;
     if (unanswered > 0 && ++this.silence > PATIENCE) return this.end();
     if (!this.isReady || queue.length === 0 || unanswered >= UNANSWERED) return;
-    const changed = this.away || queue.some(({ kind }) => kind === "step") ? [...pieces].filter(({ state: { id } }) => all || this.moved.has(id) || !this.seen.has(id)) : [];
+    const changed = this.away || queue.some(({ kind }) => kind === "step") ? [...pieces].filter(({ state: { id } }) => (all || this.moved.has(id) || !this.seen.has(id)) && (!this.sky || this.isCut(id))) : [];
     const length = changed.reduce((sum, { surface }) => sum + 2 * surface.position.byteLength, 0);
     const at = this.spare.findIndex(({ byteLength }) => byteLength >= length), block = at < 0 ? new ArrayBuffer(length) : this.spare.splice(at, 1)[0]!;
     let from = 0;
@@ -306,6 +306,12 @@ export class RemoteLiquids extends Liquids {
     for (const { state } of changed) this.seen.add(state.id);
     const skins = changed.map(({ state: { id }, surface: { position: list } }) => ({ id, length: list.length }));
     line.send({ number, orders, skins, block, coarse: this.coarse, sky: this.sky, fixed: this.thermostat?.fixed ?? null, used }, [block, ...used]);
+  }
+
+  /** Whether liquid runs out of it. In the sky the exact surface of all others does not matter to liquid. */
+  private isCut(id: number): boolean {
+    const one = this.held.get(id);
+    return one !== undefined && isOpen(one);
   }
 
   /** The worker has said that nothing moves, and has not been told of anything new since. */

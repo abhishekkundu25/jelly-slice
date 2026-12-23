@@ -1,5 +1,5 @@
 // Usage: node scripts/arena-load.mjs [--whole 6] [--pieces 20] [--cuts 8] [--seconds 10] [--slow 1] [--size 1440x900] [--ratio 2]
-//        [--solid] [--profile [--under function]] [--shot file.png] [--no-build] [--port 5301]
+//        [--solid] [--profile [--under function] [--heavy 6]] [--shot file.png] [--no-build] [--port 5301]
 // Keeps so many jellies in the air and cuts so often in a second, in the built page, paced by the screen, and tells what a
 // frame costs. --slow 4 slows the page and its workers four times. All times are milliseconds.
 import { createReadStream, existsSync } from "node:fs";
@@ -12,7 +12,7 @@ const args = process.argv.slice(2);
 const option = (name, fallback) => (args.includes(name) ? args.splice(args.indexOf(name), 2)[1] : fallback);
 const flag = (name) => args.includes(name);
 const load = { whole: +option("--whole", 6), pieces: +option("--pieces", 20), cuts: +option("--cuts", 8), seconds: +option("--seconds", 10), solid: flag("--solid") };
-const slow = +option("--slow", 1), port = +option("--port", 5301), ratio = +option("--ratio", 2), shot = option("--shot", null), under = option("--under", null);
+const slow = +option("--slow", 1), port = +option("--port", 5301), ratio = +option("--ratio", 2), shot = option("--shot", null), under = option("--under", null), heavy = +option("--heavy", 0);
 const [width, height] = option("--size", "1440x900").split("x").map(Number);
 const root = resolve(import.meta.dirname, ".."), folder = join(root, ".arena/build");
 
@@ -49,6 +49,13 @@ function play({ whole, pieces, cuts, seconds, solid }) {
   let seed = 11, id = 1000, cutsMade = 0, tosses = 0, last = 0;
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647, pick = (list) => list[Math.floor(random() * list.length)];
   const frames = [], WARM = 3;
+  /** So that the profile can be laid over the clock of the page. */
+  function markOfTheLoad() {
+    const start = performance.now();
+    while (performance.now() < start + 3);
+    return start;
+  }
+  const mark = markOfTheLoad();
   return new Promise((done) => {
     let began = 0;
     const tick = (now) => {
@@ -77,9 +84,9 @@ function play({ whole, pieces, cuts, seconds, solid }) {
       const script = performance.now() - start;
       made = events.filter(({ kind }) => kind === "cut").length;
       cutsMade = Math.max(cutsMade + made, cuts * (time - 0.5));
-      if (time > WARM) frames.push({ script, gap: now - last, made, whole: wholes.length, pieces: all.length - wholes.length, drops: arena.liquids.latest?.report.count ?? 0, solving: (arena.liquids.latest?.report.solving ?? 0) + (arena.liquids.latest?.report.drawing ?? 0) });
+      if (time > WARM) frames.push({ start, script, gap: now - last, made, whole: wholes.length, pieces: all.length - wholes.length, drops: arena.liquids.latest?.report.count ?? 0, solving: (arena.liquids.latest?.report.solving ?? 0) + (arena.liquids.latest?.report.drawing ?? 0) });
       last = now;
-      if (time > WARM + seconds) done(frames);
+      if (time > WARM + seconds) done([mark, frames]);
       else requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -100,7 +107,7 @@ if (flag("--profile")) {
   await session.send("Profiler.setSamplingInterval", { interval: 200 });
   await session.send("Profiler.start");
 }
-const frames = await page.evaluate(play, load);
+const [mark, frames] = await page.evaluate(play, load);
 const profile = flag("--profile") ? (await session.send("Profiler.stop")).profile : null;
 if (shot) await page.screenshot({ path: shot });
 await browser.close();
@@ -116,7 +123,15 @@ if (profile) {
   const { nodes, samples, timeDeltas } = profile, self = new Map(), total = new Map(), byId = new Map(nodes.map((node) => [node.id, node]));
   for (const node of nodes) for (const child of node.children ?? []) byId.get(child).parent = node;
   const isUnder = (node) => node && (node.callFrame.functionName === under || isUnder(node.parent));
+  const times = [];
+  timeDeltas.reduce((clock, delta) => (times.push(clock + delta), clock + delta), 0);
+  const off = times[samples.findIndex((id) => byId.get(id).callFrame.functionName === "markOfTheLoad")] / 1000 - mark;
+  const long = frames.filter(({ script }) => script > heavy);
+  let f = 0;
   samples.forEach((id, i) => {
+    const at = times[i] / 1000 - off;
+    while (f < long.length && at > long[f].start + long[f].script) f++;
+    if (heavy && (f === long.length || at < long[f].start)) return;
     if (under && !isUnder(byId.get(id))) return;
     const seen = new Set();
     for (let node = byId.get(id), first = true; node; node = node.parent, first = false) {
@@ -126,9 +141,9 @@ if (profile) {
       seen.add(name);
     }
   });
-  const all = under ? (load.seconds + 3) * load.cuts : (load.seconds + 3) * 60;
+  const all = heavy ? long.length : under ? (load.seconds + 3) * load.cuts : (load.seconds + 3) * 60;
   for (const [title, map, count] of [["itself", self, 40], ["with what it calls", total, 60]]) {
-    console.log(`ms per ${under ? "cut" : "frame"}, ${title}`);
+    console.log(`ms per ${heavy ? "long frame" : under ? "cut" : "frame"}, ${title}`);
     console.log([...map].sort((a, b) => b[1] - a[1]).slice(0, count).map(([name, t]) => `  ${(t / 1000 / all).toFixed(3)} ${name}`).join("\n"));
   }
 }
