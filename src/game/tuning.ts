@@ -78,8 +78,10 @@ export const METER = {
   rough: 0.06,
   /** Honey is thick and gives more. Only bears and giants carry it. */
   honey: 1.7,
+  /** A line fills it too, by so much for each jelly after the first, or it would be best never to wait for one. */
+  line: 0.03,
   /** While weightless, liquid already counts for the next time, but less. */
-  hanging: 0.4,
+  hanging: 0.2,
 } as const;
 
 /** Until somebody has made so many points once, falling costs nothing before so many were cut, and the meter starts higher. */
@@ -97,8 +99,8 @@ export const RUSH = {
   finale: 6,
   /**
    * Strokes in a row that each open a whole jelly pay more and more: nothing extra for the first, so much for the second,
-   * twice that for the third, up to `longest` times. A stroke that opens none ends the row, so that aiming pays and
-   * swinging does not. Cuts through pieces pay only `piece`.
+   * twice that for the third, up to `longest` times. A stroke that hits nothing ends the row, so that aiming pays and
+   * swinging does not. Cuts through pieces pay only `piece`, and neither raise the row nor end it.
    */
   opens: 15,
   longest: 6,
@@ -149,7 +151,7 @@ export const HEAT = {
    * waves, up to `fastest`. That ends the round of a master, and only that: the waves stay as they are.
    */
   pace: [0.84, 1.08] as readonly [number, number],
-  fastest: 1.3,
+  fastest: 1.45,
 } as const;
 
 export const WAVES = {
@@ -177,8 +179,8 @@ export const BURRS = {
   from: 0.08,
   chance: [0.45, 0.95] as readonly [number, number],
   second: 0.55,
-  /** For so long after it has entered it does no harm: nobody can have seen it yet. */
-  asleep: 0.3,
+  /** For so long after it has entered it does no harm: no hand can call off a stroke because of it yet. */
+  asleep: 0.6,
   /** Free space around it that every jelly has for some time on its way, and for how long. */
   room: 0.1,
   free: 0.45,

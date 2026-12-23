@@ -34,12 +34,18 @@ export interface Skill {
   readonly holds: number;
 }
 
+const GOOD: Skill = { reaction: 0.25, crowd: 0.03, overlooks: 0.03, aim: 0.034, speed: 6, lift: 0.16, caution: 0.05, care: 0.98, line: 4, wants: 3, nerve: 1.25, pieces: 0.85, holds: 3 };
+
 export const SKILLS = {
   /** Sees late, is slow and misses often. */
   child: { reaction: 0.75, crowd: 0.15, overlooks: 0.3, aim: 0.13, speed: 2.4, lift: 0.5, caution: 0, care: 0.5, line: 1, wants: 1, nerve: 0, pieces: 0.5, holds: 0 },
   beginner: { reaction: 0.44, crowd: 0.07, overlooks: 0.16, aim: 0.075, speed: 3.2, lift: 0.32, caution: 0.05, care: 0.75, line: 1, wants: 1, nerve: 0, pieces: 0.3, holds: 0 },
   average: { reaction: 0.31, crowd: 0.045, overlooks: 0.07, aim: 0.052, speed: 4.6, lift: 0.23, caution: 0.06, care: 0.93, line: 2, wants: 1, nerve: 0, pieces: 0.6, holds: 0 },
-  good: { reaction: 0.25, crowd: 0.03, overlooks: 0.03, aim: 0.034, speed: 6, lift: 0.16, caution: 0.05, care: 0.98, line: 4, wants: 3, nerve: 1.25, pieces: 0.85, holds: 3 },
+  good: GOOD,
+  /** The hand of a good player in other ways: cuts one jelly after the other and leaves the pieces, or cuts them as well, or waits for lines and leaves them. */
+  single: { ...GOOD, line: 1, wants: 1, pieces: 0 },
+  mincer: { ...GOOD, line: 1, wants: 1, pieces: 1 },
+  liner: { ...GOOD, pieces: 0 },
   /** The hand of a good player, but always wants more. */
   greedy: { reaction: 0.25, crowd: 0.03, overlooks: 0.03, aim: 0.034, speed: 6, lift: 0.16, caution: 0, care: 0.965, line: 6, wants: 4, nerve: 1, pieces: 1, holds: 5 },
   /** Makes no mistakes, but is no faster than a very good human. Shows whether everything can be had. */

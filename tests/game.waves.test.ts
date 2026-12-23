@@ -83,7 +83,8 @@ it("is the same round of a day for a beginner and for a good player", () => {
     let next = 0;
     const { waves, rushes } = play(skill), flown = waves.filter((name) => name !== "sky");
     for (const name of flown) if (order[next] === name) next++;
-    expect(flown.length - next).toBeLessThanOrEqual(rushes + 1);
+    // A star can be missed, or the round ends before it is cut.
+    expect(flown.length - next).toBeLessThanOrEqual(rushes + 3);
     expect(next).toBeGreaterThan(8);
   }
 });
@@ -126,8 +127,8 @@ describe("players made of code", () => {
   });
 
   it("get nowhere by scribbling", () => {
-    const scribbled = Array.from({ length: 30 }, (_, seed) => playRound(createScribbler(), seed, PICTURES.phone!).score);
-    expect(median(scribbled)).toBeLessThan(0.7 * median(play("beginner").map(({ score }) => score)));
+    const scribbled = Array.from({ length: 100 }, (_, seed) => playRound(createScribbler(), seed, PICTURES.phone!).score);
+    expect(median(scribbled)).toBeLessThan(0.7 * median(play("beginner", 100).map(({ score }) => score)));
   });
 });
 
