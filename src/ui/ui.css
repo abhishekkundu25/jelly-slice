@@ -254,6 +254,10 @@
   --s: calc(0.82px * var(--k));
   margin: calc(-78 * var(--s)) 0 0 calc(-329 * var(--s));
 }
+/* Or a hair of the digit above shows at this size. */
+.finale .cell {
+  clip-path: inset(1.5% 0);
+}
 .flash {
   inset: 0;
   opacity: 0;

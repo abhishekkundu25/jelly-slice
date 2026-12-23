@@ -286,6 +286,10 @@ export class Hud {
       this.line = null;
       const text = word ?? `×${line.count}`;
       if (word || !this.floating) this.pops.show([{ text, size: sized(word ? 0.34 : 0.4), tone: word ? "word" : "combo" }, ...more], line.site, word ? 1150 : 800, line.pop);
+    } else if (word && why === "extra") {
+      // The number of cuts comes first, and then the sky is really clear.
+      const { swells, stands, flies } = FINALE;
+      this.after((swells + stands + flies) / 1000, () => this.tell([{ text: word, size: sized(0.34), tone: "word" }, ...more], { ...site, clear: 0, way: { x: 0, y: 0 }, flow: { x: 0, y: 0 } }));
     } else if (word || why === "catch") this.tell([{ text: word ?? CAUGHT, size: sized(0.34), tone: "word" }, ...more], site);
     // In a line only the line counts.
     else if (gain > TELL && !this.floating && !line) this.pops.show([{ text: `+${gain}`, size: 0.2, tone: "gain" }], site, 620);
@@ -375,7 +379,7 @@ export class Hud {
     const { finale, score } = this, { swells, stands, flies, small } = FINALE, all = swells + stands + flies;
     this.pops.clear();
     finale.set(cuts);
-    const from = this.starAt, middle = { x: innerWidth / 2, y: innerHeight * 0.42 }, box = score.root.getBoundingClientRect(), to = { x: box.x + 0.15 * box.width, y: box.y + box.height / 2 };
+    const from = this.starAt, middle = { x: innerWidth / 2, y: innerHeight * 0.36 }, box = score.root.getBoundingClientRect(), to = { x: box.x + 0.15 * box.width, y: box.y + box.height / 2 };
     const at = (x: number, y: number, large: number, opacity = 1): Keyframe => ({ transform: `translate(${x}px, ${y}px) scale(${large})`, opacity });
     if (isCalm()) return void play(finale.root, [at(middle.x, middle.y, 1, 0), { ...at(middle.x, middle.y, 1), offset: 0.15 }, { ...at(middle.x, middle.y, 1), offset: 0.8 }, at(middle.x, middle.y, 1, 0)], { duration: all });
     const frames = Array.from({ length: 49 }, (_, i): Keyframe => {
