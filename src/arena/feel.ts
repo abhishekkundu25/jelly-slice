@@ -9,12 +9,12 @@ export const EYE = 18;
 // Gravity is `gravityOf` in src/game/tuning.ts, because the waves are written for it.
 
 /** Of jelly in the air: 0 is hardly set and 1 a firm gummy, and how soon a wobble ends, 0 to 1. */
-export const FIRMNESS = 0.2, DAMPING = 0.16;
+export const FIRMNESS = 0.05, DAMPING = 0.08;
 /** The longest step of the jelly. Shorter ones ring longer and cost more. */
 export const STEP = 1 / 240;
 
 /** A toss begins stretched along its way: how fast the ends move apart, for each metre between them. */
-export const TOSS_STRETCH = 5;
+export const TOSS_STRETCH = 9;
 /** How many times firmer a hazard is, which does not wobble. */
 export const HARD = 40;
 /** How far the axis of a spin leans out of the direction to the eye, in radians. At 0 one only ever sees one side. */
@@ -48,7 +48,7 @@ export const PART = 1.7, PART_BY_SPEED = 0.05;
 /** The part of the speed of the blade that it drags the jelly along with. */
 export const SWEEP = 0.045;
 /** The same once more for the jelly next to the cut, fading over this depth. It makes the soft edges ripple. */
-export const RIPPLE = 2.2, RIPPLE_DEPTH = 0.35;
+export const RIPPLE = 3, RIPPLE_DEPTH = 0.3;
 /** How much a cut lifts what is cut, so that it stays in the picture a little longer. */
 export const LIFT = 0.8;
 
