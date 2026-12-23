@@ -1,0 +1,147 @@
+import { expect, test } from "vitest";
+import { highlight, verdict } from "../src/ui/card.ts";
+import { lengthOf, standOf } from "../src/ui/digits.ts";
+import { Flow, TIMES, type Hooks } from "../src/ui/flow.ts";
+import { setLine } from "../src/ui/letters.ts";
+import { buzzFor } from "../src/ui/phone.ts";
+import { placesOf, shapeOf } from "../src/ui/places.ts";
+import { beside } from "../src/ui/pops.ts";
+import { readSettings, safely, writeSettings } from "../src/ui/settings.ts";
+import { WORDS } from "../src/game/tuning.ts";
+
+const FRAME = 1 / 60;
+
+function play() {
+  const said: string[] = [];
+  const say = (name: string) => (what?: unknown) => void said.push(what === undefined ? name : `${name} ${what}`);
+  const hooks: Hooks = { open: say("open"), begin: say("begin"), recover: say("recover"), gather: say("gather"), halt: say("halt"), count: say("count") };
+  const flow = new Flow(hooks);
+  const run = (seconds: number, isDown = false) => {
+    let world = 0;
+    for (let t = 0; t < seconds; t += FRAME) world += flow.step(FRAME, isDown);
+    return world;
+  };
+  return { flow, said, run };
+}
+
+test("a cut starts a round, and the end of it leads to the next one within a second", () => {
+  const { flow, said, run } = play();
+  run(3);
+  expect(said).toEqual([]);
+  flow.cut("daily");
+  flow.cut("main");
+  run(TIMES.opening + 0.05);
+  expect(said).toEqual(["open", "begin daily"]);
+  flow.over();
+  run(TIMES.gather + 0.05);
+  expect(said.slice(2)).toEqual(["recover", "gather"]);
+  expect(flow.scene).toBe("lobby");
+  flow.cut("main");
+  run(1);
+  expect(said.at(-1)).toBe("begin main");
+});
+
+test("a blade that is still down when a round ends does not cut the next jelly, but cannot stop the game either", () => {
+  const { flow, said, run } = play();
+  flow.cut("main");
+  run(1);
+  flow.over();
+  run(TIMES.latest - 0.1, true);
+  expect(said).not.toContain("gather");
+  run(0.2, true);
+  expect(said).toContain("gather");
+});
+
+test("a pause stops the world, counts down, and can be paused again", () => {
+  const { flow, said, run } = play();
+  flow.cut("main");
+  run(1);
+  said.length = 0;
+  flow.pause();
+  flow.pause();
+  expect(run(5)).toBe(0);
+  flow.resume();
+  expect(run(TIMES.beat * 1.5)).toBe(0);
+  flow.pause();
+  expect(run(2)).toBe(0);
+  flow.resume();
+  run(TIMES.beat * 3 + 0.05);
+  expect(said).toEqual(["halt true", "count 3", "count 2", "count null", "count 3", "count 2", "count 1", "count null", "halt false"]);
+  expect(run(1)).toBeCloseTo(1, 1);
+});
+
+test("nobody has to wait for a count where nothing can be lost", () => {
+  const { flow, said } = play();
+  flow.pause();
+  flow.resume();
+  expect(said).toEqual(["halt true", "halt false"]);
+});
+
+test("settings survive whatever is in the storage", () => {
+  const keepOf = (text: string | null) => ({ read: () => text, write: () => {} });
+  const usual = readSettings(keepOf(null), false);
+  for (const text of ["", "null", "7", "[]", "{", '"x"', '{"music":"loud","effects":-1,"muted":1,"calm":null}', '{"music":1e999}']) expect(readSettings(keepOf(text), false)).toEqual(usual);
+  expect(readSettings(keepOf(null), true).calm).toBe(true);
+  const forbidden = safely(() => {
+    throw new Error("no storage");
+  });
+  expect(readSettings(forbidden, false)).toEqual(usual);
+  writeSettings(forbidden, usual);
+  const map = new Map<string, string>(), keep = safely(() => ({ getItem: (key) => map.get(key) ?? null, setItem: (key, text) => void map.set(key, text) }));
+  writeSettings(keep, { ...usual, music: 0.25, buzz: false });
+  expect(readSettings(keep, false)).toEqual({ ...usual, music: 0.25, buzz: false });
+});
+
+test("digits roll over like those of a counter", () => {
+  expect([0, 1, 2].map((place) => standOf(129, place))).toEqual([9, 2, 1]);
+  expect(standOf(129.5, 1)).toBeCloseTo(2.5);
+  expect(standOf(129.5, 2)).toBe(1);
+  expect(standOf(199.25, 2)).toBeCloseTo(1.25);
+  expect(standOf(9.75, 0)).toBeCloseTo(9.75);
+  expect([0, 9, 10, 4564, 99999999].map(lengthOf)).toEqual([1, 1, 2, 4, 7]);
+});
+
+test("what pops up stays in the picture and beside the jelly", () => {
+  const size = { width: 200, height: 60 }, room = { width: 390, height: 844, top: 80 };
+  for (const x of [10, 195, 380]) for (const y of [90, 400, 830]) for (const turn of [0, 0.5, 1.3, 2, 3.1, 4.5]) {
+    const at = beside({ x, y }, 50, { x: Math.cos(turn), y: Math.sin(turn) }, size, room);
+    expect(at.x).toBeGreaterThanOrEqual(100);
+    expect(at.x).toBeLessThanOrEqual(290);
+    expect(at.y).toBeGreaterThanOrEqual(110);
+    expect(at.y).toBeLessThanOrEqual(814);
+    const gap = Math.hypot(Math.max(0, Math.abs(at.x - x) - 100), Math.max(0, Math.abs(at.y - y) - 30));
+    expect(gap).toBeGreaterThan(49);
+  }
+});
+
+test("the end tells what was best, and how close it was", () => {
+  const tally = { score: 900, seconds: 60, line: 4, sky: 20, rushes: 2, clean: 5, cut: 30, waves: 20 };
+  expect(highlight({ tally, broken: ["clean"], best: { score: 1000, line: 4, sky: 30, clean: 5 } })).toEqual(expect.objectContaining({ text: "5 clean cuts in a row", isBest: true }));
+  expect(highlight({ tally, broken: [], best: { score: 1000, line: 5, sky: 21, clean: 9 } }).text).toBe("20 cuts while weightless");
+  expect(highlight({ tally: { ...tally, line: 0, sky: 0, clean: 1, cut: 1 }, broken: [], best: { score: 1, line: 0, sky: 0, clean: 1 } }).text).toBe("1 jelly cut");
+  expect(verdict(900, 0)).toBe("");
+  expect(verdict(900, 1000)).toBe("100 short of your best");
+  expect(verdict(100, 1000)).toBe("Best 1\u2009000");
+  expect(verdict(1000, 1000)).toBe("Exactly your best");
+});
+
+test("every word of the rules can be written with our letters", () => {
+  for (const word of Object.values(WORDS).flat()) expect(setLine(word).letters.length, word).toBe(word.replaceAll(" ", "").length);
+});
+
+test("the jelly that waits is inside every picture", () => {
+  for (const [width, height] of [[390, 844], [844, 390], [768, 1024], [1280, 800], [2200, 1000], [320, 568], [568, 320]] as const) {
+    const half = { x: (4.49 * width) / height, y: 4.49 };
+    for (const { at, size } of Object.values(placesOf(shapeOf(width, height), half))) {
+      expect(Math.abs(at.x) + 1.1 * size).toBeLessThan(half.x);
+      expect(Math.abs(at.y) + 0.9 * size).toBeLessThan(half.y);
+    }
+  }
+});
+
+test("a phone shakes most for what must not be cut", () => {
+  const at = { x: 0, y: 0 };
+  expect(buzzFor([{ kind: "score", score: 1, gain: 1, at, word: null }])).toBeNull();
+  expect(buzzFor([{ kind: "score", score: 1, gain: 1, at, word: "Phew" }])).toBe(16);
+  expect(buzzFor([{ kind: "score", score: 1, gain: 1, at, word: "Phew" }, { kind: "ouch", left: 1, at }])).toBeInstanceOf(Array);
+});
