@@ -86,6 +86,7 @@ export const GUESTS: readonly Guest[] = [
   { round: 15, mould: "medusa", kind: "medusa", pattern: "bloom" },
   { round: 18, colour: "truffle" },
   { round: 22, mould: "cake" },
+  { round: 26, colour: "galaxy" },
 ];
 
 /** What the jellies of some waves have in common, so that one can say what these were like. */

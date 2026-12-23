@@ -186,6 +186,7 @@ const LEMON: Dye = { absorb: [0.06, 0.16, 3.4], scatter: [1.6, 1.35, 0.06] };
 const NIGHT: Dye = { absorb: [1.5, 2.0, 0.5], scatter: [0.35, 0.2, 1.0] };
 const NEBULA: Dye = { absorb: [0.35, 2.0, 0.4], scatter: [1.6, 0.25, 1.5] };
 
+const DEEP: Dye = { absorb: [2.4, 1.8, 0.4], scatter: [0.1, 0.14, 0.9] };
 
 const laid = (id: string, name: string, swatch: string, juice: string, bands: readonly Dye[], lay: Lay, more: Partial<Pattern> = {}): Flavour =>
   mixed({ id, name, swatch, juice, haze: 1.2, bubbles: 0, anisotropy: 0.4 }, { bands, soft: 0.02, rounds: [0, 1, 0], lay, ...more });
@@ -203,6 +204,10 @@ const SWEETS: readonly Flavour[] = [
   mixed(
     { id: "floss", name: "Cotton candy", swatch: "#f7a8d8", haze: 2, bubbles: 0, anisotropy: 0.4 },
     { bands: [ROSE, ROSE, ROSE, CREAM, SKY, SKY, SKY, CREAM], rounds: [0.2, 0.55, 0.1], swirl: 0.24, soft: 0.1 },
+  ),
+  fruit(
+    "galaxy", "Galaxy", "#5b3fc4", "", "blueberry", [NEBULA, NEBULA, NEBULA, NIGHT, NIGHT, NIGHT, DEEP, DEEP],
+    { seeds: { color: [2.6, 2.5, 3.0], length: 0.016, width: 0.016, cell: 0.15, share: 0.42, from: 0, to: 0.97 } },
   ),
   laid("medusa", "Moon jelly", "#c08cf0", "blueberry", [NIGHT, NIGHT, NIGHT, NEBULA, NEBULA, ROSE, SKY, SKY], bell),
 ];
