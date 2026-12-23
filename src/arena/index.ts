@@ -403,13 +403,16 @@ export class JellyArena implements Arena {
     const start = new THREE.Vector3(from.x * scale, from.y * scale, z), way = new THREE.Vector3(peak.x * scale, peak.y * scale, z).sub(start);
     const velocity = this.throwFor(way, scale), along = velocity.clone().normalize();
     // A little from above, and never the same.
-    const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35 + 0.5 * random(), 6.3 * random(), 0.5 * random() - 0.25));
-    const round = 6.3 * random(), axis = new THREE.Vector3(Math.cos(round) * Math.sin(feel.SPIN_LEAN), Math.sin(round) * Math.sin(feel.SPIN_LEAN), Math.cos(feel.SPIN_LEAN));
+    const hasFace = mould === "star", tip = hasFace ? feel.FACE.tip + feel.FACE.vary * (random() - 0.5) : 0.35 + 0.5 * random(), lean = hasFace ? feel.FACE.lean : feel.SPIN_LEAN;
+    const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(tip, 6.3 * random(), hasFace ? 0 : 0.5 * random() - 0.25));
+    const round = 6.3 * random(), axis = new THREE.Vector3(Math.cos(round) * Math.sin(lean), Math.sin(round) * Math.sin(lean), Math.cos(lean));
     axis.multiplyScalar(2 * Math.PI * spin);
-    const p = new THREE.Vector3(), speed = new THREE.Vector3(), stretch = hazard ? 0 : feel.TOSS_STRETCH;
+    const p = new THREE.Vector3(), speed = new THREE.Vector3(), stretch = hazard ? 0 : feel.TOSS_STRETCH, stretched = along.clone();
+    // A flat jelly that is stretched aslant begins to turn over. The star is stretched within its face.
+    if (hasFace) stretched.projectOnPlane(new THREE.Vector3(0, 1, 0).applyQuaternion(turn)).normalize();
     const launch: Launch = (rest, x, v, at) => {
       p.fromArray(rest).multiplyScalar(size).applyQuaternion(turn);
-      speed.crossVectors(axis, p).add(velocity).addScaledVector(along, stretch * p.dot(along));
+      speed.crossVectors(axis, p).add(velocity).addScaledVector(stretched, stretch * p.dot(stretched));
       p.add(start).toArray(x, at);
       speed.toArray(v, at);
     };
@@ -450,8 +453,8 @@ export class JellyArena implements Arena {
   }
 
   /** `dt` is that of the step that comes, in which the piece goes on. */
-  private targetOf({ state: { id, middle: [mx, my, mz], drift: [vx, vy], reach }, surface: { position: p }, jelly: { toss: { hazard } } }: Piece, dt: number): Target {
-    const near = nearness(mz), part = hazard ? feel.HAZARD_SIZE : 1, x = mx * near, y = my * near;
+  private targetOf({ state: { id, middle: [mx, my, mz], drift: [vx, vy], reach }, surface: { position: p }, mould, share, jelly: { toss: { hazard } } }: Piece, dt: number): Target {
+    const near = nearness(mz), part = hazard ? feel.HAZARD_SIZE : mould === "star" && share === 1 ? feel.FACE.size : 1, x = mx * near, y = my * near;
     let known: Float32Array | null = null;
     return {
       id, x, y, dx: vx * near * dt, dy: vy * near * dt, reach: reach * near * part, shy: hazard,

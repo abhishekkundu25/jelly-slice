@@ -354,8 +354,8 @@ void main() {
         straight = max(straight - opening.way, 0.0);
       }
     }
-    // The colours of the star run through it.
-    vec3 run = flavour == STAR ? vec3(0.0, 0.45 * uClock, 0.0) : vec3(0.0);
+    // The colours of the star run across its face.
+    vec3 run = flavour == STAR ? vec3(0.0, 0.0, -0.90 * uClock) : vec3(0.0);
     frontRest.xyz += run;
     vec3 normal = normalize(front.xyz);
     if (dot(normal, view) > -0.06) normal = normalize(normal - (dot(normal, view) + 0.06) * view);
@@ -441,7 +441,7 @@ void main() {
   if (uCalm > 0.0 && kind != DROP) {
     // Weightless, the pieces lose their light and take on the colour of the sky, and what is whole has more of it.
     float life = clamp(2.0 * length(texelFetch(uFrontNormal, texel, 0).xyz) - 1.0, 0.0, 1.0), cold = uCalm * (1.0 - smoothstep(0.0, 0.95, life));
-    light = mix(light, 0.17 * light + 0.30 * min(luminance(light), 1.2) * vec3(0.24, 0.72, 0.86), cold) * (1.0 + 0.40 * uCalm * step(0.99, life));
+    light = mix(light, 0.12 * light + 0.21 * min(luminance(light), 1.2) * vec3(0.24, 0.72, 0.86) + vec3(0.009, 0.032, 0.041), cold) * (1.0 + 0.40 * uCalm * step(0.99, life));
   }
   light = max(light, 0.0);
 #ifdef BEHIND

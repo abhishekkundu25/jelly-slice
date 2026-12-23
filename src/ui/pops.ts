@@ -165,11 +165,14 @@ export interface Size {
 export class Pops {
   private readonly large: readonly Pop[];
   private readonly small: readonly Pop[];
+  /** For something at the rim, which leaves the middle of the picture alone. */
+  private readonly aside: Pop;
   private dangers: readonly Danger[] = [];
 
   constructor(private readonly parent: Element) {
     this.large = Array.from({ length: 3 }, () => new Pop(parent, 330, 110));
     this.small = Array.from({ length: 5 }, () => new Pop(parent, 110, 44));
+    this.aside = new Pop(parent, 190, 66);
   }
 
   /**
@@ -181,10 +184,23 @@ export class Pops {
     // The one that has been there the longest makes room.
     const pop = again ?? pool.find(({ isFree }) => isFree) ?? pool.reduce((a, b) => (time(a) > time(b) ? a : b));
     if (isLarge) for (const other of this.large) if (other !== pop) this.dismiss(other);
+    return this.put(pop, lines, site, stays, again !== null);
+  }
+
+  /** The same without taking anything away, for what is said once and is no part of what one looks at. */
+  mention(lines: readonly Line[], site: Site, stays: number): void {
+    this.put(this.aside, lines, site, stays, false);
+  }
+
+  private get all(): readonly Pop[] {
+    return [...this.large, ...this.small, this.aside];
+  }
+
+  private put(pop: Pop, lines: readonly Line[], site: Site, stays: number, again: boolean): Pop | null {
     pop.draw(lines);
-    const taken = [...this.large, ...this.small].filter((other) => other !== pop && !other.isFree && time(other) < FRESH);
+    const taken = this.all.filter((other) => other !== pop && !other.isFree && time(other) < FRESH);
     // What was there already and only says more now stays where one looks for it.
-    const stands = again && !again.isFree && pop.site === site && taken.every((other) => apart(pop, pop, other) > -2);
+    const stands = again && !pop.isFree && pop.site === site && taken.every((other) => apart(pop, pop, other) > -2);
     if (!stands) {
       const place = beside(site, pop, { width: innerWidth, height: innerHeight }, taken, this.dangers);
       if (!place) return this.dismiss(pop), null;
@@ -202,16 +218,21 @@ export class Pops {
     return Math.max(0, ...this.large.map((pop) => (pop.isFree || pop.leaves ? 0 : READS - time(pop))));
   }
 
+  /** Words that could be read by now go. */
+  rest(): void {
+    for (const pop of this.large) if (!pop.isFree && time(pop) >= READS) this.dismiss(pop);
+  }
+
   /** What must not be covered, now and in a moment. What lies there already goes. */
   avoid(dangers: readonly Danger[]): void {
     this.dangers = dangers;
     if (dangers.length === 0) return;
-    for (const pop of [...this.large, ...this.small]) if (!pop.isFree && !pop.leaves && dangers.some((danger) => isNear(pop, pop, danger))) this.dismiss(pop);
+    for (const pop of this.all) if (!pop.isFree && !pop.leaves && dangers.some((danger) => isNear(pop, pop, danger))) this.dismiss(pop);
   }
 
   /** Nothing of it belongs to what comes now. */
   clear(): void {
-    for (const pop of [...this.large, ...this.small]) this.dismiss(pop);
+    for (const pop of this.all) this.dismiss(pop);
   }
 
   private dismiss(pop: Pop): void {
@@ -238,7 +259,7 @@ export class Pops {
   /** What is painted for the first time takes longer, so that happens before anybody plays. */
   warmUp(words: readonly string[]): void {
     for (const text of words) for (const { path } of setLine(text).letters) pathOf(path);
-    for (const pop of [...this.large, ...this.small]) pop.draw([{ text: "0", size: 0.2, tone: "word" }]);
+    for (const pop of this.all) pop.draw([{ text: "0", size: 0.2, tone: "word" }]);
     this.parent.getBoundingClientRect();
   }
 }

@@ -171,6 +171,13 @@ test("the end tells what was best, and how close it was", () => {
   expect(highlight({ tally, broken: [], best: { score: 1000, line: 5, sky: 21, clean: 9 } }).text).toBe("20 cuts weightless, best 21");
   expect(highlight({ tally, broken: [], best: { score: 1000, line: 4, sky: 21, clean: 9 } }).text).toBe("20 cuts weightless, best 21");
   expect(highlight({ tally, broken: [], best: { score: 1000, line: 9, sky: 60, clean: 9 } }).text).toBe("5 clean cuts in a row");
+  // The picture says already how many there were in one stroke.
+  const records = { tally: { ...tally, line: 3, sky: 27, clean: 3 }, broken: ["line", "sky"], best: { score: 1000, line: 3, sky: 27, clean: 5 } };
+  expect(highlight(records).text).toBe("3 in one stroke, a new best");
+  expect(highlight(records, 3).text).toBe("27 cuts weightless, a new best");
+  expect(highlight({ ...records, broken: ["line"], best: { ...records.best, sky: 90 } }, 3).text).toBe("3 in one stroke, a new best");
+  expect(highlight({ ...records, broken: [], best: { score: 1000, line: 9, sky: 90, clean: 9 } }, 3).text).toBe("27 cuts weightless");
+  expect(highlight({ ...records, broken: [], best: { score: 1000, line: 4, sky: 90, clean: 9 } }, 3).text).toBe("3 in one stroke, best 4");
   expect(highlight({ tally: { ...tally, line: 0, sky: 0, clean: 1, cut: 1 }, broken: [], best: { score: 1, line: 0, sky: 0, clean: 1 } }).text).toBe("1 jelly cut");
   expect(verdict(900, 0)).toBe("");
   expect(verdict(900, 1000)).toBe("100 short of your best");

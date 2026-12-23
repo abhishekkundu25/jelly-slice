@@ -116,7 +116,7 @@ const SOLID: readonly Flavour[] = [
       id: "rainbow", name: "Rainbow", swatch: "#e8457a", haze: 0.4, bubbles: 0.06, anisotropy: 0.5,
       paint: "linear-gradient(#e6457f 0 14%, #7c3fc4 0 29%, #2f62dd 0 43%, #14a79c 0 57%, #56b62a 0 71%, #f7c51e 0 86%, #ef5a1c 0)",
     },
-    { bands: [RED, ORANGE, YELLOW, GREEN, TEAL, BLUE, VIOLET, PINK], rounds: [0, 0.86, 0], soft: 0.012 },
+    { bands: [RED, ORANGE, YELLOW, GREEN, TEAL, BLUE, VIOLET, PINK], rounds: [0, 0.14, -0.43], soft: 0.012 },
   ),
   mixed(
     { id: "sunset", name: "Sunset", swatch: "#f0593a", haze: 0.4, bubbles: 0.08, anisotropy: 0.5, paint: "linear-gradient(#6a35b5, #e0397c 40%, #f58a1f 72%, #fbd02c)" },

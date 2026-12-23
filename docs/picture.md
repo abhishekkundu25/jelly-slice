@@ -17,7 +17,7 @@ Every vertex knows how much life is in it (`gap` in the herd): 1 for a whole jel
 
 **The end of it.** For 1.4 seconds pieces and liquid that fall do not pass the world but sink into its rim (`Mood.plunge`, `world.glsl`), which splashes and shines in their colours. The number of cuts swells in the middle and goes into the score. Only after that comes a word like "Clear sky", when it is true.
 
-**Before it.** While the star flies, it has a beam for each jelly that it would catch, up to five (event `hold`). When it is cut, the beams fly to the meter.
+**Before it.** While the star flies, it has a beam for each jelly that it would catch, up to five (event `hold`). When it is cut, the beams fly to the meter, and the sky opens in clear space: what it caught stands below the score, the points for the cut itself are not said, and what was said before goes. Only "Full sky" stands beside the star. The star is tossed so that its face looks at the eye all the way (`FACE` in `src/arena/feel.ts`), and its colours run across that face. The meter beats with the three notes before the end.
 
 ## The rim of the world
 It smoulders with the heat of the round, beats while one heart is left, shines where pieces come down, and is gold for a moment at the second at which the best round so far has ended, if somebody sets `page.show.record`.

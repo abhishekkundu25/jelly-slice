@@ -20,8 +20,12 @@ const CLOSE = 0.7;
 
 export const number = (value: number): string => Math.round(value).toLocaleString("en").replaceAll(",", "\u2009");
 
-/** The one thing about a round that is most worth telling: a record that it broke, one that it nearly broke, or what was best. */
-export function highlight({ tally, broken, best }: Pick<Result, "tally" | "broken" | "best">): { readonly text: string; readonly isBest: boolean } {
+/**
+ * The one thing about a round that is most worth telling: a record that it broke, one that it nearly broke, or what was
+ * best. `pictured` is how many jellies the photograph shows in one stroke, or 0. It says that already, so of two things
+ * that are worth as much the other one is told.
+ */
+export function highlight({ tally, broken, best }: Pick<Result, "tally" | "broken" | "best">, pictured = 0): { readonly text: string; readonly isBest: boolean } {
   const all = [
     { name: "line", least: 3, text: `${tally.line} in one stroke` },
     { name: "sky", least: 8, text: `${tally.sky} cuts weightless` },
@@ -29,9 +33,13 @@ export function highlight({ tally, broken, best }: Pick<Result, "tally" | "broke
   ] as const;
   const worth = all
     .filter(({ name, least }) => tally[name] >= least)
-    .map((one) => ({ ...one, isBest: broken.includes(one.name), share: tally[one.name] / Math.max(1, best[one.name]) }))
-    // One that is as good as the record comes after one that wants a little more.
-    .sort((a, b) => Number(b.isBest) - Number(a.isBest) || (b.share === 1 ? 0 : b.share) - (a.share === 1 ? 0 : a.share))[0];
+    .map((one) => {
+      const isBest = broken.includes(one.name), share = tally[one.name] / Math.max(1, best[one.name]);
+      // One that is as good as the record comes after one that wants a little more.
+      return { ...one, isBest, share, worth: isBest || share === 1 ? 0 : share, isSaid: one.name === "line" && pictured === tally.line };
+    })
+    // Without a record, and far from one, the line would only say once more what stands below the picture.
+    .sort((a, b) => Number(b.isBest) - Number(a.isBest) || Number(a.isSaid && a.worth < CLOSE) - Number(b.isSaid && b.worth < CLOSE) || b.worth - a.worth)[0];
   if (!worth) return { text: tally.cut === 0 ? "" : tally.cut === 1 ? "1 jelly cut" : `${tally.cut} jellies cut`, isBest: false };
   const { text, name, isBest, share } = worth;
   return { text: isBest ? `${text}, a new best` : share >= CLOSE ? `${text}, best ${best[name]}` : text, isBest };
@@ -85,7 +93,7 @@ export class Card {
 
   /** `line` is how many jellies the picture shows, or 0 if there is none. */
   show(result: Result, line: number): void {
-    const { tally, before, isDaily } = result, best = highlight(result);
+    const { tally, before, isDaily } = result, best = highlight(result, line);
     Object.assign(this, { result, time: 0, passed: false, long: COUNTS[0] + (COUNTS[1] - COUNTS[0]) * Math.min(1, tally.score / 3000) });
     this.score.set(0);
     this.party.style.opacity = "0";
