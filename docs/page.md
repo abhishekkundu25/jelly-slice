@@ -33,6 +33,7 @@ A stroke belongs to one finger, see `src/arena/fingers.ts`. Another one gets the
 - **A file does not come.** The page loads itself again twice, then says so and waits for a tap. The script in `index.html` that does this has to run in old browsers too.
 - **The browser or its GPU is too old.** The page says so. Without threads, worklets, storage or sound the game still runs.
 - **The GPU is taken away**, as phones do with a page in the background. The round pauses, and `sky.ts` draws again what it draws only once. After 4 seconds without a GPU the page is loaded again.
+- **The full jelly takes long to compile**, as on Windows, where Direct3D needs 10 seconds and more for it. After half a second the game asks for a simple one as well (`PLAIN` in `jelly.frag.glsl`), opens with that, and changes over on the title or after a round. If the GPU is lost right after the change, or there is none, it stays with the simple one.
 - **Every frame fails** for a second. "The jelly got stuck" offers to start again.
 - **A new version.** A visit always gets the newest page, and the stored one only if the net or the server fails or takes longer than 4 seconds. A page that stays open asks for a new version when somebody comes back to it (`src/app/version.ts`), and loads that when nobody plays.
 - **Nobody is there.** The title is drawn 30 times a second after 8 seconds without a touch, and not at all after two minutes. In a pause nothing is drawn.

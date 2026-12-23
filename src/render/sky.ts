@@ -137,7 +137,7 @@ const SOON = 500;
 /** The name of the programs of the full jelly. */
 const FULL = "full jelly";
 /** If the GPU is lost within so many milliseconds after the change to the full jelly, that was the reason. */
-const BLAME = 15_000;
+const BLAME = 5000;
 /** Between two looks at whether a program is there. */
 const LOOK = 10;
 /** Names of GPUs that are none. The processor draws everything there. */
