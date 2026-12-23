@@ -19,6 +19,11 @@ Every vertex knows how much life is in it (`gap` in the herd): 1 for a whole jel
 
 **Before it.** While the star flies, it has a beam for each jelly that it would catch, up to five (event `hold`). When it is cut, the beams fly to the meter, and the sky opens in clear space: what it caught stands below the score, the points for the cut itself are not said, and what was said before goes. Only "Full sky" stands beside the star. The star is tossed so that its face looks at the eye all the way (`FACE` in `src/arena/feel.ts`), and its colours run across that face. The meter beats with the three notes before the end.
 
+## Burrs, and what was only nicked
+**A burr sleeps** until the rules say `awake`: a dark thing with cold thorns and no ring. At that moment it flares up, its tips get hot, and the first ring leaves it, so that what one sees is what counts. Without that event it never lights up. The life of a hazard says what it is: `ASLEEP`, 1, or `BROKEN` and less.
+
+**A piece that is nearly all of its jelly** (`NICKED` in `src/arena/index.ts`) looks whole, and one would go for it again. So its colour goes out within 0.3 seconds, and what is left is glass in the light of the night. Another good cut brings the colour back.
+
 ## The rim of the world
 It smoulders with the heat of the round, beats while one heart is left, shines where pieces come down, and is gold for a moment at the second at which the best round so far has ended, if somebody sets `page.show.record`.
 

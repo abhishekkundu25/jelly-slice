@@ -282,6 +282,9 @@ vec3 behindIt(vec3 at, vec3 dir, float blur) {
   return mix(scene.rgb + mirrored(dir, blur * 1.4 + 1.0), scene.rgb, scene.a);
 }
 
+// How much is left in it, see sky.ts.
+float lifeAt(ivec2 texel) { return clamp(2.0 * length(texelFetch(uFrontNormal, texel, 0).xyz) - 1.0, 0.0, 1.0); }
+
 // Loose liquid: glossy, clear and full of light.
 vec3 liquidSeen(vec3 point, vec3 view, vec3 normal, vec3 back, float thick, int medium, float gloss, vec3 aura) {
   vec3 dye = uAbsorb[medium], cloud = 0.9 * exp(-0.9 * dye), all = dye + cloud;
@@ -298,11 +301,13 @@ vec3 liquidSeen(vec3 point, vec3 view, vec3 normal, vec3 back, float thick, int 
 }
 
 // The hazard is all that jelly is not: matt, dark, and hot at its tips.
-vec3 burrSeen(vec3 view, vec3 normal, float tip) {
+vec3 burrSeen(vec3 view, vec3 normal, float tip, bool isAwake) {
   float rim = pow(1.0 - max(-dot(view, normal), 0.0), 2.5);
-  vec3 stone = vec3(0.010, 0.008, 0.014) * (0.5 + 2.0 * max(dot(normal, uToKey), 0.0)) + rim * vec3(0.10, 0.030, 0.045);
+  vec3 stone = vec3(0.010, 0.008, 0.014) * (0.5 + 2.0 * max(dot(normal, uToKey), 0.0));
+  // Before it counts it is only a dark thing with thorns, and its tips are cold.
+  if (!isAwake) return 1.6 * stone + rim * vec3(0.075, 0.085, 0.16) + vec3(0.05, 0.06, 0.11) * smoothstep(0.5, 1.0, tip);
   float hot = smoothstep(0.40, 1.0, tip), beat = exp(-3.0 * uPulse);
-  return stone + mix(vec3(1.5, 0.09, 0.015), vec3(4.2, 1.7, 0.5), hot * hot) * hot * mix(0.7, 2.2, beat);
+  return stone + rim * vec3(0.10, 0.030, 0.045) + mix(vec3(1.5, 0.09, 0.015), vec3(4.2, 1.7, 0.5), hot * hot) * hot * mix(0.7, 2.2, beat);
 }
 
 void main() {
@@ -325,6 +330,7 @@ void main() {
   float straight = max(backHere.w - front.w, 0.0) * stretch;
   vec3 aura = min(textureLod(uAura, vUv + 0.07 * normalize(front.xyz).xy, 0.0).rgb, vec3(0.35));
   vec3 light;
+  int flavourSeen = -1;
 
   if (kind == DROP) {
     vec3 normal = normalize(front.xyz);
@@ -332,7 +338,7 @@ void main() {
     vec3 back = length(backHere.xyz) > 0.2 ? normalize(backHere.xyz) : view;
     light = liquidSeen(point, view, normal, back, straight, DROP_MEDIUM(code), min(log2(max(turn * 420.0, 1.0)), 3.5), aura);
   } else {
-    int core = CORE(code), flavour = MEDIUM(code); // the core is -1 where the jelly has no pocket
+    int core = CORE(code), flavour = flavourSeen = MEDIUM(code); // the core is -1 where the jelly has no pocket
     float strength = frontRest.w < 0.0 ? CLEAR_STRENGTH : STRENGTH;
     if (core >= 0 && kind != 0) {
       Opening opening = lookInto(core, frontRest.xyz, TO_REST(core) * view, straight);
@@ -359,7 +365,7 @@ void main() {
     frontRest.xyz += run;
     vec3 normal = normalize(front.xyz);
     if (dot(normal, view) > -0.06) normal = normalize(normal - (dot(normal, view) + 0.06) * view);
-    if (flavour == BURR) light = burrSeen(view, normal, frontRest.x);
+    if (flavour == BURR) light = burrSeen(view, normal, frontRest.x, lifeAt(texel) > 0.99);
     else {
       float reflectance = fresnel(-dot(normal, view), IOR);
       vec3 reflection = min(mirrored(reflect(view, normal), max(kind == 1 ? 0.0 : 0.6, log2(max(turn, 1e-5) * 420.0))), vec3(16.0));
@@ -438,10 +444,16 @@ void main() {
       light = light * (1.0 - reflectance) + reflection * reflectance + tipOn(point, normal, view);
     }
   }
-  if (uCalm > 0.0 && kind != DROP) {
+  if (uCalm > 0.0 && kind != DROP && flavourSeen != BURR) {
     // Weightless, the pieces lose their light and take on the colour of the sky, and what is whole has more of it.
-    float life = clamp(2.0 * length(texelFetch(uFrontNormal, texel, 0).xyz) - 1.0, 0.0, 1.0), cold = uCalm * (1.0 - smoothstep(0.0, 0.95, life));
+    float life = lifeAt(texel), cold = uCalm * (1.0 - smoothstep(0.0, COOLS, life));
     light = mix(light, 0.12 * light + 0.21 * min(luminance(light), 1.2) * vec3(0.24, 0.72, 0.86) + vec3(0.009, 0.032, 0.041), cold) * (1.0 + 0.40 * uCalm * step(0.99, life));
+  }
+  if (uCalm < 1.0 && kind != DROP && flavourSeen != BURR) {
+    // The light has gone out of a jelly that was only nicked, and the night shines on it. It has had its cut.
+    float life = lifeAt(texel), spent = (1.0 - uCalm) * smoothstep(0.95, NICKED, life) * step(0.5 * (COOLS + NICKED), life);
+    float bright = min(1.5 * luminance(light), 1.4);
+    light = mix(light, 0.10 * light + bright * mix(vec3(0.10, 0.16, 0.62), vec3(0.42, 0.56, 1.0), min(bright, 1.0)), spent);
   }
   light = max(light, 0.0);
 #ifdef BEHIND

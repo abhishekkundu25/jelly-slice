@@ -10,9 +10,13 @@ void main() {
   float d = length(vAt), edge = 1.0 - smoothstep(vKind == RAINBOW ? 0.85 : 0.55, 1.0, d), angle = atan(vAt.y, vAt.x);
   vec3 light;
   if (vKind == HAZARD) {
-    // A hard ring that runs outwards, unlike anything soft around it.
-    float ring = exp(-pow((d - mix(0.34, 0.80, 1.0 - pow(1.0 - uPulse, 2.0))) * 34.0, 2.0)) * pow(1.0 - uPulse, 1.5);
-    light = vec3(1.0, 0.10, 0.03) * ((0.30 + 0.35 * exp(-3.0 * uPulse)) * exp(-7.0 * d * d) + 0.8 * ring);
+    // A hard ring that runs outwards, unlike anything soft around it, from the moment on from which it counts. The light
+    // is how far the ring has come, how much is left of the first flare, and whether it counts.
+    float pulse = vLight.x, flare = vLight.y;
+    float ring = exp(-pow((d - mix(0.34, 0.80, 1.0 - pow(1.0 - pulse, 2.0))) * 34.0, 2.0)) * pow(1.0 - pulse, 1.5);
+    light = vLight.z * vec3(1.0, 0.10, 0.03) * ((0.30 + 0.35 * exp(-3.0 * pulse)) * exp(-7.0 * d * d) + 0.8 * ring);
+    light += flare * flare * vec3(1.4, 0.55, 0.22) * exp(-6.0 * d * d);
+    light += (1.0 - vLight.z) * vec3(0.05, 0.07, 0.16) * exp(-7.0 * d * d);
   } else if (vKind == BREATH) light = vLight * exp(-5.0 * d * d);
   else if (vKind == WHOLE) light = vec3(0.34, 0.95, 0.90) * uCalm * 0.62 * exp(-6.5 * d * d);
   else {

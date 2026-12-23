@@ -87,6 +87,8 @@ export type GameEvent =
   /** From the rules. */
   | { readonly kind: "round"; readonly phase: "ready" | "start" | "over"; readonly score: number; readonly best: number }
   | { readonly kind: "score"; readonly score: number; readonly gain: number; readonly at: Spot; readonly word: string | null; readonly why: Why }
+  /** From now on that hazard does harm. Before, since it was tossed, it breaks and nothing happens: no hand could stop for it yet. */
+  | { readonly kind: "awake"; readonly id: JellyId; readonly at: Spot }
   | { readonly kind: "combo"; readonly count: number; readonly at: Spot }
   /** 0 to 1: how full the meter is that ends in a rush without gravity. */
   | { readonly kind: "charge"; readonly level: number }
