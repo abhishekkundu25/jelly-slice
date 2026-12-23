@@ -1,5 +1,5 @@
 import { CAST, dress, FILLING } from "./cast.ts";
-import type { Command, GameEvent, JellyId, LiquidId, Rules, Spot } from "./contract.ts";
+import type { Command, GameEvent, JellyId, LiquidId, Rules, Spot, Why } from "./contract.ts";
 import { createDirector, heatAt, mix, paceAt, type Director, type Wave } from "./director.ts";
 import { fair } from "./fair.ts";
 import { at, fieldOf, pathOf, type Field, type Path } from "./field.ts";
@@ -14,7 +14,8 @@ type Cut = Extract<GameEvent, { kind: "cut" }>;
 interface Flyer {
   readonly id: JellyId;
   readonly wave: number;
-  readonly liquid: LiquidId | null;
+  /** What is in it, until a cut lets it out. */
+  liquid: LiquidId | null;
   path: Path;
   tossed: boolean;
   cuts: number;
@@ -93,13 +94,13 @@ export function createRules(keep?: Keep): Game {
     change = Math.abs(to - pace) / Math.max(over, 1e-6);
   }
 
-  function win(gain: number, spot: Spot, word: string | null): void {
+  function win(gain: number, spot: Spot, word: string | null, why: Why): void {
     tally.score += gain;
     if (!praised && best > 0 && tally.score > best && !word) {
       praised = true;
       word = WORDS.best;
     }
-    events.push({ kind: "score", score: tally.score, gain, at: spot, word });
+    events.push({ kind: "score", score: tally.score, gain, at: spot, word, why });
   }
 
   function setCharge(to: number): void {
@@ -118,10 +119,10 @@ export function createRules(keep?: Keep): Game {
     tally.line = Math.max(tally.line, count);
     if (pair >= 2) {
       if (hearts < HEARTS) giveHeart(spot);
-      win(paysFor(count) + (hearts < HEARTS ? 0 : POINTS.sweethearts), spot, WORDS.sweethearts);
+      win(paysFor(count) + (hearts < HEARTS ? 0 : POINTS.sweethearts), spot, WORDS.sweethearts, "line");
       return;
     }
-    win(paysFor(count), spot, count < 3 ? null : WORDS.lines[Math.min(count - 3, WORDS.lines.length - 1)]!);
+    win(paysFor(count), spot, count < 3 ? null : WORDS.lines[Math.min(count - 3, WORDS.lines.length - 1)]!, "line");
   }
 
   function giveHeart(spot: Spot): void {
@@ -161,6 +162,7 @@ export function createRules(keep?: Keep): Game {
     }
     const first = flyer.cuts === 0;
     flyer.cuts++;
+    pour(cut, flyer);
     if (flyer.cuts > POINTS.cuts) return;
 
     let gain: number, word: string | null = null;
@@ -188,8 +190,18 @@ export function createRules(keep?: Keep): Game {
       rush.cuts++;
       gain = (first ? gain : 0) + Math.min(rush.cuts, RUSH.longest);
     }
-    win(gain, cut.at, word);
+    win(gain, cut.at, word, "cut");
     if (kind === "star" && first) startRush(cut.at);
+  }
+
+  const isClean = ({ parts, whole }: Cut) => Math.min(...parts) >= CLEAN.share * whole;
+
+  /** The cut that opens the pocket fills the meter, also when it is not the first one. */
+  function pour(cut: Cut, flyer: Flyer): void {
+    if (!cut.spills || !flyer.liquid) return;
+    const gain = (isClean(cut) ? METER.clean : METER.rough) * (flyer.liquid === "honey" ? METER.honey : 1);
+    flyer.liquid = null;
+    setCharge(charge + gain * (rush ? METER.hanging : 1));
   }
 
   /** What only the first cut through a jelly does. Returns points for a clean one. */
@@ -201,13 +213,8 @@ export function createRules(keep?: Keep): Game {
       if (flyer.wave === waveId) lined += line.count === 2 ? 2 : 1;
       events.push({ kind: "combo", count: line.count, at: cut.at });
     }
-    const isClean = Math.min(...cut.parts) >= CLEAN.share * cut.whole;
-    clean = isClean ? clean + 1 : 0;
+    clean = isClean(cut) ? clean + 1 : 0;
     tally.clean = Math.max(tally.clean, clean);
-    if (flyer.liquid) {
-      const gain = (isClean ? METER.clean : METER.rough) * (flyer.liquid === "honey" ? METER.honey : 1);
-      setCharge(charge + gain * (rush ? METER.hanging : 1));
-    }
     return CLEAN.bonus * Math.min(clean, CLEAN.most);
   }
 
@@ -230,7 +237,7 @@ export function createRules(keep?: Keep): Game {
     commands.push({ kind: "gravity", on: false });
     setPace(RUSH.hush.pace, RUSH.hush.over);
     wakes = clock + RUSH.hush.hold;
-    if (caught.length > 1) win(paysFor(caught.length), spot, caught.length < RUSH.fullSky ? null : WORDS.fullSky);
+    if (caught.length > 1) win(paysFor(caught.length), spot, caught.length < RUSH.fullSky ? null : WORDS.fullSky, "catch");
   }
 
   function endRush(whole: boolean): void {
@@ -243,7 +250,7 @@ export function createRules(keep?: Keep): Game {
     if (whole && cuts >= RUSH.clearCuts && !wholes().length) {
       const full = hearts === HEARTS;
       if (!full) giveHeart(middle);
-      win(full ? RUSH.clearBonus : 0, middle, WORDS.clearSky);
+      win(full ? RUSH.clearBonus : 0, middle, WORDS.clearSky, "extra");
     }
     setPace(paceAt(progress), RUSH.hush.over);
     wakes = Infinity;

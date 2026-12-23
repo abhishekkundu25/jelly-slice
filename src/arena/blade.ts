@@ -23,8 +23,20 @@ export interface Slash {
   /** Where the line enters and leaves the target, at the start of the frame. */
   readonly from: Spot;
   readonly to: Spot;
+  /** From the way of the blade to that line. It is 0 unless the blade only went over the rim. */
+  readonly aside: Spot;
   /** Of the blade, in metres in a real second. */
   readonly speed: number;
+}
+
+/** What becomes of what the blade meets. */
+export interface Edge {
+  /** Makes a cut and returns the pieces, or null if there is none to be made. */
+  cut(slash: Slash): readonly Target[] | null;
+  /** The blade is over something that it does not cut yet, fast enough to do so. That is told again and again. */
+  touch(id: number, at: Spot, speed: number): void;
+  /** When it says no, the rest of the way waits for the next frame, in which all of it is seen from where the targets were. */
+  mayGoOn(): boolean;
 }
 
 /** What the blade has done near a target so far. All places are seen from the middle of that. */
@@ -96,12 +108,8 @@ export class Blade {
     return this.down || this.fresh.length > 0 || this.way.length > 1;
   }
 
-  /**
-   * Goes along the way since the last frame. `cut` makes a cut and returns the pieces, or null if there is none to be made.
-   * As soon as `mayGoOn` says no, the rest waits for the next frame, in which all of it is seen from where the targets have
-   * been then. `dt` is real time.
-   */
-  sweep(dt: number, all: Iterable<Target>, cut: (slash: Slash) => readonly Target[] | null, mayGoOn: () => boolean = () => true): void {
+  /** Goes along the way since the last frame. `dt` is real time. */
+  sweep(dt: number, all: Iterable<Target>, edge: Edge): void {
     if (!this.active) return;
     const { way, fresh } = this;
     this.measure(dt);
@@ -112,7 +120,7 @@ export class Blade {
     const targets = new Map(Array.from(all, (one) => [one.id, one]));
     for (const id of this.traces.keys()) if (!targets.has(id)) this.traces.delete(id);
     let done = 0;
-    while (done < way.length - 1 && this.follow(way[done]!, way[done + 1]!, targets, cut, mayGoOn)) done++;
+    while (done < way.length - 1 && this.follow(way[done]!, way[done + 1]!, targets, edge)) done++;
     this.way = way.slice(done).map((step) => ({ ...step, when: step.when - 1 })).filter(({ when }) => when > -TOO_LATE);
     if (this.active) return;
     this.way = [];
@@ -120,14 +128,14 @@ export class Blade {
   }
 
   /** Goes along one straight part of the way. Returns whether all of it is done. */
-  private follow(from: Step, to: Step, targets: Map<number, Target>, cut: (slash: Slash) => readonly Target[] | null, mayGoOn: () => boolean): boolean {
+  private follow(from: Step, to: Step, targets: Map<number, Target>, edge: Edge): boolean {
     // Those that it meets first come first.
     const met = [...targets.values()].map((target) => ({ target, along: alongOf(target, from, to) })).sort((a, b) => a.along - b.along);
     for (const { target } of met) {
-      const slash = this.pass(target, from, to);
+      const slash = this.pass(target, from, to, edge);
       if (!slash) continue;
-      if (!mayGoOn()) return false;
-      const pieces = cut(slash);
+      if (!edge.mayGoOn()) return false;
+      const pieces = edge.cut(slash);
       if (!pieces) continue;
       targets.delete(target.id);
       this.traces.delete(target.id);
@@ -153,7 +161,7 @@ export class Blade {
   }
 
   /** Follows the blade past one target. */
-  private pass(target: Target, from: Step, to: Step): Slash | null {
+  private pass(target: Target, from: Step, to: Step, edge: Edge): Slash | null {
     const a = seen(target, from), b = seen(target, to), wide = target.reach + NEAR_MISS;
     let trace = this.traces.get(target.id);
     if (distanceTo(a, b) > wide) {
@@ -175,9 +183,12 @@ export class Blade {
     const line = lineThrough(target, trace, b, trace.own ? -THINNEST : target.shy ? 0 : NEAR_MISS);
     if (!line) return null;
     const { near, far, long } = line, wideAcross = far - near, share = (reach: number) => (Math.min(reach, far) - Math.max(0, near)) / wideAcross;
-    if (share(long) < ENOUGH || (long < far && share(long + speed * AHEAD) < SOON)) return null;
+    if (share(long) < ENOUGH || (long < far && share(long + speed * AHEAD) < SOON)) {
+      if (share(long) > 0) edge.touch(target.id, { x: to.x, y: to.y }, speed);
+      return null;
+    }
     const { x, y } = target, spot = (t: number): Spot => ({ x: x + line.x + line.ux * t, y: y + line.y + line.uy * t });
-    return { id: target.id, from: spot(near), to: spot(far), speed };
+    return { id: target.id, from: spot(near), to: spot(far), aside: { x: line.x - trace.x, y: line.y - trace.y }, speed };
   }
 }
 

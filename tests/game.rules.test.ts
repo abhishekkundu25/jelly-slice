@@ -45,12 +45,12 @@ function table(mode = "main", seed = 5, game: Game = createRules()) {
       }
       throw new Error("It never came");
     },
-    cut(tosses: readonly Toss[], share = 0.5, y = 0) {
+    cut(tosses: readonly Toss[], share = 0.5, y = 0, spills = true) {
       stroke++;
       heard.push({ kind: "stroke", time, stroke, phase: "start", at: { x: 0, y } });
       for (const toss of tosses) {
         if (air.includes(toss)) air.splice(air.indexOf(toss), 1);
-        heard.push({ kind: "cut", time, id: toss.id, stroke, at: { x: 0, y }, speed: 20, whole: 1, parts: [share, 1 - share], depth: 1, liquid: toss.liquid, flavour: toss.flavour, hazard: toss.hazard });
+        heard.push({ kind: "cut", time, id: toss.id, stroke, at: { x: 0, y }, speed: 20, whole: 1, parts: [share, 1 - share], depth: 1, liquid: toss.liquid, flavour: toss.flavour, hazard: toss.hazard, spills: spills && toss.liquid !== null, nick: { x: 0, y } });
       }
       heard.push({ kind: "stroke", time, stroke, phase: "end", at: { x: 0, y } });
     },
@@ -290,4 +290,19 @@ it("fills the meter by what is in the jellies", () => {
   round.cut([filled]);
   round.wait(0.05);
   expect(round.all("charge").at(-1)!.level).toBeGreaterThan(METER.start);
+});
+
+it("fills the meter with what runs out, once, by whichever cut opens the pocket", () => {
+  const round = table(), filled = round.until((toss) => toss.liquid === "cherry" && ordinary(toss)), level = () => round.all("charge").at(-1)!.level;
+  const before = level();
+  round.cut([filled], 0.1, 0, false);
+  round.wait(0.05);
+  expect(level()).toBe(before);
+  round.cut([filled], 0.3);
+  round.wait(0.05);
+  expect(level()).toBeCloseTo(before + METER.rough, 6);
+  round.cut([filled], 0.3);
+  round.wait(0.05);
+  expect(level()).toBeCloseTo(before + METER.rough, 6);
+  expect(round.all("score").every(({ why }) => why === "cut" || why === "line")).toBe(true);
 });

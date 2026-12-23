@@ -18,7 +18,7 @@ export function script(name: string) {
     const first = whole * (0.18 + r() * 0.4);
     const speed = 5 + 38 * r();
     add(time, { kind: "cut", time, id, stroke, at, speed, whole, parts: [first, whole - first],
-      depth, liquid, flavour: "", hazard });
+      depth, liquid, flavour: "", hazard, spills: liquid !== null, nick: at });
     if (name === "round") {
       add(time, { kind: "splash", time, at, liquid, strength: whole * speed / touch.fast });
       if (liquid) add(time + 0.042, { kind: "gush", time: time + 0.042, at, liquid, strength: 0.6 + 0.4 * r() });
@@ -88,7 +88,7 @@ export function script(name: string) {
     add(39, { kind: "heart", left: 3, at: spot(0) });
     add(39, { kind: "rush", phase: "end", seconds: 0 });
     add(46.1, { kind: "miss", left: 2, at: spot(-0.85) });
-    add(49.5, { kind: "score", score: 660, gain: 35, word: null, at: spot(1.1) });
+    add(49.5, { kind: "score", score: 660, gain: 35, word: null, at: spot(1.1), why: "cut" });
     add(52.4, { kind: "miss", left: 1, at: spot(1.5) });
     add(56.1, { kind: "miss", left: 0, at: spot(1) });
     add(56.1, over);

@@ -16,7 +16,7 @@ const at = { x: -0.8, y: 1 };
 const start = { kind: "round", phase: "start", score: 0, best: 42 } as const;
 const cut = (time: number, stroke: number) => ({
   kind: "cut", time, id: 2, stroke, at, speed: 12, whole: 0.5, parts: [0.2, 0.3],
-  depth: 2, liquid: "cherry", flavour: "", hazard: false,
+  depth: 2, liquid: "cherry", flavour: "", hazard: false, spills: true, nick: at,
 } as const);
 
 it("puts the snap at the hand and only moves the note within five ms", () => {
@@ -121,7 +121,7 @@ it("announces a record once, and a returned heart separately", () => {
   const { score, notes } = setup();
   score.hear([start], 0);
   for (const value of [42, 45, 54]) {
-    score.hear([{ kind: "score", score: value, gain: 3, word: null, at }], 1);
+    score.hear([{ kind: "score", score: value, gain: 3, word: null, at, why: "cut" }], 1);
   }
   expect(notes()).toHaveLength(pulse.record.length);
   score.hear([{ kind: "heart", left: 3, at }], 2);

@@ -83,6 +83,8 @@ export class JellyArena implements Arena {
   /** Seconds until the blow of the gravity that came back is over. */
   private banged = 0;
   private strokes = 0;
+  /** Jellies that the stroke has touched or cut. */
+  private readonly touched = new Set<JellyId>();
   private rehearsing = false;
   /** Seconds for which liquid was too late, less those in which it was not. */
   private lateness = 0;
@@ -151,6 +153,7 @@ export class JellyArena implements Arena {
     if (phase === "move") return blade.move(at);
     if (phase === "start") {
       this.strokes++;
+      this.touched.clear();
       this.bladeBeat = 0;
       blade.start(at);
     } else {
@@ -219,7 +222,9 @@ export class JellyArena implements Arena {
         const spent = performance.now() - start;
         return made++ === 0 || (spent * made) / (made - 1) < this.cutTime;
       };
-      blade.sweep(wait, Array.from(this.pieces.values(), (piece) => this.targetOf(piece, dt)), (slash) => this.cut(slash, dt), mayGoOn);
+      blade.sweep(wait, Array.from(this.pieces.values(), (piece) => this.targetOf(piece, dt)), {
+        cut: (slash) => this.cut(slash, dt), touch: (id, at, speed) => this.touch(id, at, speed), mayGoOn,
+      });
       this.tellBlade(wait);
     }
     if (dt > 0) this.move(dt);
@@ -364,7 +369,7 @@ export class JellyArena implements Arena {
     };
   }
 
-  private cut({ id, from, to, speed }: Slash, dt: number): readonly Target[] | null {
+  private cut({ id, from, to, aside, speed }: Slash, dt: number): readonly Target[] | null {
     const piece = this.pieces.get(id)!, { state, jelly, share, mould } = piece, { toss, filling } = jelly;
     const full = this.pieces.size >= feel.MOST_PIECES;
     // Of a hazard only the first cut counts.
@@ -380,13 +385,14 @@ export class JellyArena implements Arena {
     const whole = poseOf(state), states = this.flight.split(id, result);
     if (!states) return null;
     const sides = sidesOf(whole, plane, states.map(poseOf));
-    this.liquids.split(id, whole, states, sides);
+    const spills = this.liquids.split(id, whole, states, sides) && liquid !== null;
     this.scene.removeBody(id);
     this.pieces.delete(id);
 
     const parts: [number, number] = [0, 0], shares = states.map(({ shape }) => (share * shape.volume) / state.shape.volume);
     result.pieces.forEach(({ side }, i) => (parts[side > 0 ? 0 : 1] += shares[i]!));
     jelly.cuts++;
+    this.touched.add(toss.id);
     jelly.pieces += states.length - 1;
     const made = states.map((part, i): Piece => {
       const { side } = result.pieces[i]!;
@@ -396,13 +402,21 @@ export class JellyArena implements Arena {
       this.show(one);
       return one;
     });
-    const at = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    const nick = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, at = { x: nick.x - aside.x, y: nick.y - aside.y };
     const { time, strokes: stroke } = this;
     this.events.push(
-      { kind: "cut", time, id: toss.id, stroke, at, speed, whole: share, parts, depth: jelly.cuts, liquid, flavour: toss.flavour, hazard: toss.hazard },
+      { kind: "cut", time, id: toss.id, stroke, at, speed, whole: share, parts, depth: jelly.cuts, liquid, flavour: toss.flavour, hazard: toss.hazard, spills, nick },
       { kind: "splash", time, at: to, liquid, strength: clamp((share * toss.size ** 2 * speed) / feel.BLADE_FASTEST, 0, 1) },
     );
     return made.map((one) => this.targetOf(one, dt));
+  }
+
+  /** Tells of the first time that a stroke comes over a jelly, if it has not cut that yet. */
+  private touch(id: number, at: Spot, speed: number): void {
+    const { toss } = this.pieces.get(id)!.jelly;
+    if (this.touched.has(toss.id)) return;
+    this.touched.add(toss.id);
+    this.events.push({ kind: "touch", time: this.time, id: toss.id, at, speed });
   }
 
   /** Drives a part away from the cut and along with the blade, what is near the cut most of all. */

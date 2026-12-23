@@ -21,7 +21,7 @@ function open(): { show: Show; mood: Mood; lights: Lights; sparks: () => number 
   return { show: new Show({ mood, lights, half } as unknown as Sky), mood, lights, sparks: () => many };
 }
 
-const cut = { kind: "cut", time: 0, id: 1, stroke: 1, at: { x: 1, y: 1 }, speed: 30, whole: 1, parts: [0.5, 0.5], depth: 1, liquid: "honey", flavour: "lime", hazard: false } satisfies GameEvent;
+const cut = { kind: "cut", time: 0, id: 1, stroke: 1, at: { x: 1, y: 1 }, speed: 30, whole: 1, parts: [0.5, 0.5], depth: 1, liquid: "honey", flavour: "lime", hazard: false, spills: true, nick: { x: 1, y: 1 } } satisfies GameEvent;
 
 describe("the trail of the blade", () => {
   test("reaches the finger in the same frame, and is sharp there", () => {
