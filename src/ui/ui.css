@@ -529,8 +529,23 @@
 .card .now {
   height: calc(214 * var(--s));
 }
+/* In play it is named below the score, where nobody has to look. */
+#ui .praise {
+  left: var(--left);
+  top: calc(var(--top) + 62px * var(--k));
+  max-width: 46vw;
+  opacity: 0;
+  color: #ffd166;
+  font-size: calc(17px * var(--k));
+  line-height: 1.2;
+  text-shadow: 0 1px 6px rgb(6 3 16 / 0.8);
+  will-change: transform, opacity;
+}
+.over .praise {
+  visibility: hidden;
+}
 /* A feat is one bead more on the title. */
-.card .feat::before {
+#ui .feat::before {
   content: "";
   display: inline-block;
   width: 0.55em;
@@ -586,6 +601,8 @@
   color: var(--soft);
 }
 .card .told {
+  max-width: 88%;
+  text-wrap: balance;
   margin-top: 1.6vh;
   font-size: calc(20px * var(--k));
 }
@@ -597,6 +614,9 @@
   margin-top: 0.7vh;
   font-size: calc(16px * var(--k));
   color: var(--soft);
+}
+[data-shape="wide"] .card {
+  top: 9vh;
 }
 [data-shape="low"] .card {
   right: 42%;

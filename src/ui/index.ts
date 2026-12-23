@@ -1,6 +1,6 @@
 /** Everything on the page but the jelly. It only listens, and says when somebody presses something. */
 import type { GameEvent, Spot } from "../game/contract";
-import { Card, wordsOf, type Result } from "./card";
+import { capital, Card, wordsOf, type Result } from "./card";
 import { add } from "./dom";
 import { TIMES, type Mode } from "./flow";
 import { Hud } from "./hud";
@@ -42,6 +42,8 @@ export interface Ui {
   invite(name: boolean, best: string, day: DayOffer | null, steps: number): void;
   /** It was cut. */
   leave(): void;
+  /** A small feat was done, a moment ago. */
+  praise(feat: string): void;
   /** The last heart was lost there. */
   hold(at: Spot): void;
   /** Shows the end of a round. Returns in how many seconds its number stands still. */
@@ -58,6 +60,9 @@ export interface Ui {
 
 /** What was lost beyond the rim of the picture is shown so many pixels inside of it. */
 const EDGE = 46;
+
+/** Milliseconds for which a feat is named in play. */
+const PRAISE = 2600;
 
 const GEAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7M17 7h3M4 17h3M13 17h7"/><circle cx="14" cy="7" r="2.6"/><circle cx="10" cy="17" r="2.6"/></svg>`;
 const BARS = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6v12M15.5 6v12"/></svg>`;
@@ -82,6 +87,9 @@ export function createUi(root: HTMLElement, settings: Settings, half: () => Spot
   const today = add(root, "today", "button", "<b></b><span></span>");
   today.type = "button";
   today.onclick = () => hooks.onStart("daily");
+
+  const feat = add(root, "praise feat");
+  feat.setAttribute("aria-hidden", "true");
 
   const count = add(root, "count");
   count.setAttribute("aria-hidden", "true");
@@ -178,6 +186,11 @@ export function createUi(root: HTMLElement, settings: Settings, half: () => Spot
         });
         play(letter, frames, { duration: isCalm() ? 200 : 760, delay: ((i * 5) % 7) * 18, fill: "both" });
       });
+    },
+    praise(text) {
+      feat.textContent = capital(text);
+      const still = isCalm() ? "none" : "translateX(-24px)";
+      play(feat, [{ opacity: 0, transform: still }, { opacity: 1, transform: "none", offset: 0.08, easing: "linear" }, { opacity: 1, transform: "none", offset: 0.85 }, { opacity: 0, transform: "none" }], { duration: PRAISE });
     },
     hold(at) {
       // Around the heart that breaks there, see Hud.lose.
