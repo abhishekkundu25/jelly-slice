@@ -35,3 +35,7 @@ export const rolled: Lay = (_, y, z, __, ___, out) => {
   out[0] = up, out[1] = far(up, z), out[2] = z;
 };
 
+/** Straight up as they are, but bent into a windmill: the shader winds the bands around the middle, and they lag behind on the way out. */
+export const windmill: Lay = (x, _, z, __, ___, out) => {
+  out[0] = x, out[1] = far(x, z), out[2] = z;
+};
