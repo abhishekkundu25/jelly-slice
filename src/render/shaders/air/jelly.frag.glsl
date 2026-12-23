@@ -17,6 +17,7 @@ uniform vec3 uRayX;
 uniform vec3 uRayY;
 uniform float uFocusZ;
 uniform float uClock;
+uniform float uCalm;
 uniform float uPulse; // of the hazards, 0 to 1
 uniform bool uFine; // whether there is time for what is small
 uniform vec4 uTexture[MEDIA]; // haze, bubbles, anisotropy, how much stronger drops are coloured
@@ -27,6 +28,7 @@ const int DROP = 3;
 // Jelly is small here, so it is dyed more than on a table, and less around a liquid, so that this shows.
 const float STRENGTH = 1.5, CLEAR_STRENGTH = 1.05;
 const float NOTHING = 50.0;
+const vec3 MILK = vec3(0.80, 0.755, 0.745);
 
 float fresnel(float cosI, float eta) {
   float g = eta * eta - 1.0 + cosI * cosI;
@@ -362,7 +364,8 @@ void main() {
       float reflectance = fresnel(-dot(normal, view), IOR);
       vec3 reflection = min(mirrored(reflect(view, normal), max(kind == 1 ? 0.0 : 0.6, log2(max(turn, 1e-5) * 420.0))), vec3(16.0));
       // A flat face would show the window as a white sheet, so there it only adds a sheen.
-      if (kind == 1) reflection *= min(1.0, 0.16 / (reflectance * luminance(reflection) + 1e-3));
+      float flatness = kind == 1 ? 1.0 : 1.0 - smoothstep(0.001, 0.005, turn);
+      reflection *= mix(1.0, min(1.0, 0.16 / (reflectance * luminance(reflection) + 1e-3)), flatness);
 
       vec3 inward = refract(view, normal, 1.0 / IOR);
       Hit hit = traceInside(point, inward, straight, min(straight * 1.8 + 0.5, 3.6));
@@ -388,8 +391,8 @@ void main() {
         through = exp(-extinction * (hit.way + skin));
       }
 
-      // Milk gives back so much light that it would have no shape.
-      scattered /= 1.0 + 0.58 * luminance(scattered);
+      // Milk gives back so much light that it would have no shape, so it only comes near to white.
+      if (milk > 0.0) scattered = mix(scattered, MILK * (1.0 - exp(-scattered / MILK)), milk);
 
       float blur = uTexture[flavour].x * (0.6 + 1.6 * hit.way), inner = fresnel(max(dot(inward, hit.normal), 0.0), 1.0 / IOR);
       vec3 leaving = refract(inward, -hit.normal, IOR);
@@ -432,8 +435,13 @@ void main() {
         float glint = pow(max(1.0 - 2.2 * length(fract(grid) - 0.3 - 0.4 * spark), 0.0), 2.0) * pow(0.5 + 0.5 * sin(uClock * 5.0 + 40.0 * spark.x), 6.0);
         light += exp(-0.8 * own.absorb) * (0.34 + 0.10 * sin(uClock * 4.0)) + 9.0 * glint;
       }
-      light = light * (1.0 - reflectance) + reflection * reflectance;
+      light = light * (1.0 - reflectance) + reflection * reflectance + tipOn(point, normal, view);
     }
+  }
+  if (uCalm > 0.0 && kind != DROP) {
+    // Weightless, the pieces lose their light and take on the colour of the sky, and what is whole has more of it.
+    float life = clamp(2.0 * length(texelFetch(uFrontNormal, texel, 0).xyz) - 1.0, 0.0, 1.0), cold = uCalm * (1.0 - smoothstep(0.0, 0.95, life));
+    light = mix(light, 0.17 * light + 0.30 * min(luminance(light), 1.2) * vec3(0.24, 0.72, 0.86), cold) * (1.0 + 0.40 * uCalm * step(0.99, life));
   }
   light = max(light, 0.0);
 #ifdef BEHIND

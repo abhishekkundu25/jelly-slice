@@ -19,3 +19,11 @@ vec3 lampsAt(vec3 p) {
     }
   return sum;
 }
+
+// The light of the tip on the skin of a jelly: it mirrors in it, and where the blade has just come over it, it shines.
+vec3 tipOn(vec3 p, vec3 normal, vec3 view) {
+  if (!uGlowing) return vec3(0.0);
+  vec3 to = uGlowAt[0] - p, touched = uGlowAt[LAMPS - 1] - p;
+  float shine = pow(max(dot(normal, normalize(normalize(to) - view)), 0.0), 60.0) / (0.4 + dot(to, to));
+  return 1.6 * uGlow[0] * shine + uGlow[LAMPS - 1] * exp(-9.0 * dot(touched.xy, touched.xy));
+}

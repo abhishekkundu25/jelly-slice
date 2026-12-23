@@ -30,8 +30,8 @@ export const FLASH = 0.083, BREATH = 0.34;
 /** Drops in a cut, by how much is cut. */
 export const BEADS = { least: 5, most: 13, fall: 11 } as const;
 /** The two lights that run out of a clean cut, and the stars at its ends. */
-export const CLEAN = { size: 0.072, fast: 17, life: 0.42, star: 0.62, stays: 0.2 } as const;
+export const CLEAN = { size: 0.072, fast: 17, life: 0.42, star: 0.8, stays: 0.24 } as const;
 /** When the blade comes over a jelly. */
-export const TOUCH = { size: 0.3, life: 0.13, lamp: 0.5 } as const;
+export const TOUCH = { size: 0.34, life: 0.15, lamp: 0.42 } as const;
 /** From so far on, the blade and the cut are joined by an arc, for so long. */
 export const NICK = { far: 0.14, life: 0.066 } as const;

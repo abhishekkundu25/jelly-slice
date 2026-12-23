@@ -1,5 +1,5 @@
 import type { GameEvent, LiquidId, Spot } from "../game/contract";
-import { COMBO, HEARTS, POINTS, SIZE, WORDS } from "../game/tuning";
+import { HEARTS, POINTS, SIZE, WORDS } from "../game/tuning";
 import { Digits } from "./digits";
 import { add } from "./dom";
 import { isCalm, jellyAt, play, spring, thud } from "./motion";
@@ -8,8 +8,15 @@ import { CRACK, HEART, STAR } from "./shapes";
 
 /** Drops of each liquid, as they look with light behind them. */
 const DROPS: Record<LiquidId, string> = { cherry: "#ff3560", honey: "#ffb52e", raspberry: "#3f9dff" };
-/** How long drops fly to the meter, which rises when they get there. */
-const POUR = 420;
+/**
+ * How long drops fly to the meter, which rises when they get there, and when they start. Before that the liquid hangs
+ * between the halves, and nobody should look at anything else.
+ */
+const POUR = 420, POUR_AFTER = 100;
+/** The liquid in the air goes with the blade by this part of its speed, and falls so many metres, until one has read a number. */
+const DRAWN = 0.022, FALLS = 0.5;
+/** How long a heart takes to break. */
+const BREAKS = 500;
 /** Seconds in which a heart comes back. */
 const COMES = 0.8;
 /** By how much the slow start of weightless makes it longer. */
@@ -23,7 +30,8 @@ const LINE_LASTS = 0.7;
 /** Words are smaller where the picture is narrow. */
 const sized = (size: number): number => size * Math.min(1, Math.max(0.8, innerWidth / 520));
 
-const lineWords: readonly string[] = [...WORDS.lines, WORDS.sweethearts];
+/** For what the star has caught, when that is not enough for a word of its own. */
+const CAUGHT = "Caught";
 
 /** Score, hearts, the meter, and what pops up at a cut. */
 export class Hud {
@@ -52,7 +60,7 @@ export class Hud {
   private lost = 0;
   private clock = 0;
   /** The line of jellies that is being cut. */
-  private line: { count: number; pop: Pop; at: Spot; until: number } | null = null;
+  private line: { count: number; pop: Pop; site: Site; until: number } | null = null;
   /** How large each jelly in the air is, in metres. */
   private readonly sizes = new Map<number, number>();
   /** Where the blade was last, and where it goes, one long. */
@@ -100,7 +108,7 @@ export class Hud {
   }
 
   warmUp(): void {
-    this.pops.warmUp([...lineWords, ...Object.values(WORDS).flat(), "0123456789+×"]);
+    this.pops.warmUp([CAUGHT, ...Object.values(WORDS).flat(), "0123456789+×"]);
   }
 
   private pointOf({ x, y }: Spot): Point {
@@ -131,7 +139,7 @@ export class Hud {
   }
 
   hear(events: readonly GameEvent[]): void {
-    let clear = 0, wasCut: Extract<GameEvent, { kind: "cut" }> | null = null;
+    let site: Site | null = null, wasCut: Extract<GameEvent, { kind: "cut" }> | null = null;
     for (const event of events) {
       switch (event.kind) {
         case "tossed":
@@ -147,17 +155,17 @@ export class Hud {
         case "cut":
           this.follow(event.at, false);
           wasCut = event;
-          clear = this.clearOf(event.id, event.whole);
+          site = this.site(event.nick, this.clearOf(event.id, event.whole), event.speed);
           if (this.floating && !event.hazard && event.depth <= POINTS.cuts) this.count(++this.skyCuts);
           break;
         case "round":
           if (event.phase === "ready") this.reset();
           break;
         case "score":
-          this.gain(event.score, event.gain, event.word, event.at, clear);
+          this.gain(event, site ?? this.site(event.at, this.clearOf(-1, 1)));
           break;
         case "combo":
-          this.combo(event.count, event.at, clear);
+          this.combo(event.count, site ?? this.site(event.at, this.clearOf(-1, 1)));
           break;
         case "charge":
           this.fill(event.level, wasCut);
@@ -190,8 +198,9 @@ export class Hud {
     this.blade = at;
   }
 
-  private site(at: Spot, clear: number): Site {
-    return { at: this.pointOf(at), clear, way: this.way, top: this.top };
+  private site(at: Spot, clear: number, speed = 0): Site {
+    const metre = innerHeight / (2 * this.half().y), { way, top } = this, drawn = DRAWN * speed * metre;
+    return { at: this.pointOf(at), clear, way, top, flow: { x: way.x * drawn, y: way.y * drawn + (this.floating ? 0 : FALLS * metre) } };
   }
 
   /** As it is before a round. */
@@ -209,37 +218,38 @@ export class Hud {
     this.setHearts(HEARTS);
   }
 
-  private gain(score: number, gain: number, word: string | null, at: Spot, clear: number): void {
+  private gain({ score, gain, word, why }: Extract<GameEvent, { kind: "score" }>, site: Site): void {
     this.score.set(score);
     if (gain > 0) play(this.score.root, isCalm() ? [] : thud(Math.min(0.3, 0.05 + gain / 400)), { duration: 420 });
-    const line = this.line, paid = line && gain === COMBO.pays[Math.min(line.count - 2, COMBO.pays.length - 1)];
-    if (line && (paid || (word && lineWords.includes(word)))) {
-      this.line = null;
-      const lines: Line[] = [{ text: word ?? `×${line.count}`, size: sized(word ? 0.34 : 0.4), tone: word ? "word" : "combo" }, { text: `+${gain}`, size: 0.21, tone: "gain" }];
-      this.pops.show(lines, this.site(line.at, clear || this.clearOf(-1, 1)), word ? 1150 : 800, line.pop);
-    } else if (word) {
-      const lines: Line[] = [{ text: word, size: sized(0.34), tone: "word" }];
+    const line = this.line, told = (text: string, size: number, tone: "word" | "combo"): Line[] => {
+      const lines: Line[] = [{ text, size: sized(size), tone }];
       if (gain) lines.push({ text: `+${gain}`, size: 0.21, tone: "gain" });
-      this.pops.show(lines, this.site(at, clear), 1050);
-      // In a line only the line counts.
-    } else if (gain > TELL && !this.floating && !line) this.pops.show([{ text: `+${gain}`, size: 0.2, tone: "gain" }], this.site(at, clear), 620);
+      return lines;
+    };
+    if (why === "line" && line) {
+      this.line = null;
+      this.pops.show(told(word ?? `×${line.count}`, word ? 0.34 : 0.4, word ? "word" : "combo"), line.site, word ? 1150 : 800, line.pop);
+    } else if (why === "catch") this.pops.show(told(word ?? CAUGHT, 0.34, "word"), site, 1150);
+    else if (word) this.pops.show(told(word, 0.34, "word"), site, 1050);
+    // In a line only the line counts.
+    else if (gain > TELL && !this.floating && !line) this.pops.show([{ text: `+${gain}`, size: 0.2, tone: "gain" }], site, 620);
   }
 
-  private combo(count: number, at: Spot, clear: number): void {
+  private combo(count: number, site: Site): void {
     const again = this.line?.pop ?? null;
     // It grows with the line, up to where it would be in the way.
-    const pop = this.pops.show([{ text: `×${count}`, size: sized(Math.min(0.62, 0.3 + 0.06 * count)), tone: "combo" }], this.site(at, clear), 750, again);
-    this.line = { count, pop, at, until: this.clock + LINE_LASTS };
+    const pop = this.pops.show([{ text: `×${count}`, size: sized(Math.min(0.62, 0.3 + 0.06 * count)), tone: "combo" }], site, 750, again);
+    this.line = { count, pop, site, until: this.clock + LINE_LASTS };
   }
 
   /** What was in the jelly flies to the star, and the star fills when it is there. */
-  private fill(level: number, cut: { at: Spot; liquid: LiquidId | null } | null): void {
+  private fill(level: number, cut: { nick: Spot; liquid: LiquidId | null } | null): void {
     const rose = level > this.charge;
     this.charge = level;
     if (!rose || !cut?.liquid) return void (this.floating || this.show(level, 0));
     const drops = this.drops[this.poured++ % POURS]!;
-    this.pops.pour(this.pointOf(cut.at), this.starAt, DROPS[cut.liquid], drops, POUR);
-    this.after(POUR / 1000, () => {
+    this.pops.pour(this.pointOf(cut.nick), this.starAt, DROPS[cut.liquid], drops, POUR, POUR_AFTER);
+    this.after((POUR_AFTER + POUR) / 1000, () => {
       if (!isCalm()) play(this.star, thud(0.22), { duration: 620 });
       if (!this.floating) this.show(level, 650);
     });
@@ -300,9 +310,10 @@ export class Hud {
     // Where it was lost, one sees what it was.
     const { x, y } = this.pointOf(at), edge = 46, loss = this.losses[this.lost++ % this.losses.length]!;
     const px = Math.min(innerWidth - edge, Math.max(edge, x)), py = Math.min(innerHeight - edge, Math.max(this.top + edge, y));
-    play(loss, spring((p) => ({ transform: `translate(${px}px, ${py}px) scale(${0.3 + 1.5 * p})` }), 1.3), { duration: 420, fill: "forwards", id: "place" });
-    play(loss, [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: 1000, id: "fade" });
-    this.split(loss, 260, 700);
+    // It is as large as it gets at once and breaks. One that grows looks like a gift.
+    const place = (size: number): Keyframe => ({ transform: `translate(${px}px, ${py}px) scale(${size})`, opacity: 1 });
+    play(loss, [place(2.3), { ...place(1.9), offset: 0.3 }, place(1.9)], { duration: BREAKS, id: "place" });
+    this.split(loss, BREAKS);
   }
 
   /** A heart that comes back flies to its place. */
@@ -326,7 +337,7 @@ export class Hud {
 
   private setHearts(left: number): void {
     this.hearts.forEach((heart, i) => {
-      if (i >= left && i < this.left) this.split(heart, 0, 620);
+      if (i >= left && i < this.left) this.split(heart, BREAKS);
       else if (i < left && i >= this.left) {
         for (const part of heart.querySelectorAll(".one, .two")) part.getAnimations().forEach((one) => one.cancel());
         play(heart, spring((p) => ({ transform: `scale(${p})` })), { duration: 700 });
@@ -337,13 +348,14 @@ export class Hud {
   }
 
   /** Two halves that fall apart. */
-  private split(heart: Element, delay: number, duration: number): void {
+  private split(heart: Element, duration: number): void {
     for (const [name, side] of [["one", -1], ["two", 1]] as const) {
       const frames = Array.from({ length: 13 }, (_, i): Keyframe => {
-        const t = i / 12;
-        return { transform: isCalm() ? "none" : `translate(${side * 30 * t}%, ${-60 * t + 190 * t * t}%) rotate(${side * 50 * t}deg)`, opacity: 1 - t ** 3 };
+        // There is a gap from the first picture on.
+        const t = i / 12, apart = 9 + 32 * t;
+        return { transform: isCalm() ? "none" : `translate(${side * apart}%, ${-50 * t + 190 * t * t}%) rotate(${side * (8 + 46 * t)}deg)`, opacity: 1 - t ** 3 };
       });
-      play(heart.querySelector(`.${name}`)!, frames, { duration, delay, fill: "forwards" });
+      play(heart.querySelector(`.${name}`)!, frames, { duration, fill: "forwards" });
     }
   }
 }

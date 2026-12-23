@@ -15,7 +15,7 @@ import { Governor } from "../app/governor";
 import mediumChunk from "./shaders/medium.glsl?raw";
 import coreChunk from "./shaders/core.glsl?raw";
 import pocketsChunk from "./shaders/pockets.glsl?raw";
-import surfaceVertex from "./shaders/surface.vert.glsl?raw";
+import surfaceVertex from "./shaders/air/surface.vert.glsl?raw";
 import surfaceFragment from "./shaders/air/surface.frag.glsl?raw";
 import roomFragment from "./shaders/air/room.frag.glsl?raw";
 import mistFragment from "./shaders/air/mist.frag.glsl?raw";
@@ -52,7 +52,7 @@ export interface Mood {
   readonly streak: THREE.Vector2;
   /** Light thrown into the mist. */
   readonly lit: THREE.Color;
-  /** Small lights that jelly catches. */
+  /** Small lights that jelly catches: the tip of the blade, the last cut, and what the blade has just come over. */
   readonly lamps: readonly { readonly at: THREE.Vector3; readonly color: THREE.Color }[];
   /** Soft light behind the jelly, for a moment. */
   readonly breaths: readonly { readonly at: THREE.Vector2; reach: number; readonly color: THREE.Color }[];
@@ -86,30 +86,36 @@ interface Detail {
   readonly scale: number;
   /** Seeds, bubbles and the exact way of a ray. */
   readonly fine: boolean;
+  /** Whether jelly behind jelly is drawn. It takes half of the triangles, which cost the same at every scale. */
+  readonly deep: boolean;
   /** Whether the surface of liquid has fewer triangles. */
   readonly coarse: boolean;
 }
 
 /** From best looking to fastest. */
 const DETAILS: readonly Detail[] = [
-  { scale: 1, fine: true, coarse: false },
-  { scale: 0.8, fine: true, coarse: false },
-  { scale: 0.66, fine: false, coarse: false },
-  { scale: 0.52, fine: false, coarse: true },
-  { scale: 0.42, fine: false, coarse: true },
+  { scale: 1, fine: true, deep: true, coarse: false },
+  { scale: 0.8, fine: true, deep: true, coarse: false },
+  { scale: 0.66, fine: false, deep: true, coarse: false },
+  { scale: 0.52, fine: false, deep: false, coarse: true },
+  { scale: 0.42, fine: false, deep: false, coarse: true },
 ];
 /** Seconds of late frames until the picture gets simpler. Nobody may play a jerky game for longer. */
 const PATIENCE = 0.6;
 /** More pixels than this for each one of the page cannot be seen while things fly. */
 const MOST_RATIO = 2;
 const MOST_PIXELS = 4.2e6;
-const LAMPS = 3, BREATHS = 3, HALOS = 10, STARS = 170;
+const LAMPS = 3, BREATHS = 3, HALOS = 14, STARS = 170;
 /** Of light behind what is special, see halo.frag.glsl. */
-const Halo = { Hazard: 0, Star: 1, Gold: 2, Heart: 3, Breath: 4 } as const;
+const Halo = { Hazard: 0, Star: 1, Gold: 2, Heart: 3, Breath: 4, Whole: 5 } as const;
 /** How far it shines, in radii. */
 const HALO_REACH = 2.6;
 /** For all jelly at once, so that no buffer has to grow while somebody plays. */
 const ROOM = { vertices: 90_000, indices: 540_000 };
+/** Weightless, a piece keeps its colour for a moment and then loses it over so many seconds, in steps, because each has to be sent. */
+const COOLS = { after: 0.45, over: 1.1, steps: 6 } as const;
+/** The life of a fresh piece. 1 is for what is whole. */
+const PIECE = 0.95;
 const NOTHING_IN_FRONT = 100;
 /** What is seen from the eye across the picture, and at least so much from side to side. */
 const VERTICAL_FOV = 28, MIN_HORIZONTAL_TANGENT = 0.225;
@@ -123,6 +129,10 @@ interface Body {
   readonly normal: Float32Array;
   /** What light stands behind it, or -1. */
   readonly halo: number;
+  /** For each vertex how much life is in it, see COOLS. Null for what is whole. */
+  readonly life: Float32Array | null;
+  /** Seconds for which it has been a piece without weight. */
+  age: number;
 }
 
 /** Everything that shines or must not be touched has a light behind it. */
@@ -131,7 +141,7 @@ function haloOf({ hazard, flavour, mould }: Look, isWhole: boolean): number {
   if (hazard) return Halo.Hazard;
   if (flavour.id === "rainbow") return Halo.Star;
   if (flavour.id === "sunset") return Halo.Gold;
-  return mould === "heart" ? Halo.Heart : -1;
+  return mould === "heart" ? Halo.Heart : Halo.Whole;
 }
 
 /**
@@ -219,7 +229,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     return mesh;
   };
   const stars = squares(`precision highp float;\n${skyChunk}\n${starVertex}`, starFragment, STARS);
-  const glows = squares(haloVertex, haloFragment, 0, { HALOS, HAZARD: Halo.Hazard, RAINBOW: Halo.Star, GOLD: Halo.Gold, BREATH: Halo.Breath });
+  const glows = squares(haloVertex, haloFragment, 0, { HALOS, HAZARD: Halo.Hazard, RAINBOW: Halo.Star, GOLD: Halo.Gold, BREATH: Halo.Breath, WHOLE: Halo.Whole });
   space.renderOrder = -2;
   stars.renderOrder = -1;
   backdrop.add(space, stars, glows);
@@ -277,6 +287,21 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     renderer.render(jelly, camera);
   }
 
+  /** Takes the life out of the pieces, so that one finds what is still whole. */
+  function cool(dt: number): void {
+    if (mood.calm < 0.3) return;
+    for (const [id, body] of bodies) {
+      const { life } = body;
+      if (!life || life[0] === 0) continue;
+      body.age += dt;
+      const left = Math.ceil(COOLS.steps * Math.min(1, Math.max(0, 1 - (body.age - COOLS.after) / COOLS.over))) / COOLS.steps, now = PIECE * left;
+      if (Math.abs(now - life[0]!) < 1e-3) continue;
+      life.fill(now);
+      herd.changeGap(id);
+      moved = true;
+    }
+  }
+
   const middle = new THREE.Vector3();
   function placeHalos(): void {
     let count = 0;
@@ -286,7 +311,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
       halos[count++]!.set(at.x, at.y, reach, Halo.Breath);
     }
     for (const { halo, position } of bodies.values()) {
-      if (halo < 0 || count === HALOS) continue;
+      if (halo < 0 || count === HALOS || (halo === Halo.Whole && mood.calm < 0.02)) continue;
       middle.set(0, 0, 0);
       const stride = 3 * Math.max(1, Math.floor(position.length / 3 / 200));
       let many = 0, reach = 0;
@@ -336,6 +361,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     // Late because of the liquid is not late because of the picture.
     if (isFree && governor.watch(dt, liquids?.thermostat?.isOver)) apply(governor.quality);
     showLiquid();
+    cool(dt);
     if (moved) {
       herd.update();
       moved = false;
@@ -346,12 +372,14 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     const [first, second] = layers as [typeof layers[0], typeof layers[0]];
     peel(first.front, null, firstFront, NOTHING_IN_FRONT);
     peel(first.back, first.front, nextBack, -NOTHING_IN_FRONT);
-    peel(second.front, first.back, nextFront, NOTHING_IN_FRONT);
-    peel(second.back, second.front, nextBack, -NOTHING_IN_FRONT);
+    if (detail.deep) {
+      peel(second.front, first.back, nextFront, NOTHING_IN_FRONT);
+      peel(second.back, second.front, nextBack, -NOTHING_IN_FRONT);
+    }
     jelly.overrideMaterial = null;
     renderer.setRenderTarget(behind);
     renderer.render(backdrop, camera);
-    shades[1]!.draw(renderer, behind);
+    if (detail.deep) shades[1]!.draw(renderer, behind);
     shades[0]!.draw(renderer, picture);
     let from = picture;
     for (const target of bloom) {
@@ -419,9 +447,10 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
       const core = filling && mould && !look.hazard ? cores.add(id, mould, grain, filling, medium) : 0;
       const base = core > 0 ? 1025 + 4 * (core - 1) : 1 + 4 * medium;
       const code = Float32Array.from(kind, (k) => (isClear ? -1 : 1) * (base + k));
+      const life = new Float32Array(kind.length).fill(isWhole ? 1 : PIECE);
       shownLiquid = -1;
-      herd.add(id, { position, normal, rest, code, gap: new Float32Array(kind.length).fill(1), indices });
-      bodies.set(id, { position, normal, halo: haloOf(look, isWhole) });
+      herd.add(id, { position, normal, rest, code, gap: life, indices });
+      bodies.set(id, { position, normal, halo: haloOf(look, isWhole), life: isWhole ? null : life, age: 0 });
       moved = true;
     },
     updateBody(id) {

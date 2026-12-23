@@ -54,19 +54,6 @@ export class Trail {
     return this.marks[0] ?? null;
   }
 
-  /** The place of it that is nearest to a spot. */
-  nearest({ x, y }: Spot): Spot | null {
-    const { marks } = this;
-    let best: Spot | null = marks[0] ?? null, least = best ? Math.hypot(best.x - x, best.y - y) : Infinity;
-    for (let i = 1; i < marks.length; i++) {
-      const a = marks[i - 1]!, b = marks[i]!, dx = b.x - a.x, dy = b.y - a.y, square = dx * dx + dy * dy;
-      const t = square > 0 ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / square)) : 0, spot = { x: a.x + t * dx, y: a.y + t * dy };
-      const far = Math.hypot(spot.x - x, spot.y - y);
-      if (far < least) (least = far), (best = spot);
-    }
-    return best && { x: best.x, y: best.y };
-  }
-
   /** Goes on by `dt` seconds and writes `points`. Returns how many there are. */
   update(dt: number): number {
     const { fresh } = this, pace = this.down && this.clears <= 0 ? 1 : HASTE;

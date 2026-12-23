@@ -101,17 +101,24 @@ test("digits roll over like those of a counter", () => {
   expect([0, 9, 10, 4564, 99999999].map(lengthOf)).toEqual([1, 1, 2, 4, 7]);
 });
 
-test("what pops up stays in the picture and beside the jelly", () => {
-  const size = { width: 200, height: 60 }, room = { width: 390, height: 844, top: 80 };
-  for (const x of [10, 195, 380]) for (const y of [90, 400, 830]) for (const turn of [0, 0.5, 1.3, 2, 3.1, 4.5]) {
-    const at = beside({ x, y }, 50, { x: Math.cos(turn), y: Math.sin(turn) }, size, room);
-    expect(at.x).toBeGreaterThanOrEqual(100);
-    expect(at.x).toBeLessThanOrEqual(290);
-    expect(at.y).toBeGreaterThanOrEqual(110);
-    expect(at.y).toBeLessThanOrEqual(814);
-    const gap = Math.hypot(Math.max(0, Math.abs(at.x - x) - 100), Math.max(0, Math.abs(at.y - y) - 30));
-    expect(gap).toBeGreaterThan(49);
+test("what pops up stays in the picture, beside the jelly and off the liquid that falls out of it", () => {
+  const size = { width: 110, height: 44 }, room = { width: 390, height: 844 }, clear = 50;
+  const gap = (at: { x: number; y: number }, x: number, y: number) => Math.hypot(Math.max(0, Math.abs(at.x - x) - 55), Math.max(0, Math.abs(at.y - y) - 22));
+  for (const x of [30, 195, 360]) for (const y of [150, 400, 760]) for (const turn of [0, 0.5, 1.3, 2, 3.1, 4.5]) for (const flow of [{ x: 0, y: 0 }, { x: 30 * Math.cos(turn), y: 30 * Math.sin(turn) + 25 }]) {
+    const at = beside({ at: { x, y }, clear, way: { x: Math.cos(turn), y: Math.sin(turn) }, flow, top: 80 }, size, room);
+    expect(at.x).toBeGreaterThanOrEqual(55);
+    expect(at.x).toBeLessThanOrEqual(335);
+    expect(at.y).toBeGreaterThanOrEqual(102);
+    expect(at.y).toBeLessThanOrEqual(822);
+    expect(gap(at, x, y)).toBeGreaterThan(clear - 2);
+    expect(gap(at, x + flow.x, y + flow.y)).toBeGreaterThan(0.6 * clear - 2);
   }
+});
+
+test("two things that pop up at the same place both can be read", () => {
+  const size = { width: 110, height: 44 }, room = { width: 390, height: 844 }, site = { at: { x: 195, y: 400 }, clear: 50, way: { x: 1, y: 0 }, flow: { x: 10, y: 25 }, top: 80 };
+  const first = beside(site, size, room), second = beside(site, size, room, [{ ...first, ...size }]);
+  expect(Math.abs(first.x - second.x) >= 109 || Math.abs(first.y - second.y) >= 43).toBe(true);
 });
 
 test("the end tells what was best, and how close it was", () => {

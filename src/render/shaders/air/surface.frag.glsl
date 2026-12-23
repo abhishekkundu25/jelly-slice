@@ -1,9 +1,8 @@
-// One peeled face of the jelly. A closed seam is no face, so its faces are dropped.
+// One peeled face of the jelly.
 in vec3 vNormal;
 in vec3 vRest;
 in float vZ;
-in float vGap;
-in float vHeight;
+flat in float vLife;
 flat in float vCode;
 layout(location = 0) out vec4 outNormalZ;
 layout(location = 1) out vec4 outRestCode;
@@ -11,11 +10,9 @@ uniform sampler2D uPrevious;
 uniform sampler2D uPreviousRest;
 uniform vec2 uPreviousScale; // from pixels here to those there
 
-const float SEAM = 0.004;
 const int DROP = 3;
 
 void main() {
-  if (vGap < SEAM) discard;
 #ifdef BEHIND
   ivec2 there = ivec2(gl_FragCoord.xy * uPreviousScale);
   float previous = texelFetch(uPrevious, there, 0).w;
@@ -29,6 +26,7 @@ void main() {
   if (previous < 50.0 && vZ < previous + 0.0005) discard;
 #endif
 #endif
-  outNormalZ = vec4(normalize(vNormal), vZ);
+  // The normal is longer the more life there is.
+  outNormalZ = vec4(normalize(vNormal) * (0.5 + 0.5 * vLife), vZ);
   outRestCode = vec4(vRest, vCode);
 }

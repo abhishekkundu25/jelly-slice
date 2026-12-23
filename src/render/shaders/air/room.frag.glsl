@@ -16,7 +16,7 @@ void main() {
   vec3 d = normalize(faceDirection(vUv, uFace));
   vec3 color = mix(vec3(0.030, 0.012, 0.10), vec3(0.055, 0.075, 0.24), smoothstep(-0.7, 0.3, d.y));
   color = mix(color, vec3(0.20, 0.25, 0.48), smoothstep(0.2, 1.0, d.y));
-  color += vec3(1.05, 0.98, 0.98) * glow(d, vec3(-0.15, 0.50, -1.0), 4.0);
+  color += vec3(1.45, 1.35, 1.32) * glow(d, vec3(-0.15, 0.40, -1.0), 4.0);
   color += vec3(3.4, 3.0, 2.7) * glow(d, vec3(-0.45, 0.95, -0.75), 12.0);
   color += vec3(0.10, 0.75, 1.35) * glow(d, vec3(-1.0, -0.25, -0.35), 7.0);
   color += vec3(1.45, 0.20, 0.75) * glow(d, vec3(1.0, -0.35, -0.3), 7.0);
