@@ -145,7 +145,12 @@
             follow(points);
           },
           /** Call it when the game runs, which then says itself how far it is. */
-          arrive: () => files.disconnect(),
+          arrive() {
+            files.disconnect();
+            // The style may have been lost before anybody listened here. See style.css.
+            const hasStyle = getComputedStyle(document.getElementById("scene")).position === "fixed";
+            if (!hasStyle && !loading.isLost) fail({ target: document.querySelector('link[rel="stylesheet"]') });
+          },
           /** Call it when the game has started. From then on an error is no reason to stop. */
           stop() {
             try {

@@ -45,13 +45,13 @@ const breathe = (): Promise<void> =>
 export async function next(part: Part): Promise<void> {
   const { loading } = window;
   if (!loading) return;
-  // The game without its styles would be no game.
-  if (loading.isLost) await new Promise(() => {});
   const now = performance.now();
   if (current < 0) {
     loading.arrive();
     began = now;
   }
+  // The game without its styles would be no game.
+  if (loading.isLost) await new Promise(() => {});
   current = names.indexOf(part);
   const sum = (list: Part[]) => list.reduce((all, name) => all + PARTS[name], 0);
   const done = sum(names.slice(0, current)), pace = done > 0 ? (now - began) / done : 1;
