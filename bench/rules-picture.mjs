@@ -1,6 +1,7 @@
 /**
  * Draws docs/rules-curves.png from rounds played by code:
- * `node bench/rules.ts 500 phone --json /tmp/rounds.json && node bench/rules-picture.mjs /tmp/rounds.json`
+ * `node bench/rules-real.mjs 24 phone --json /tmp/rounds.json && node bench/rules-picture.mjs /tmp/rounds.json`, or with
+ * `node bench/rules.ts 500 phone --json /tmp/rounds.json` for the arena made of circles.
  */
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
@@ -17,7 +18,7 @@ const title = (x, y, head, sub) => text(x, y, head, { fill: INK, size: 15, weigh
 /** How many rounds still go on after so many seconds. */
 function lasting(x, y, w, h) {
   const END = 330, px = (s) => x + (w * s) / END, py = (share) => y + h - h * share;
-  let out = title(x - 36, y - 48, "How long a round lasts", "Share of 500 rounds by players made of code that still go on");
+  let out = title(x - 36, y - 48, "How long a round lasts", `Share of the rounds by players made of code that still go on, ${Math.min(...WHO.map(([who]) => all[who].length))} to ${Math.max(...WHO.map(([who]) => all[who].length))} of each`);
   for (const share of [0, 0.25, 0.5, 0.75, 1]) out += line(x, py(share), x + w, py(share)) + text(x - 8, py(share) + 4, `${100 * share}%`, { anchor: "end" });
   for (let s = 0; s <= 300; s += 60) out += text(px(s), y + h + 20, s ? `${s / 60} min` : "0", { anchor: "middle" });
   for (const [who, colour] of WHO) {
@@ -49,7 +50,7 @@ function patterns(x, y, w, h) {
     for (const wave of waves) flown[wave] = (flown[wave] ?? 0) + 1;
     for (const { wave } of losses) lost[wave] = (lost[wave] ?? 0) + 1;
   }
-  const rows = Object.keys(flown).filter((wave) => flown[wave] > 100 && wave !== "sky").map((wave) => [wave, (100 * (lost[wave] ?? 0)) / flown[wave]]).sort((a, b) => b[1] - a[1]);
+  const rows = Object.keys(flown).filter((wave) => flown[wave] > (all.average.length > 100 ? 100 : 12) && wave !== "sky").map((wave) => [wave, (100 * (lost[wave] ?? 0)) / flown[wave]]).sort((a, b) => b[1] - a[1]);
   const most = rows[0][1], row = h / rows.length;
   let out = title(x - 84, y - 48, "What costs hearts", "Hearts that an average player loses in 100 waves of each pattern");
   rows.forEach(([wave, n], i) => {
