@@ -150,6 +150,11 @@ export class RemoteLiquids extends Liquids {
     return this.away && this.mesh.vertices > 0 ? this.clock - this.meshMoment.clock : 0;
   }
 
+  /** Whether the worker has woken up and answered all it was asked, or there is none. */
+  get isIdle(): boolean {
+    return this.opened && (!this.line || (this.isReady && this.answered === this.lastNumber));
+  }
+
   /** Whether the worker has the liquid now. */
   get isAway(): boolean {
     return this.away;

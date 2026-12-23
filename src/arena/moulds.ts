@@ -15,7 +15,10 @@ export interface Made {
   readonly shape: BodyShape;
 }
 
-/** Has the shapes made on another thread while the page starts. Whoever needs one sooner makes it at once. */
+/**
+ * Has the shapes made on another thread while the page starts, in this order. Settles with the first one, which is shown at
+ * once. The others are there long before a round has got to them, and whoever needs one sooner makes it.
+ */
 export async function prepareMoulds(moulds: readonly MouldId[]): Promise<void> {
   if (typeof Worker === "undefined") return;
   try {
@@ -25,11 +28,11 @@ export async function prepareMoulds(moulds: readonly MouldId[]): Promise<void> {
       worker.onerror = () => done();
       worker.onmessage = ({ data: { mould, shape } }: MessageEvent<Made>) => {
         rememberMould(mould, shape, CELL, SPACING);
-        if (--left === 0) done();
+        done();
+        if (--left === 0) worker.terminate();
       };
       worker.postMessage(moulds);
     });
-    worker.terminate();
   } catch {
     // Each is made when it is tossed.
   }

@@ -22,8 +22,8 @@ const FULL: Level = { scale: 2, pace: 2.1, most: 1600, thin: feel.THIN }, LESS: 
 const LATE = 1.7, PATIENCE = 1.5;
 /** A frame never counts as longer than this. */
 const LONGEST = 1 / 30;
-/** Frames of a rehearsal. */
-const REHEARSED = 40;
+/** Frames of a rehearsal, and the milliseconds after which nobody waits for a worker any more. */
+const REHEARSED = 40, LONGEST_WAIT = 1500;
 /** Points of a surface that tell the blade where it is. */
 const OUTLINE = 600;
 /** Seconds between two events about the blade. */
@@ -185,8 +185,8 @@ export class JellyArena implements Arena {
 
   /**
    * Plays a jelly and two cuts that nobody hears of. An engine compiles code when it first runs, so without this the first
-   * cut of a game stutters. `draw` is called after some of the steps. The rest is for the thread of the liquid, which
-   * takes some frames to wake up, and ends as soon as somebody wants to play.
+   * cut of a game stutters. `draw` is called after some of the steps. Then the same once more for the thread of the liquid,
+   * as fast as that wakes up and answers. It ends as soon as somebody wants to play.
    */
   async rehearse(draw: () => void): Promise<void> {
     this.rehearsing = true;
@@ -194,9 +194,10 @@ export class JellyArena implements Arena {
       this.practise(i);
       if (i % 12 === 3) draw();
     }
-    for (let i = 0; this.rehearsing && i < 2 * REHEARSED; i++) {
-      await new Promise((done) => setTimeout(done, 10));
-      if (this.rehearsing) this.practise(i % REHEARSED);
+    const end = performance.now() + LONGEST_WAIT;
+    for (let i = 0; this.rehearsing && i < REHEARSED && performance.now() < end; ) {
+      await new Promise((done) => setTimeout(done, 0));
+      if (this.rehearsing && this.liquids.isIdle) this.practise(i++);
     }
     this.endRehearsal();
   }
