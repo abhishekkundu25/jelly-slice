@@ -1,6 +1,5 @@
 import "./style.css";
 import { next, openUp } from "./app/loading";
-import { orderMoulds, prepareMoulds } from "./arena/moulds";
 import { openArena } from "./arena/page";
 import type { MouldId } from "./core/types";
 import type { Command, GameEvent, Spot } from "./game/contract";
@@ -16,31 +15,24 @@ import { placesOf } from "./ui/places";
 import { readSettings, safely, writeSettings, type Settings } from "./ui/settings";
 
 /** In the order in which they are needed. The first one waits on the title. */
-const MOULDS: readonly MouldId[] = [START.mould, "cube", "ring", "dome", "wheel", "wedge", "bear", "star", "heart", "bunny", "duck", "octopus"];
+const MOULDS: readonly MouldId[] = [START.mould, "cube", "ring", "dome", "wheel", "wedge", "bear", "star", "heart", "bunny", "duck", "octopus", "burr"];
 const RECORDS = "jelly-slice.records";
 /** A frame that took longer than this makes the game slower, and nobody loses a jelly to it. */
 const LONGEST = 1 / 30;
-/** Milliseconds in which the first jelly has to come from the other thread. */
-const PATIENCE = 250;
+/** Milliseconds after which one may play although the arena is not warm yet. */
+const PATIENCE = 4000;
 /** The music while the game stands still. */
 const HUSHED = 0.3;
 
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 const keep = safely(() => localStorage);
 const settings = readSettings(keep, matchMedia("(prefers-reduced-motion: reduce)").matches);
-const ready = new Set<MouldId>();
-const firstMould = orderMoulds(MOULDS, ready);
-
 await next("stage");
-const page = openArena(canvas, []), { arena } = page;
-await next("jelly");
-// It is nearly there by now. If not, it is made here.
-await Promise.race([firstMould, new Promise((done) => setTimeout(done, PATIENCE))]);
-prepareMoulds([START.mould]);
+const page = openArena(canvas, MOULDS), { arena } = page;
 await next("page");
 const rules = createRules({ read: () => keep.read(RECORDS), write: (text) => keep.write(RECORDS, text) });
 const sound = createSound();
-const lobby = new Lobby(arena, ready);
+const lobby = new Lobby(arena);
 
 const today = (): number => {
   const now = new Date();
@@ -208,6 +200,8 @@ function frame(now: number): void {
 
 setLevels(settings, false);
 arrange();
+await next("arena");
+await Promise.race([page.ready, new Promise((done) => setTimeout(done, PATIENCE))]);
 await next("first");
 if (!isDriven) {
   gather(true);

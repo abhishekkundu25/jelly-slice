@@ -1,6 +1,6 @@
 //! Closes the cut line with faces on the fracture surface.
 
-use super::SURFACE_SPACING;
+use super::spacing;
 use super::clip::Clipped;
 use super::fracture::Fracture;
 use super::points::{Place, Points, Source};
@@ -72,7 +72,7 @@ fn cap_in_world(clipped: &Clipped, points: &mut Points, solver: &mut Solver) -> 
     let regions = assign_holes(&areas, |hole, around| contains(&outlines[around], outlines[hole][0]))?;
     build_caps(clipped, points, solver, regions, |region, points| Layout {
         outlines: region.iter().map(|&l| outlines[l].clone()).collect(),
-        spacing: SURFACE_SPACING * stretch_along(points, region.iter().map(|&l| &clipped.loops[l])),
+        spacing: spacing() * stretch_along(points, region.iter().map(|&l| &clipped.loops[l])),
         rest: None,
     })
 }
@@ -98,7 +98,7 @@ fn cap_in_rest(clipped: &Clipped, points: &mut Points, solver: &mut Solver) -> O
         let onto = &projections[region[0]];
         Layout {
             outlines: region.iter().map(|&l| onto.outline(&points.rest, &clipped.loops[l])).collect(),
-            spacing: SURFACE_SPACING,
+            spacing: spacing(),
             rest: Some(onto),
         }
     })

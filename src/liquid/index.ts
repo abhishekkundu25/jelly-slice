@@ -44,6 +44,12 @@ const HEAVIEST = 1.4;
  * what is on the other side of its cut, which would take in the liquid of the first. All together would stall the picture.
  */
 const AT_ONCE = 800;
+/** In the sky the surface of a pocket is found with every so many of its points. */
+const SKIPS = 4;
+/** Liquid is never moved farther than this towards that on the other side. */
+const WIDEST_LEAP = 0.25;
+/** In the sky an opening gets at least this part of all particles, if need be those of liquid that is about to leave the picture. */
+const FAIR = 1 / 8;
 /** Seconds in which particles replace a level in the picture, and the other way round. */
 const HAND_OVER = 0.1, HAND_BACK = 0.4;
 /** Particles in a cup lie still when their middle and their volume have stayed this near to the mean of the last `LATELY` seconds for so long. */
@@ -382,6 +388,8 @@ export class Liquids {
       if (one) this.follow(one, figure, dt, gravity);
     }
     if (this.thermostat && this.loose.count === 0) this.adapt(this.thermostat, gravity);
+    // In the sky somebody else chooses.
+    if (this.sky && this.thermostat?.fixed) this.loose.refine(this.thermostat.fixed);
     const { sky } = this, weight = sky ? gravity : WEIGHT * gravity;
     // What falls together with its liquid is like without weight.
     for (const [id, one] of this.held) if (one.takes && one.pocket.volume > 0) this.leak(id, one, dt, sky ? 0 : gravity);
@@ -421,12 +429,20 @@ export class Liquids {
   /** Makes particles as large as they have to be here, while there are none. */
   protected adapt(thermostat: Thermostat, gravity: number): void {
     if (this.held.size === 0) return;
+    if (this.sky) {
+      this.readyMoulds();
+      return;
+    }
     if (thermostat.tries && gravity > 0) this.rehearse(thermostat, gravity);
     const pockets = [...this.held.values()].map(({ pocket }) => pocket);
     const radius = Math.min(...pockets.flatMap(({ mould }) => CORES[mould].flatMap(({ radii }) => radii)));
     this.loose.refine(thermostat.choose(pockets.reduce((sum, { volume }) => sum + volume, 0), radius));
-    // So that the first cut need not wait for it.
-    for (const { mould } of pockets) this.loose.mould(mould);
+    this.readyMoulds();
+  }
+
+  /** So that the first cut need not wait for it. */
+  private readyMoulds(): void {
+    for (const { pocket: { mould } } of this.held.values()) this.loose.mould(mould);
   }
 
   /** One step of the hidden pour, while no liquid is loose. */
@@ -522,7 +538,7 @@ export class Liquids {
   }
 
   protected hold({ id, pose, reach }: Place, pocket: Pocket, takes: boolean): Held {
-    const sorted = new Float32Array(pocket.points.length / 3), view = this.look(pocket, pose, sorted);
+    const count = pocket.points.length / 3, sorted = new Float32Array(this.sky ? Math.ceil(count / SKIPS) : count), view = this.look(pocket, pose, sorted);
     const one: Held = {
       pocket, sorted, view, seen: view, pose, last: pose, took: 1, reach, speed: null, still: false, shown: pocket.volume, takes,
       due: 0, inside: null, mix: takes ? 0 : 1, within: 0, middle: new THREE.Vector3(), mean: { within: 0, middle: new THREE.Vector3() }, calm: 0, emptied: false,
@@ -533,10 +549,10 @@ export class Liquids {
   }
 
   private look(pocket: Pocket, pose: Pose, sorted: Float32Array): PocketView {
-    const surface = findSurface(pocket, pose, sorted), over = pocket.volume - SPECK * sorted.length;
+    const surface = findSurface(pocket, pose, sorted), all = SPECK * (pocket.points.length / 3), over = pocket.volume - all;
     // What does not fit stands above the opening, and runs off.
     const wide = over > 0 ? pocket.openings.reduce((sum, { points }) => sum + (points.length / 3) * GRAIN ** 2, 0) : 0;
-    return { pose, surface: wide > 0 ? { ...surface, height: surface.height + (pocket.size * over) / wide } : surface, full: Math.min(1, pocket.volume / SPECK / sorted.length), inside: null };
+    return { pose, surface: wide > 0 ? { ...surface, height: surface.height + (pocket.size * over) / wide } : surface, full: Math.min(1, pocket.volume / all), inside: null };
   }
 
   /** Moves the pocket with its piece, and the air in it. */
@@ -649,23 +665,33 @@ export class Liquids {
 
   /** Turns all liquid in a pocket into particles that lie where it is. Returns whether there was room for them. */
   private spill(one: Held, twin: Held | null): boolean {
-    const { pocket, pose, last, view: { surface } } = one, volume = inWorld(pocket), p = new THREE.Vector3();
-    const { particle, level: { most } } = this.loose, room = most - this.loose.count, wanted = Math.min(volume / (HEAVY * particle), room);
+    const { pocket, pose, last, view: { surface } } = one, p = new THREE.Vector3();
+    const { particle, level: { most } } = this.loose;
+    let volume = inWorld(pocket);
+    if (this.sky) {
+      const fair = Math.min(volume / (HEAVY * particle), FAIR * most);
+      this.loose.makeRoom(fair);
+      // What does not fit is lost. Up here nobody counts it, and an opening that trickles for long looks wrong.
+      volume = Math.min(volume, HEAVIEST * particle * Math.max(fair, most - this.loose.count));
+    }
+    const room = most - this.loose.count, wanted = Math.min(volume / (HEAVY * particle), room);
     if (room < 1 || volume / wanted > HEAVIEST * particle) return false;
 
     let found: ArrayLike<number> = this.loose.placesIn(pocket, pose, surface, wanted);
     // A last drop may lie between all of these.
     if (found.length === 0) found = [...pocket.openings[0]!.middle];
     const count = found.length / 3, kind = this.names.indexOf(pocket.liquid);
-    if (volume / count > HEAVIEST * particle && 2 * volume > room * particle) return false;
+    if (!this.sky && volume / count > HEAVIEST * particle && 2 * volume > room * particle) return false;
     // Both halves of a jelly had the same liquid, which goes on as it was while they part.
     const drift = new THREE.Vector3();
     if (twin?.speed && one.speed) drift.copy(twin.speed).sub(one.speed).multiplyScalar(0.5);
+    const shift = this.sky && twin ? this.towards(one, twin) : null;
     for (let i = 0; i < count; i++) {
       toWorld(pose, found[3 * i]!, found[3 * i + 1]!, found[3 * i + 2]!, p);
       const speed = speedAt(p, one).add(drift);
       // The step that comes begins where the walls were, and moves the liquid as well.
       toWorld(last, found[3 * i]!, found[3 * i + 1]!, found[3 * i + 2]!, p);
+      if (shift) p.add(shift);
       this.release(kind, volume / count, p, speed);
     }
     this.spilt += count;
@@ -673,6 +699,15 @@ export class Liquids {
     pocket.volume = 0;
     Object.assign(one, { takes: false, still: false, due: 0, mix: 0, calm: 0, inside: new Inside(pocket, this.loose.level.scale) });
     return true;
+  }
+
+  /**
+   * Half the way from an opening to that on the other side of the cut. In the sky both sides part so fast that their liquid
+   * would never touch again. When both go so far, it meets in the middle and is drawn out between them.
+   */
+  private towards(one: Held, twin: Held): THREE.Vector3 | null {
+    const shared = one.pocket.openings.find(({ key }) => twin.pocket.openings.some((other) => other.key === key));
+    return shared ? toWorld(twin.pose, ...shared.middle).sub(toWorld(one.pose, ...shared.middle)).multiplyScalar(0.5).clampLength(0, WIDEST_LEAP) : null;
   }
 
   /** Finds the particles in each open pocket, and what of them the skin shows. */
@@ -719,9 +754,9 @@ export class Liquids {
   }
 
   private showInside(one: Held): void {
-    const { pocket, pose, view: { surface }, mix, within, sorted } = one, inside = (one.inside ??= new Inside(pocket, this.loose.level.scale));
+    const { pocket, pose, view: { surface }, mix, within } = one, inside = (one.inside ??= new Inside(pocket, this.loose.level.scale));
     inside.fill(this.loose, pose, surface, mix);
-    one.view = { pose, surface, full: Math.min(1, within / pocket.size ** 3 / SPECK / sorted.length), inside };
+    one.view = { pose, surface, full: Math.min(1, within / pocket.size ** 3 / SPECK / (pocket.points.length / 3)), inside };
   }
 }
 

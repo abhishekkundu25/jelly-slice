@@ -21,16 +21,20 @@ use fracture::Fracture;
 use lattice::Grid;
 use points::{Points, Sets, Source};
 
-/// Typical edge length of surface triangles, in rest units. The same number is in src/geometry/mould.ts.
-const SURFACE_SPACING: f64 = 0.032;
+/// Typical edge length of surface triangles, in rest units: that of the body at hand.
+static mut SPACING: f64 = 0.0;
+#[inline(always)]
+fn spacing() -> f64 {
+    unsafe { SPACING }
+}
 /// Cells with less jelly than this are dropped unless a surface vertex needs them. Also in src/geometry/lattice.ts.
 const MIN_FILL: f64 = 1e-4;
 /// Pieces smaller or thinner than this stay part of their neighbour across the cut.
 const MIN_PIECE_VOLUME: f64 = 0.0012;
 const MIN_PIECE_THICKNESS: f64 = 0.01;
 const MAX_ATTEMPTS: usize = 8;
-/// Offsets along the normal to try when folds in the jelly tangle the outline of a cut.
-const RETRY_SHIFTS: [f64; 5] = [0.0, 0.4 * SURFACE_SPACING, -0.4 * SURFACE_SPACING, 1.2 * SURFACE_SPACING, -1.2 * SURFACE_SPACING];
+/// Offsets along the normal to try when folds in the jelly tangle the outline of a cut, by the length of an edge.
+const RETRY_SHIFTS: [f64; 5] = [0.0, 0.4, -0.4, 1.2, -1.2];
 
 /// A body as TypeScript hands it over.
 #[repr(C)]
@@ -38,6 +42,8 @@ pub struct Input {
     cell_size: f64,
     /// Volume of a cell.
     cube: f64,
+    /// Typical edge length of surface triangles.
+    spacing: f64,
     fracture: Fracture,
     vertex_count: u32,
     triangle_count: u32,
@@ -77,6 +83,7 @@ pub unsafe extern "C" fn cut_body(input: &Input) -> *const Output {
     fn list<'a, T>(from: *const T, count: u32) -> &'a [T] {
         unsafe { core::slice::from_raw_parts(from, count as usize) }
     }
+    unsafe { SPACING = input.spacing };
     let mesh = Mesh {
         rest: list(input.rest, input.vertex_count),
         normal: list(input.normal, input.vertex_count),
@@ -93,7 +100,7 @@ pub unsafe extern "C" fn cut_body(input: &Input) -> *const Output {
     let welded = Welded::of(&mesh);
     let mut points = embed_points(&mesh, &welded);
     for shift in RETRY_SHIFTS {
-        match cut_once(&source, &mesh, &welded, &mut points, &input.fracture.shifted(shift), input.cube) {
+        match cut_once(&source, &mesh, &welded, &mut points, &input.fracture.shifted(shift * spacing()), input.cube) {
             Outcome::Tangled => continue,
             Outcome::Nothing => break,
             Outcome::Cut(output) => return vec![output].leak().as_ptr(),

@@ -393,8 +393,8 @@
   --day: 10vh;
 }
 [data-shape="tall"] {
-  --below: 17vh;
-  --day: 8vh;
+  --below: 13.5vh;
+  --day: 6.5vh;
 }
 [data-shape="low"] {
   --below: 29vh;

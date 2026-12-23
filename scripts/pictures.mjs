@@ -17,6 +17,7 @@ async function open(width, height, ratio = 1) {
   page.on("pageerror", (error) => console.log("error:", error.stack));
   await page.goto(`http://localhost:${port}/?driven`);
   await page.waitForFunction(() => window.page, null, { timeout: 60000 });
+  await page.evaluate(() => window.page.ready);
   await page.addStyleTag({ content: "#ui, #loading { display: none !important }" });
   await page.evaluate(() => {
     window.run = async (frames, before = () => {}) => {
@@ -45,15 +46,15 @@ try {
   // The first jelly as it stands on the title, 100 pixels to a metre, cut out of the dark.
   const METRE = 100, SIZE = 1.35, box = { left: -2.1, top: -1.8, width: 4.2, height: 3.6 };
   const half = 18 * Math.tan((14 * Math.PI) / 180), page = await open(900, Math.round(2 * half * METRE));
-  await page.evaluate(() => window.run(3));
+  await page.evaluate(() => (window.arena.do({ kind: "clear" }), window.run(3)));
   const empty = await shoot(page);
   await page.evaluate(async (size) => {
     window.lobby.open({ start: { at: { x: 0, y: 0 }, size }, day: { at: { x: 0, y: 0 }, size } }, { isThere: true });
     await window.run(1);
   }, SIZE);
-  // It has to be the picture in which the game begins.
-  await page.evaluate(() => window.run(2));
-  const picture = await page.evaluate(async ([empty, full, box, metre]) => {
+  // As it stands there when it has come to rest.
+  await page.evaluate(() => window.run(90));
+  const [picture, top, foot] = await page.evaluate(async ([empty, full, box, metre]) => {
     const pixels = async (data) => {
       const image = new Image();
       image.src = `data:image/png;base64,${data}`;
@@ -75,10 +76,13 @@ try {
     for (let i = 0; i < light.length; i++) data[4 * i + 3] = outside[i] ? Math.max(0, Math.min(255, 4 * (light[i] - 3))) : 255;
     c.putImageData(image, 0, 0);
     const blob = await canvas.convertToBlob({ type: "image/webp", quality: 0.82 }), reader = new FileReader();
-    return new Promise((done) => ((reader.onload = () => done(reader.result)), reader.readAsDataURL(blob)));
+    const rows = Array.from({ length: height }, (_, y) => y).filter((y) => outside.subarray(y * width, (y + 1) * width).includes(0));
+    return new Promise((done) => ((reader.onload = () => done([reader.result, rows[0], rows.at(-1)])), reader.readAsDataURL(blob)));
   }, [empty, await shoot(page), box, METRE]);
   const file = resolve(root, "index.html"), html = readFileSync(file, "utf8");
-  writeFileSync(file, html.replace(/--jelly: url\([^)]*\)/, () => `--jelly: url(${picture})`));
+  // A little beyond both ends, for the waves.
+  const ends = `const EMPTY = ${foot + 10}, FULL = ${top - 16};`;
+  writeFileSync(file, html.replace(/--jelly: url\([^)]*\)/, () => `--jelly: url(${picture})`).replace(/const EMPTY = .*;/, ends));
   console.log(`index.html: ${Math.round(picture.length / 1000)} kB`);
   await page.close();
 

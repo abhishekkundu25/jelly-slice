@@ -42,7 +42,7 @@ export const CAST: Record<Kind, Role> = {
   /** The rare one. */
   gold: { moulds: ["duck"], flavours: ["sunset"], liquid: "honey", size: 0.8, spin: 0.4, gift: true },
   /** Whoever draws it makes it hard, matt and full of thorns. The mould only says how large it is. */
-  burr: { moulds: ["dome"], flavours: ["cola"], liquid: null, size: 0.8, spin: 0.2 },
+  burr: { moulds: ["burr"], flavours: ["cola"], liquid: null, size: 0.8, spin: 0.2 },
 };
 
 /** What an ordinary jelly is filled with. */

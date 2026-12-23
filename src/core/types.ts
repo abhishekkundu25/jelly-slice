@@ -20,6 +20,8 @@ export interface SurfaceMesh {
   readonly kind: Uint8Array;
   /** 3 * triangleCount, counter-clockwise seen from outside */
   readonly indices: Uint32Array;
+  /** Typical length of an edge. Absent for that of `createMould`. */
+  readonly spacing?: number;
 }
 
 /**
@@ -90,7 +92,7 @@ export interface CutResult {
   readonly welds: readonly WeldPair[];
 }
 
-export type MouldId = "pudding" | "cube" | "ring" | "heart" | "star" | "dome" | "bear" | "bunny" | "duck" | "octopus" | "wedge" | "wheel";
+export type MouldId = "pudding" | "cube" | "ring" | "heart" | "star" | "dome" | "bear" | "bunny" | "duck" | "octopus" | "wedge" | "wheel" | "burr";
 
 /** Dynamic state of one body. Arrays are owned and mutated by physics. */
 export interface BodyState {

@@ -1,7 +1,6 @@
 import type { JellyArena } from "../arena";
 import { EYE } from "../arena/feel";
 import type { Flyer } from "../arena/flight";
-import type { MouldId } from "../core/types";
 import type { GameEvent, JellyId, Spot, Toss } from "../game/contract";
 import type { Mode } from "./flow";
 import type { Place, placesOf } from "./places";
@@ -32,6 +31,8 @@ interface Held {
   readonly phase: number;
   /** When it came. */
   readonly since: number;
+  /** It was not thrown but is just there, so it does not move at first. */
+  still: boolean;
 }
 
 /**
@@ -47,15 +48,15 @@ export class Lobby {
   private nextPass = 0;
   private lane = 0;
 
-  /** `ready` are the moulds that can be tossed without a pause. */
-  constructor(private readonly arena: JellyArena, private readonly ready: ReadonlySet<MouldId>) {}
+  constructor(private readonly arena: JellyArena) {}
 
   /** Puts out the jelly to be cut. `isThere` if it is not to come up from below, `daily` with the one of the day. */
   open({ start, day }: ReturnType<typeof placesOf>, { isThere = false, daily = false, passing = false } = {}): void {
     this.leave();
-    this.arenaTime = this.arena.time;
     this.toss("main", start, START, isThere);
     if (daily) this.toss("daily", day, { mould: "cube", flavour: DAYS[new Date().getDay()]!, liquid: null }, isThere);
+    // The first toss ends the rehearsal of the arena, and that sets its clock back.
+    this.arenaTime = this.arena.time;
     this.passes = passing;
     this.nextPass = this.clock + 0.4;
   }
@@ -122,7 +123,10 @@ export class Lobby {
     const bob = 0.07 * Math.sin(1.7 * time + held.phase);
     const ax = held.role === "passing" ? 3 * (held.speed - vx) : HOLD * (held.at.x * far - x) - REST * vx;
     const ay = HOLD * (held.at.y * far + bob - y) - REST * vy + state.fall;
-    if (held.role === "passing") this.arena.flight.push(state, (_x, _y, _z, v, i) => ((v[i]! += ax * dt), (v[i + 1]! += ay * dt)));
+    if (held.still) {
+      held.still = false;
+      this.arena.flight.push(state, (_x, _y, _z, v, i) => v.fill(0, i, i + 3));
+    } else if (held.role === "passing") this.arena.flight.push(state, (_x, _y, _z, v, i) => ((v[i]! += ax * dt), (v[i + 1]! += ay * dt)));
     else {
       const [tx, ty, tz] = uprightPull(state);
       this.arena.flight.push(state, (px, py, pz, v, i) => {
@@ -138,17 +142,15 @@ export class Lobby {
     const id = this.nextId++, from = isThere ? at : { x: at.x, y: -this.arena.half.y - 1.3 * size };
     // It is thrown up nearly as high as it is to be, and caught there.
     const peak = speed ? { x: at.x + 0.001 * speed, y: at.y + 0.01 } : { x: at.x, y: Math.max(from.y + 0.01, at.y) };
-    this.held.set(id, { role, at, speed, phase: isThere ? 0 : id, since: this.clock });
+    this.held.set(id, { role, at, speed, phase: isThere ? 0 : id, since: this.clock, still: isThere && !speed });
     this.arena.do({ kind: "toss", toss: { id, ...look, size, from: speed ? at : from, peak, spin: speed ? 0.12 : 0, hazard: false, delay: 0 } });
   }
 
   /** Now and then one more drifts through the picture. */
   private pass(): void {
     if (this.clock < this.nextPass || [...this.held.values()].filter(({ role }) => role === "passing").length >= MOST) return;
-    const { moulds, flavours } = PASSING;
-    if (!this.ready.has(moulds[this.lane % moulds.length]!)) return;
     this.nextPass = this.clock + BETWEEN;
-    const i = this.lane++, { half } = this.arena, size = 0.62, side = i % 2 ? 1 : -1;
+    const i = this.lane++, { moulds, flavours } = PASSING, { half } = this.arena, size = 0.62, side = i % 2 ? 1 : -1;
     const at = { x: side * (half.x + 1.1 * size), y: LANES[i % LANES.length]! * half.y };
     this.toss("passing", { at, size }, { mould: moulds[i % moulds.length]!, flavour: flavours[i % flavours.length]!, liquid: null }, true, -side * SPEED);
   }

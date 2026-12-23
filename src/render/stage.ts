@@ -195,7 +195,7 @@ export function createStage(canvas: HTMLCanvasElement, { sky = false } = {}): St
   const bodies = new Map<number, Body>();
   const jelly = new THREE.Scene();
   jelly.matrixWorldAutoUpdate = false;
-  const herd = new Herd();
+  const herd = new Herd(sky ? { vertices: 90_000, indices: 540_000 } : null);
   jelly.add(debris.mesh, flow.mesh, herd.mesh);
 
   const nothing = new THREE.DataTexture(new Float32Array([0, 0, 0, NOTHING_IN_FRONT]), 1, 1, THREE.RGBAFormat, THREE.FloatType);
@@ -451,7 +451,7 @@ export function createStage(canvas: HTMLCanvasElement, { sky = false } = {}): St
 
   function measure(body: Body): void {
     const { position, bounds } = body;
-    const stride = 3 * Math.max(1, Math.floor(position.length / 3 / 1500));
+    const stride = 3 * Math.max(1, Math.floor(position.length / 3 / (sky ? 200 : 1500)));
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < position.length; i += stride) {
       const x = position[i]!, y = position[i + 1]!, z = position[i + 2]!;
@@ -735,7 +735,7 @@ export function createStage(canvas: HTMLCanvasElement, { sky = false } = {}): St
     toolsMoved = debris.changed = false;
     tools.grinder.set(grinder, dt);
     if (bodiesMoved) {
-      for (const id of seams.update()) herd.changeGap(id);
+      if (!sky) for (const id of seams.update()) herd.changeGap(id);
       herd.update();
       bodiesMoved = false;
     }
@@ -832,7 +832,8 @@ export function createStage(canvas: HTMLCanvasElement, { sky = false } = {}): St
       const base = sky && core > 0 ? 1025 + 4 * (core - 1) : 1 + 4 * medium + 128 * core;
       const code = Float32Array.from(kind, (k) => (clear ? -1 : 1) * (base + k));
       shownLiquid = -1;
-      const gap = seams.add(id, shape, deformed);
+      // In the sky the sides of a cut part at once.
+      const gap = sky ? new Float32Array(kind.length).fill(1) : seams.add(id, shape, deformed);
       herd.add(id, { position: deformed.position, normal: deformed.normal, rest, code, gap, indices });
       const body = { position: deformed.position, normal: deformed.normal, bounds: new THREE.Box3(), still: new THREE.Box3() };
       measure(body);

@@ -166,26 +166,26 @@ function wallAt({ mould }: Pocket, { x, y, z }: THREE.Vector3, { back }: Pose): 
 /** Of the ball that all the air in a pocket makes, in the world. */
 const freeRadius = ({ points, volume, size }: Pocket): number => size * Math.cbrt(Math.max(1e-7, (0.75 / Math.PI) * ((points.length / 3) * SPECK - volume)));
 
-/** Finds the surface of the liquid: as much of the pocket lies below it as there is liquid. `sorted` has room for one number per point. */
+/** Finds the surface of the liquid: as much of the pocket lies below it as there is liquid. `sorted` has room for one number per point, or for a part of them, which is less exact. */
 export function findSurface(pocket: Pocket, pose: Pose, sorted: Float32Array): Surface {
   return pocket.air.ball ? aroundBall(pocket, pocket.air.ball, pose, sorted) : overLevel(pocket, pose, sorted);
 }
 
 function overLevel({ points, volume, air }: Pocket, { turn, middle }: Pose, sorted: Float32Array): Surface {
-  const up = upOf(air), { bend } = air, [a, b, c, d, e, f, g, h, i] = turn.elements as [number, number, number, number, number, number, number, number, number];
+  const up = upOf(air), { bend } = air, [a, b, c, d, e, f, g, h, n] = turn.elements as [number, number, number, number, number, number, number, number, number];
   // The distance to the middle of the ball, less that of the middle of the piece. It stays exact for a flat level.
-  const across = up.clone().applyMatrix3(turn.clone().transpose());
-  for (let k = 0; k < sorted.length; k++) {
-    const u = points[3 * k]! - middle.x, v = points[3 * k + 1]! - middle.y, w = points[3 * k + 2]! - middle.z;
+  const across = up.clone().applyMatrix3(turn.clone().transpose()), stride = strideOf(points, sorted);
+  for (let k = 0, i = 0; k < sorted.length; k++, i += 3 * stride) {
+    const u = points[i]! - middle.x, v = points[i + 1]! - middle.y, w = points[i + 2]! - middle.z;
     const height = across.x * u + across.y * v + across.z * w;
     if (bend === 0) {
       sorted[k] = height;
       continue;
     }
-    const x = a * u + d * v + g * w, y = b * u + e * v + h * w, z = c * u + f * v + i * w;
+    const x = a * u + d * v + g * w, y = b * u + e * v + h * w, z = c * u + f * v + n * w;
     sorted[k] = (2 * height - bend * (x * x + y * y + z * z)) / (1 + Math.hypot(bend * x - up.x, bend * y - up.y, bend * z - up.z));
   }
-  const level = fillUp(sorted, volume);
+  const level = fillUp(sorted, volume / stride);
   if (level === EMPTY) return { slope: up, height: EMPTY, curve: [0, 0, 0, 0, 0, 0] };
   const part = 1 / Math.max(0.05, 1 - bend * level), curve = 0.5 * bend * part;
   return { slope: up.multiplyScalar(part), height: (level - 0.5 * bend * level ** 2) * part, curve: [curve, curve, curve, 0, 0, 0] };
@@ -203,17 +203,21 @@ function aroundBall(pocket: Pocket, { at, shape }: Ball, pose: Pose, sorted: Flo
   const whole = THREE.MathUtils.smoothstep(pocket.size * room, 1.15 * free, 1.35 * free);
   let radius = free;
   if (whole < 1) {
-    const [a, b, c, d, e, f, g, h, i] = turn.elements as [number, number, number, number, number, number, number, number, number];
-    for (let k = 0; k < sorted.length; k++) {
-      const u = points[3 * k]! - middle.x, v = points[3 * k + 1]! - middle.y, w = points[3 * k + 2]! - middle.z;
-      sorted[k] = -Math.sqrt(times(metric, a * u + d * v + g * w - at.x, b * u + e * v + h * w - at.y, c * u + f * v + i * w - at.z));
+    const [a, b, c, d, e, f, g, h, n] = turn.elements as [number, number, number, number, number, number, number, number, number];
+    const stride = strideOf(points, sorted);
+    for (let k = 0, i = 0; k < sorted.length; k++, i += 3 * stride) {
+      const u = points[i]! - middle.x, v = points[i + 1]! - middle.y, w = points[i + 2]! - middle.z;
+      sorted[k] = -Math.sqrt(times(metric, a * u + d * v + g * w - at.x, b * u + e * v + h * w - at.y, c * u + f * v + n * w - at.z));
     }
-    radius = Math.max(0.01, -fillUp(sorted, volume) * (1 - whole) + free * whole);
+    radius = Math.max(0.01, -fillUp(sorted, volume / stride) * (1 - whole) + free * whole);
   }
   const half = 0.5 / radius, { x, y, z } = at;
   const slope = new THREE.Vector3(xx * x + xy * y + zx * z, xy * x + yy * y + yz * z, zx * x + yz * y + zz * z).divideScalar(radius);
   return { slope, height: half * (times(metric, x, y, z) - radius ** 2), curve: metric.map((m) => m * half) as Six };
 }
+
+/** Every which of the points has room in the list. */
+const strideOf = (points: Float32Array, sorted: Float32Array): number => Math.max(1, Math.floor(points.length / 3 / Math.max(1, sorted.length)));
 
 /** Below every pocket. */
 const EMPTY = -1e3;

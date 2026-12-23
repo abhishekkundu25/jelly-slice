@@ -351,6 +351,8 @@ fn step([x, y, z]: [f32; 3], value: f32, slope: F) -> F {
     at.max(F::all(-0.1)).min(F::all(1.1))
 }
 
+const NO_VERTEX: u32 = u32::MAX;
+
 /// Where to look up the vertices of the cells in one row of a block.
 #[derive(Clone, Copy)]
 struct Row {
@@ -366,8 +368,12 @@ impl Row {
         Row { active: active[row] as u32, first: first[row] }
     }
 
+    /// `NO_VERTEX` where a sheet goes on into a cell that has none, as it can at the last block that anything reaches.
     #[inline(always)]
     fn vertex(self, x: usize) -> u32 {
+        if self.active >> x & 1 == 0 {
+            return NO_VERTEX;
+        }
         self.first + (self.active & ((1 << x) - 1)).count_ones()
     }
 }
@@ -416,6 +422,10 @@ unsafe fn faces(field: &Field, block: usize, sheet: usize, mut to: *mut [u32; 4]
                             1 => [vertex(0, x, 0), vertex(2, x, 0), vertex(2, x, 1), vertex(0, x, 1)],
                             _ => [vertex(0, x, 0), vertex(0, x, 1), vertex(1, x, 1), vertex(1, x, 0)],
                         };
+                        // Any other vertex in its place would draw a line across the picture.
+                        if [p, q, r, s].contains(&NO_VERTEX) {
+                            continue;
+                        }
                         *to = if inside >> x & 1 == 1 { [p, q, r, s] } else { [p, s, r, q] };
                         to = to.add(1);
                     }

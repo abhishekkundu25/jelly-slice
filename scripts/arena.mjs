@@ -23,8 +23,9 @@ try {
     const text = message.text().slice(0, 1500);
     if (["error", "warning"].includes(message.type()) && !said.has(text)) said.add(text), console.log(text);
   });
-  await page.goto(`http://localhost:${port}/?driven`);
+  await page.goto(`http://localhost:${port}/arena.html`);
   await page.waitForFunction(() => window.page, null, { timeout: 60000 });
+  await page.evaluate(() => window.page.ready);
   const half = await page.evaluate(() => window.arena.half);
   const { frames, at } = play(half);
   mkdirSync(out, { recursive: true });

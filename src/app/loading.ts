@@ -17,7 +17,7 @@ declare global {
 }
 
 /** What the page does before anybody can play, in this order, and how many milliseconds that takes on a fast computer. */
-const PARTS = { stage: 90, jelly: 50, page: 30, first: 30 };
+const PARTS = { stage: 330, page: 30, arena: 700, first: 30 };
 type Part = keyof typeof PARTS;
 /** The last part fills only so much of what is left, because a full jelly says that the game is ready. */
 const ALMOST = 0.85;

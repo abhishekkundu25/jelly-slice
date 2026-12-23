@@ -16,9 +16,10 @@ pub struct Flyer {
     cell_count: u32,
     first_pair: u32,
     pair_count: u32,
-    /// Its own gravity, and the part of its speed that the air takes in a second.
+    /// Its own gravity, the part of its speed as a whole that the air takes in a second, and how many times firmer it is.
     fall: f64,
     drag: f64,
+    firm: f64,
     // What `fly` and `look` tell.
     middle: [f64; 3],
     drift: [f64; 3],
@@ -71,9 +72,9 @@ pub unsafe extern "C" fn pack_flyer(k: usize, cells: *const u32, volume: *const 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn fly(count: usize, steps: u32, dt: f64, shear: f64, bulk: f64, viscosity: f64, slow: f64) {
     unsafe {
-        let s = Stiffness { shear, bulk, viscosity, slow };
         for k in 0..count {
             let (flock, body) = flyer(k);
+            let s = Stiffness { shear: shear * body.firm, bulk, viscosity: viscosity * body.firm, slow: slow * body.firm };
             let pairs = core::slice::from_raw_parts_mut(flock.pairs.add(body.first_pair as usize), body.pair_count as usize);
             for pair in &mut *pairs {
                 pair.stiffen(&s, dt);
@@ -83,7 +84,9 @@ pub unsafe extern "C" fn fly(count: usize, steps: u32, dt: f64, shear: f64, bulk
             let creep = flock.creep.add(6 * body.first_cell as usize);
             // Half of the fall before the step and half after it, which keeps the way of a toss the same for any `dt`.
             let fall = Vec3::new(0.0, 0.5 * body.fall * dt, 0.0);
-            let keep = 1.0 - (body.drag * dt).min(0.5);
+            // The air holds a jelly back as a whole, so it goes on turning and wobbling.
+            let [x0, y0, z0] = body.drift;
+            let mut held = Vec3::new(x0, y0, z0).scale((body.drag * dt).min(0.5));
             for _ in 0..steps {
                 for n in 0..body.node_count as usize {
                     let at = Vec3::load(x.add(3 * n));
@@ -92,9 +95,10 @@ pub unsafe extern "C" fn fly(count: usize, steps: u32, dt: f64, shear: f64, bulk
                 }
                 sweep(pairs, x, prev, creep, &s, dt);
                 for n in 0..body.node_count as usize {
-                    let speed = (Vec3::load(x.add(3 * n)) - Vec3::load(prev.add(3 * n))).scale(1.0 / dt) - fall;
-                    speed.scale(keep).store(v.add(3 * n));
+                    let speed = (Vec3::load(x.add(3 * n)) - Vec3::load(prev.add(3 * n))).scale(1.0 / dt) - fall - held;
+                    speed.store(v.add(3 * n));
                 }
+                held = held.scale(1.0 - (body.drag * dt).min(0.5));
             }
             look(k);
         }

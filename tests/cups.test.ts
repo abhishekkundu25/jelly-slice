@@ -10,7 +10,7 @@ import { pointsIn, toRest } from "../src/liquid/pocket.ts";
 import { FLAVOURS, LIQUIDS } from "../src/render/index.ts";
 
 const FRAME = 1 / 60;
-const MOULDS = Object.keys(CORES) as MouldId[];
+const MOULDS = (Object.keys(CORES) as MouldId[]).filter((id) => CORES[id].length > 0);
 const NAMES = LIQUIDS.map(({ id }) => id);
 
 /** A jelly at rest that was just cut level at a height. */

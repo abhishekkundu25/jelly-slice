@@ -131,7 +131,7 @@ test("every word of the rules can be written with our letters", () => {
 
 test("the jelly that waits is inside every picture", () => {
   for (const [width, height] of [[390, 844], [844, 390], [768, 1024], [1280, 800], [2200, 1000], [320, 568], [568, 320]] as const) {
-    const half = { x: (4.49 * width) / height, y: 4.49 };
+    const y = 18 * Math.max(Math.tan((14 * Math.PI) / 180), (0.225 * height) / width), half = { x: (y * width) / height, y };
     for (const { at, size } of Object.values(placesOf(shapeOf(width, height), half))) {
       expect(Math.abs(at.x) + 1.1 * size).toBeLessThan(half.x);
       expect(Math.abs(at.y) + 0.9 * size).toBeLessThan(half.y);

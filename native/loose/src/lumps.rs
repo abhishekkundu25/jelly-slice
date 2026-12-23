@@ -10,7 +10,7 @@ use crate::world::*;
 /// Wider than the reach of a particle, so that a lump only touches those next to it.
 const SIDE: f32 = 4.0 * GAP;
 /// The grid goes around. Two lumps that far apart count as one, which only makes the result a little worse.
-const N: i32 = 32;
+const N: i32 = 64;
 const ALL: usize = (N * N * N) as usize;
 /// The cells around one, with itself in the middle.
 const AROUND: usize = 27;

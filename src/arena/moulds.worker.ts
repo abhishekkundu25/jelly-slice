@@ -1,6 +1,7 @@
 import type { MouldId } from "../core/types";
-import { cast } from "./moulds";
+import { shapeOf, type Made } from "./moulds";
 
-onmessage = ({ data }: MessageEvent<readonly MouldId[]>) => {
-  for (const mould of data) postMessage(cast(mould));
+const page = globalThis as unknown as { postMessage(message: Made): void; onmessage: ((event: MessageEvent<readonly MouldId[]>) => void) | null };
+page.onmessage = ({ data }) => {
+  for (const mould of data) page.postMessage({ mould, shape: shapeOf(mould, false) });
 };

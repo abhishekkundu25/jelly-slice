@@ -24,6 +24,7 @@ fn least(kind: &Kind) -> f32 {
 #[inline(never)]
 pub fn change(w: &mut World) -> bool {
     let before = w.count;
+    let roomy = if w.most == 0 { ROOMY } else { ROOMY.min(w.most) };
     let mut merged = false;
     let mut p = 0;
     for r in 0..w.runs {
@@ -50,7 +51,7 @@ pub fn change(w: &mut World) -> bool {
                 set_mass(w, i, mi + mj);
                 set_mass(w, j, 0.0);
                 merged = true;
-            } else if far > FROM && far < TO && way.dot(apart) > 0.0 && mi.min(mj) * 2.0 / 3.0 > least && w.count < ROOMY {
+            } else if far > FROM && far < TO && way.dot(apart) > 0.0 && mi.min(mj) * 2.0 / 3.0 > least && w.count < roomy {
                 let part = mj / (mi + mj);
                 let middle = w.x[i] + way * part;
                 if pairs::any_near(w, middle, EMPTY) {

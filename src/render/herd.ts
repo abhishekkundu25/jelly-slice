@@ -30,9 +30,15 @@ const SPARE = 1.5;
 export class Herd {
   readonly mesh: THREE.Mesh;
   private readonly places = new Map<number, Place>();
+  /** Places of members that have gone, whose triangles have still to be taken out. Only used when `steady`. */
+  private gone: Place[] = [];
 
-  constructor() {
-    this.mesh = new THREE.Mesh(emptyGeometry(0, 0));
+  /**
+   * With `steady` numbers of vertices and indices, there is room for so many from the start, and every member stays in its
+   * place while others come and go, so that a cut sends only what is new. Then the order is not that in which they came.
+   */
+  constructor(private readonly steady: { readonly vertices: number; readonly indices: number } | null = null) {
+    this.mesh = new THREE.Mesh(emptyGeometry(steady?.vertices ?? 0, steady?.indices ?? 0));
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
   }
@@ -44,6 +50,8 @@ export class Herd {
   }
 
   remove(id: number): void {
+    const place = this.places.get(id);
+    if (place && this.steady && place.vertex >= 0) this.gone.push(place);
     this.places.delete(id);
   }
 
@@ -58,7 +66,7 @@ export class Herd {
 
   /** Copies what has changed. Call it before the mesh is drawn. */
   update(): void {
-    this.arrange();
+    if (!this.steady || !this.settle()) this.arrange();
     const { position, normal, gap } = this.mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
     for (const place of this.places.values()) {
       const { member, vertex } = place;
@@ -75,6 +83,46 @@ export class Herd {
     this.mesh.geometry.dispose();
   }
 
+  /** Gives new members the first gaps that are large enough. Returns whether there were any. */
+  private settle(): boolean {
+    const { geometry } = this.mesh, index = geometry.index!, all = index.array;
+    for (const { index: at, member: { indices: { length } } } of this.gone) {
+      all.fill(0, at, at + length);
+      index.addUpdateRange(at, length);
+      index.needsUpdate = true;
+    }
+    this.gone = [];
+    const news = [...this.places.values()].filter(({ vertex }) => vertex < 0);
+    if (news.length > 0) {
+      const settled = [...this.places.values()].filter(({ vertex }) => vertex >= 0);
+      for (const place of news) {
+        const { member } = place;
+        const vertex = gapFor(member.code.length, settled.map((one) => [one.vertex, one.member.code.length]), geometry.attributes.code!.count);
+        const at = gapFor(member.indices.length, settled.map((one) => [one.index, one.member.indices.length]), index.count);
+        if (vertex < 0 || at < 0) return false;
+        this.put(place, vertex, at);
+        settled.push(place);
+      }
+    }
+    let end = 0;
+    for (const { index: at, member: { indices: { length } } } of this.places.values()) end = Math.max(end, at + length);
+    geometry.setDrawRange(0, end);
+    this.mesh.visible = end > 0;
+    return true;
+  }
+
+  /** Writes what never changes of a member into its place. */
+  private put(place: Place, vertex: number, index: number): void {
+    const { member } = place, { geometry } = this.mesh, { rest, code } = geometry.attributes as Record<string, THREE.BufferAttribute>;
+    Object.assign(place, { vertex, index, moved: true, gapChanged: true });
+    write(rest!, member.rest, 3 * vertex);
+    write(code!, member.code, vertex);
+    const all = geometry.index!.array;
+    for (let i = 0; i < member.indices.length; i++) all[index + i] = member.indices[i]! + vertex;
+    geometry.index!.addUpdateRange(index, member.indices.length);
+    geometry.index!.needsUpdate = true;
+  }
+
   /** Closes the gaps of members that have gone, and gives the new ones a place at the end. */
   private arrange(): void {
     let vertices = 0, indices = 0;
@@ -88,23 +136,24 @@ export class Herd {
     geometry.setDrawRange(0, indices);
     this.mesh.visible = indices > 0;
 
-    const { rest, code } = geometry.attributes as Record<string, THREE.BufferAttribute>;
     let vertex = 0, index = 0;
     for (const place of this.places.values()) {
       const { member } = place;
-      if (place.vertex !== vertex || place.index !== index) {
-        Object.assign(place, { vertex, index, moved: true, gapChanged: true });
-        write(rest!, member.rest, 3 * vertex);
-        write(code!, member.code, vertex);
-        const all = geometry.index!.array;
-        for (let i = 0; i < member.indices.length; i++) all[index + i] = member.indices[i]! + vertex;
-        geometry.index!.addUpdateRange(index, member.indices.length);
-        geometry.index!.needsUpdate = true;
-      }
+      if (place.vertex !== vertex || place.index !== index) this.put(place, vertex, index);
       vertex += member.code.length;
       index += member.indices.length;
     }
   }
+}
+
+/** The first place for so many between those that are taken, given as begin and length, or -1. */
+function gapFor(length: number, taken: [number, number][], most: number): number {
+  let at = 0;
+  for (const [begin, long] of taken.sort((a, b) => a[0] - b[0])) {
+    if (begin - at >= length) return at;
+    at = begin + long;
+  }
+  return most - at >= length ? at : -1;
 }
 
 function emptyGeometry(vertices: number, indices: number): THREE.BufferGeometry {
