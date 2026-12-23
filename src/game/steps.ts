@@ -46,8 +46,8 @@ export interface Step {
 }
 
 /**
- * In the order in which players made of code get there. The first twelve come in a round or two of an average player, the
- * last five are for masters.
+ * In about the order in which players made of code get there: a beginner does the first eleven in ten rounds, an average
+ * one has about seven left after twenty, without looking at what is next. The last ones are for masters.
  */
 export const STEPS: readonly Step[] = [
   { id: "line2", text: "2 in one stroke", needs: { line: 2 } },
@@ -56,23 +56,23 @@ export const STEPS: readonly Step[] = [
   { id: "row5", text: "weightless, 5 whole ones in 5 strokes", needs: { row: 5 } },
   { id: "line3", text: "3 in one stroke", needs: { line: 3 } },
   { id: "asleep", text: "break a burr before it lights up", needs: { asleep: 1 } },
-  { id: "caught4", text: "cut the star with 4 in the air", needs: { caught: 4 } },
   { id: "clear", text: "weightless, leave nothing whole", needs: { clear: 1 } },
   { id: "quick2", text: "cut two waves on their way up", needs: { quick: 2 } },
   { id: "day", text: "play the round of the day", needs: { day: 1 } },
   { id: "heart", text: "win a heart back", needs: { hearts: 1 } },
   { id: "clean6", text: "6 in a row, each in half", needs: { clean: 6 } },
+  { id: "gold", text: "catch the golden duck", needs: { gold: 1 } },
+  { id: "caught4", text: "cut the star with 4 in the air", needs: { caught: 4 } },
   { id: "line4", text: "4 in one stroke", needs: { line: 4 } },
   { id: "carved", text: "cut one giant 5 times", needs: { carved: 1 } },
-  { id: "gold", text: "catch the golden duck", needs: { gold: 1 } },
-  { id: "clear3", text: "leave nothing whole 3 times in a round", needs: { clear: 3 } },
-  { id: "caught5", text: "cut the star with 5 in the air", needs: { caught: 5 } },
   { id: "burned", text: "burn a burr with the star", needs: { burned: 1 } },
   { id: "cleanLine3", text: "3 in one stroke, each in half", needs: { cleanLine: 3 } },
-  { id: "row15", text: "weightless, 15 whole ones in 15 strokes", needs: { row: 15 } },
   { id: "starLine3", text: "end a line of 3 with the star", needs: { starLine: 3 } },
+  { id: "caught5", text: "cut the star with 5 in the air", needs: { caught: 5 } },
   { id: "calm2", text: "2 minutes without losing a heart", needs: { calm: 120 } },
+  { id: "clear5", text: "leave nothing whole 5 times in a round", needs: { clear: 5 } },
   { id: "line5", text: "5 in one stroke", needs: { line: 5 } },
+  { id: "row20", text: "weightless, 20 whole ones in 20 strokes", needs: { row: 20 } },
   { id: "line6", text: "6 in one stroke", needs: { line: 6 } },
 ];
 
