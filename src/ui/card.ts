@@ -84,8 +84,8 @@ export function wordsOf(result: Result, pictured = 0): Words {
     // The week takes the place of a line.
     return { note, gold: great, told: great && day.counts ? "" : told };
   }
-  // Who has just beaten it does not need the old number as well.
-  return { note: gold && score > before ? "" : verdict(score, before), gold, told };
+  // Beside something great the old number is only worth its line when it was close.
+  return { note: gold && (score > before || score < CLOSE * before) ? "" : verdict(score, before), gold, told };
 }
 
 const colour = (day: Day): string => `<i class="cube ${day.colour}"></i>`;
@@ -144,7 +144,7 @@ export class Card {
     this.score.set(0);
     this.party.style.opacity = "0";
     this.party.hidden = day !== null;
-    this.today.hidden = day === null;
+    this.today.hidden = !day?.counts;
     this.level.style.transform = "translateX(-100%)";
     this.bar.hidden = before <= 0;
     this.week.hidden = !day?.counts;

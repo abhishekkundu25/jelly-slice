@@ -194,6 +194,8 @@ test("a card says one great thing and one next thing, and never the same twice",
   const plain = { tally, broken: [], before: 2625, best, done: null, next: "5 in one stroke", day: null };
   expect(wordsOf(plain)).toEqual({ note: "725 short of your best", gold: "", told: "Next: 5 in one stroke" });
   expect(wordsOf({ ...plain, done: "4 in one stroke", before: 900 })).toEqual({ note: "", gold: "4 in one stroke", told: "Next: 5 in one stroke" });
+  expect(wordsOf({ ...plain, done: "4 in one stroke", before: 9000 }).note).toBe("");
+  expect(wordsOf({ ...plain, done: "4 in one stroke" }).note).toBe("725 short of your best");
   expect(wordsOf({ ...plain, broken: ["sky"] }).gold).toBe("19 cuts weightless, a new best");
   // Nothing is left to do, so what was best is worth telling again.
   expect(wordsOf({ ...plain, next: null })).toEqual({ note: "725 short of your best", gold: "", told: "3 in one stroke, best 4" });
