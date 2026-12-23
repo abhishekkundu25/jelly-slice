@@ -72,6 +72,7 @@ export function script(name: string) {
     let id = 1;
     let stroke = 1;
     for (let t = 2.8; t < 54.5; t += 2.25 - 0.026 * t + 0.4 * r()) {
+      if ((t > 28.7 && t < 31.7) || (t > 36.4 && t < 41.3) || (t > 44.6 && t < 47.5)) continue;
       const floating = t >= 31 && t < 39;
       const count = floating ? 6 : 1 + Math.floor(r() * (1.2 + t * 0.05));
       const step = floating ? 0.178 : 0.126;
@@ -82,7 +83,10 @@ export function script(name: string) {
         const x = (i - (count - 1) / 2) * 0.94 * direction + r() - 0.5;
         add(time - 0.69, { kind: "tossed", id, time: time - 0.69, at: spot(x), size: 0.63 + 0.51 * r(), hazard: false });
         add(time - 0.085, { kind: "blade", time: time - 0.085, at: spot(x), speed: 11 + r() * 14 });
-        strike(time, id++, stroke, x, 1 + (i % 3));
+        strike(time, id, stroke, x, 1 + (i % 3));
+        const exit = floating ? 39.6 + i * 0.065 : time + 1.12;
+        add(exit, { kind: "lost", id, time: exit, wasCut: true, hazard: false });
+        id++;
       }
       const end = t + count * step;
       add(end, { kind: "stroke", phase: "end", stroke, time: end, at: spot(2 * direction) });
@@ -100,10 +104,17 @@ export function script(name: string) {
     add(13.1, { kind: "blade", at: spot(0), time: 13.1, speed: 25 });
     add(13.2, { kind: "stroke", phase: "end", at: spot(2), stroke: 130, time: 13.2 });
     add(28.6, { kind: "charge", level: 0.82 });
+    add(29, { kind: "charge", level: 1 });
+    add(30.1, { kind: "tossed", id: 201, time: 30.1, at: spot(0), size: 1, hazard: false });
+    strike(31, 201, 180, 0);
+    add(31, { kind: "charge", level: 0 });
     add(31, { kind: "rush", phase: "start", seconds: 8 });
+    add(39.7, { kind: "lost", id: 201, time: 39.7, wasCut: true, hazard: false });
     add(37.3, { kind: "rush", phase: "ending", seconds: 1.7 });
     add(39, { kind: "heart", left: 3, at: spot(0) });
     add(39, { kind: "rush", phase: "end", seconds: 0 });
+    add(44.1, { kind: "tossed", id: 202, time: 44.1, at: spot(-0.85), size: 1, hazard: false });
+    add(46.1, { kind: "lost", id: 202, time: 46.1, wasCut: false, hazard: false });
     add(46.1, { kind: "miss", left: 2, at: spot(-0.85) });
     add(49.5, { kind: "score", score: 660, gain: 35, word: null, at: spot(1.1), why: "cut" });
     add(52.4, { kind: "miss", left: 1, at: spot(1.5) });
