@@ -83,7 +83,7 @@ export const METER = {
 } as const;
 
 /** Until somebody has made so many points once, falling costs nothing before so many were cut, and the meter starts higher. */
-export const NEW = { score: 1000, cuts: 3, meter: 0.6 } as const;
+export const NEW = { score: 1000, cuts: 3, meter: 0.85 } as const;
 
 /** Weightless. */
 export const RUSH = {
