@@ -77,7 +77,7 @@ function cube(cut: number, takes = false): Solid {
   const middle = new THREE.Vector3(0, 0.7, 0), pose: Pose = { place: middle, turn: new THREE.Matrix3(), back: new THREE.Matrix3(), middle };
   const side = { normal: new THREE.Vector3(0, 1, 0), reach: cut };
   const openings = [{ key: 1, points: new Float32Array(3), middle: [0, cut, 0] as const, side }];
-  const pocket = { mould: "cube" as const, liquid: "honey", points: new Float32Array(3), openings, sides: [side], volume: 0, air: levelAir() };
+  const pocket = { mould: "cube" as const, size: 1, liquid: "honey", points: new Float32Array(3), openings, sides: [side], volume: 0, air: levelAir() };
   return { pocket, pose, last: pose, took: FRAME, reach: 1.5, takes };
 }
 const inCore: Inside = (x, y, z) => coreField(CORES.cube)(x, y, z) < -0.4 * GAP;
@@ -180,7 +180,7 @@ test("spreads its volume over a grid", () => {
 test.each(Object.keys(CORES) as MouldId[])("places for the liquid of a %s are in its pocket, below the level, and nearly as many as wanted", (mould) => {
   const loose = new Loose(KINDS), points = pointsIn(mould), middle = new THREE.Vector3(0.1, 0.5, 0), sides = [{ normal: new THREE.Vector3(1, 0, 0), reach: 0.3 }];
   const mine = Float32Array.from([...points].flatMap((x, i) => (i % 3 === 0 && x < 0.3 ? [x, points[i + 1]!, points[i + 2]!] : [])));
-  const pocket = { mould, liquid: "honey", points: mine, openings: [], sides, volume: 0.6 * SPECK * (mine.length / 3), air: levelAir() };
+  const pocket = { mould, size: 1, liquid: "honey", points: mine, openings: [], sides, volume: 0.6 * SPECK * (mine.length / 3), air: levelAir() };
   const turn = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationX(0.4)), pose: Pose = { place: new THREE.Vector3(1, 1, 1), turn, back: turn.clone().invert(), middle };
   const surface = findSurface(pocket, pose, new Float32Array(mine.length / 3));
   for (const level of [LEVELS[0]!, LEVELS[2]!]) {

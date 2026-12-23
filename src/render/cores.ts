@@ -6,10 +6,10 @@ import type { Grid } from "../liquid/inside";
 import { mediumIndex, type Flavour } from "./flavours";
 import type { Grain } from "./media";
 
-/** No more pieces show their pocket at once. The number of one has four bits in the code of a vertex, and 0 is none. */
-export const MOST_CORES = 15;
-/** Different pockets among them: one for each jelly on the table. */
-export const MOST_MOULDS = 3;
+/** No more pieces show their pocket at once. On the table the number of one has only four bits in the code of a vertex. */
+export const MOST_CORES = 48, MOST_ON_TABLE = 15;
+/** Different pockets among them: one for each mould and grain. */
+export const MOST_MOULDS = 12;
 /** Corners of the grids of all open pockets together. A block of uniforms is sure to hold this many bytes. */
 const MOST_CORNERS = 16384;
 /** They are sent in parts of this many bytes. */
@@ -20,6 +20,7 @@ interface Slot {
   readonly form: number;
   readonly grain: Grain;
   readonly medium: number;
+  readonly jelly: number;
 }
 
 const zeros = () => new THREE.Matrix4().set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -39,19 +40,19 @@ export class Cores {
   private readonly slots = new Map<number, Slot>();
   private readonly formNames: (string | null)[] = Array.from({ length: MOST_MOULDS }, () => null);
 
-  constructor() {
+  constructor(private readonly most: number) {
     for (const matrix of [...this.forms, ...this.states]) this.block.add(new THREE.Uniform(matrix));
     for (const part of this.parts) this.shares.add(part);
   }
 
   /** Returns the number of the pocket, from 1 on, or 0 when there is no place for it. */
-  add(id: number, mould: MouldId, grain: Grain, liquid: Flavour): number {
+  add(id: number, mould: MouldId, grain: Grain, liquid: Flavour, jelly: number): number {
     const taken = new Set([...this.slots.values()].map(({ slot }) => slot));
     let slot = 0;
     while (taken.has(slot)) slot++;
     const form = this.formOf(mould, grain);
-    if (slot >= MOST_CORES || form < 0) return 0;
-    this.slots.set(id, { slot, form, grain, medium: mediumIndex(liquid) });
+    if (slot >= this.most || form < 0) return 0;
+    this.slots.set(id, { slot, form, grain, medium: mediumIndex(liquid), jelly });
     return slot + 1;
   }
 
@@ -88,13 +89,13 @@ export class Cores {
     /** Both parts of a new cut show the grid of the whole for a moment. */
     const known = new Map<Grid, number>();
     const out = new THREE.Vector3(), turn = new THREE.Matrix3();
-    for (const [id, { slot, form, grain: { middle, scale }, medium }] of this.slots) {
+    for (const [id, { slot, form, grain: { middle, scale }, medium, jelly }] of this.slots) {
       const view = viewOf(id);
       if (!view) continue;
       const { pose, surface: { slope, height, curve }, full, inside } = view, b = pose.back.elements;
       const to = this.states[2 * slot]!.elements, air = this.states[2 * slot + 1]!.elements;
       for (let k = 0; k < 9; k++) to[k + Math.floor(k / 3)] = b[k]! * scale;
-      to[3] = form;
+      to[3] = form + 32 * jelly;
       to[7] = medium;
       to[11] = full;
       // From places in the world, seen from the middle of the piece, to those in the space of the pattern: x = turn * p + out.

@@ -177,9 +177,9 @@ export class RemoteLiquids extends Liquids {
     super.fill(state, mould, liquid);
   }
 
-  override pour(place: Place, mould: MouldId, liquid: string): void {
-    super.pour(place, mould, liquid);
-    if (this.away) this.tell({ kind: "pour", place: pack([place]), mould, liquid }, () => super.pour(place, mould, liquid));
+  override pour(place: Place, mould: MouldId, liquid: string, size = 1): void {
+    super.pour(place, mould, liquid, size);
+    if (this.away) this.tell({ kind: "pour", place: pack([place]), mould, liquid, size }, () => super.pour(place, mould, liquid, size));
   }
 
   override remove(id: number): void {
@@ -305,7 +305,7 @@ export class RemoteLiquids extends Liquids {
     this.moments.set(number, { clock: this.clock, poses: new Map(this.poses) });
     for (const { state } of changed) this.seen.add(state.id);
     const skins = changed.map(({ state: { id }, surface: { position: list } }) => ({ id, length: list.length }));
-    line.send({ number, orders, skins, block, coarse: this.coarse, fixed: this.thermostat?.fixed ?? null, used }, [block, ...used]);
+    line.send({ number, orders, skins, block, coarse: this.coarse, sky: this.sky, fixed: this.thermostat?.fixed ?? null, used }, [block, ...used]);
   }
 
   /** The worker has said that nothing moves, and has not been told of anything new since. */
@@ -406,13 +406,13 @@ export class RemoteLiquids extends Liquids {
       const pose = moved ? poseOf(body.state) : known;
       this.poses.set(id, pose);
       if (moved) this.moved.add(id);
-      return { id, pose, reach: reachOf(body.state, pose), moved, mould, sides, position };
+      return { id, pose, reach: reachOf(body.state, pose), size: body.state.size ?? 1, moved, mould, sides, position };
     });
   }
 
   private sentStep({ dt, gravity, figures }: Step): Order {
     const places = pack(figures.map(({ id, pose, reach }) => ({ id, pose, reach, moved: this.moved.has(id) })));
-    const fresh = figures.filter(({ id }) => !this.known.has(id)).map(({ id, mould, sides }) => ({ id, mould, sides })), there = new Set(places.ids);
+    const fresh = figures.filter(({ id }) => !this.known.has(id)).map(({ id, mould, size, sides }) => ({ id, mould, size, sides })), there = new Set(places.ids);
     this.moved.clear();
     for (const { id } of fresh) this.known.add(id);
     for (const set of [this.known, this.seen]) for (const id of set) if (!there.has(id)) set.delete(id);
@@ -428,12 +428,12 @@ export class RemoteLiquids extends Liquids {
     return { kind: "load", shot: { pockets, loose, level, puddle }, places: pack(places) };
   }
 
-  private sent(id: number, { mould, liquid, points, openings, sides, volume, air }: Pocket, takes: boolean): SentPocket {
+  private sent(id: number, { mould, size, liquid, points, openings, sides, volume, air }: Pocket, takes: boolean): SentPocket {
     let key = this.keys.get(points);
     if (key === undefined) this.keys.set(points, (key = ++this.lastKey));
     const isKnown = this.sentForms.has(key);
     this.sentForms.add(key);
-    return { id, key, form: isKnown ? null : { mould, liquid, points, openings, sides }, volume, air, takes };
+    return { id, key, form: isKnown ? null : { mould, size, liquid, points, openings, sides }, volume, air, takes };
   }
 
   private receive(answer: Answer): void {

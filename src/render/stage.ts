@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { BodyShape, DeformedSurface, MouldId, Vec3 } from "../core/types";
-import { Cores } from "./cores";
+import { Cores, MOST_CORES, MOST_ON_TABLE } from "./cores";
 import { Debris } from "./debris";
 import { bakeStone, createRoom, TO_KEY } from "./environment";
 import type { Liquids } from "../liquid";
@@ -167,19 +167,21 @@ function tableGeometry(): THREE.BufferGeometry {
   return new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)).reverse(), 160);
 }
 
-export function createStage(canvas: HTMLCanvasElement): Stage {
+/** With `sky` there is no table and nothing on it, only jelly and liquid in front of a dark ground. */
+export function createStage(canvas: HTMLCanvasElement, { sky = false } = {}): Stage {
+  const place: Record<string, number> = sky ? { AIRBORNE: 1 } : {};
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, powerPreference: "high-performance" });
   renderer.autoClear = false;
   /** The grinder rises out of the table. */
   const aboveTable = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.001);
-  renderer.clippingPlanes = [aboveTable];
+  if (!sky) renderer.clippingPlanes = [aboveTable];
   const camera = new THREE.PerspectiveCamera(VERTICAL_FOV, 1, 0.2, 60);
   camera.position.set(0, 2.75, 6.5);
   camera.lookAt(0, 0.55, 0);
 
   const room = createRoom(renderer);
   const marble = bakeStone(renderer);
-  const cores = new Cores();
+  const cores = new Cores(sky ? MOST_CORES : MOST_ON_TABLE);
   const liquidMedia = LIQUIDS.map(mediumIndex);
   const pool = new Pool(renderer, liquidMedia);
   const lights = new LightMaps(renderer, cores, pool);
@@ -242,7 +244,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     vertex: tableVertex, fragment: `${tableChunk}\n${puddleChunk}\n${tableFragment}`, uniforms: { ...shared, ...pool.uniforms }, defines: { PUDDLE: 1 },
   });
   const tableMesh = new THREE.Mesh(tableGeometry(), dryTable);
-  const backdrop = screenMesh(screenShader(backdropFragment, shared));
+  const backdrop = screenMesh(screenShader(backdropFragment, shared, place));
   backdrop.renderOrder = -1;
   const mipmapped = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter } as const;
   const depthTexture = () => new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
@@ -255,14 +257,15 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   overlay.renderOrder = 1;
   /** Everything but the jelly. Whatever covers it and stands in focus is drawn into `solids` first. */
   const surroundings = new THREE.Scene();
-  surroundings.add(backdrop, tableMesh, overlay);
+  surroundings.add(backdrop, overlay);
+  if (!sky) surroundings.add(tableMesh);
   const behind = floatTarget(1, 1, { ...mipmapped, depthBuffer: true, depthTexture: depthTexture() });
   const mirrorMaterial = shader({
     vertex: mirrorVertex, fragment: `${tableChunk}\n${mediumChunk}\n${pocketsChunk}\n${mirrorFragment}`, uniforms: shared, blocks: [cores.block], side: THREE.BackSide,
   });
   const peelUniforms = { ...shared, uTargetSize: { value: new THREE.Vector2() }, uCorner: { value: new THREE.Vector2() }, uPreviousSize: { value: new THREE.Vector2() }, uPreviousCorner: { value: new THREE.Vector2() }, uPrevious: { value: null as THREE.Texture | null }, uPreviousRest: { value: null as THREE.Texture | null } };
   const surface = (defines: Record<string, number>, side: THREE.Side) =>
-    shader({ vertex: surfaceVertex, fragment: surfaceFragment, uniforms: peelUniforms, defines, side });
+    shader({ vertex: surfaceVertex, fragment: surfaceFragment, uniforms: peelUniforms, defines: { ...place, ...defines }, side });
   const firstFront = surface({ FRONT: 1 }, THREE.FrontSide);
   const nextFront = surface({ FRONT: 1, BEHIND: 1 }, THREE.FrontSide);
   const nextBack = surface({ BEHIND: 1 }, THREE.BackSide);
@@ -323,8 +326,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     faces: floatTarget(1, 1, { format: THREE.RGFormat }),
     color: floatTarget(1, 1, i === 0 ? {} : mipmapped),
     pane: i === 0 ? pane : innerPane,
-    shade: new ScreenPass(jellyShader, uniforms, {}, [cores.block, cores.shares]),
-    shadePane: new ScreenPass(jellyShader, uniforms, { PANE: 1 }, [cores.block, cores.shares]),
+    shade: new ScreenPass(jellyShader, uniforms, place, [cores.block, cores.shares]),
+    shadePane: new ScreenPass(jellyShader, uniforms, { PANE: 1, ...place }, [cores.block, cores.shares]),
     };
   });
   layers.forEach((layer) => {
@@ -340,7 +343,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     const pass = new ScreenPass([tableChunk, puddleChunk, liquidFragment].join("\n"), {
       ...shared, ...pool.uniforms, uDims: { value: dims }, uToPane: { value: pane.toPane }, uScene: { value: null },
       uFrontRest: { value: layers[0]!.front.textures[1] }, uBackNormal: { value: layers[0]!.back.textures[0] },
-    });
+    }, place);
     return Object.assign(pass.material, { blending: THREE.CustomBlending, blendSrc: dims ? THREE.ZeroFactor : THREE.OneFactor, blendDst: dims ? THREE.SrcColorFactor : THREE.OneFactor }), pass;
   }) as [ScreenPass, ScreenPass];
 
@@ -719,7 +722,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     const pours = puddle.version !== shownPuddle;
     shownPuddle = puddle.version;
     if (pours) pool.show(puddle.chart);
-    const falls = film ? flow.place(film) : flow.show(liquids!.drops, bodies.values(), coarse);
+    const falls = film ? flow.place(film, sky) : flow.show(liquids!.drops, bodies.values(), coarse, sky);
     if (!film) thermostat?.drew(performance.now() - start);
     return [falls, pours];
   }
@@ -741,14 +744,14 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     updateCamera(bounds);
     const jellyCentre = bounds.min.clone().add(bounds.max).multiplyScalar(0.5);
     updateGlow(jellyCentre);
-    if (moved) {
+    if (moved && !sky) {
       const lit = new THREE.Box3(bounds.min, bounds.max);
       tools.grinder.extend(lit);
       // The bounds are taken from a part of the vertices. Of a tool in the hand the height is not known.
       const top = tools.inHand ? Infinity : Math.max(lit.max.y + 0.05, debris.top, flow.bounds.max.y);
       lights.cast(jelly, tools.scene, lit, top);
     }
-    const dried = lights.dry(jelly, moved || pours, dt, dt + drying);
+    const dried = !sky && lights.dry(jelly, moved || pours, dt, dt + drying);
     drying = 0;
     if (looksDifferent(moved, flows)) pending = SETTLING;
     else if (dried) pending = Math.max(pending, 1);
@@ -756,7 +759,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     pending--;
 
     shared.uWetMap.value = lights.wet.texture;
-    drawMirror();
+    if (!sky) drawMirror();
     drawBehind();
     const area = findWindow();
     placePanes(area);
@@ -773,14 +776,16 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     // Without the liquid of the game. Its first picture leaves out numbers of the blocks that three.js must have seen once.
     const given = liquids;
     liquids = null;
-    hole.visual = { center: [0, 1, 0], radius: 0.3, feeding: 1 };
-    stone.visual = { position: [0, 1, 1], turn: 0, power: 1 };
-    grinder = { position: [0, 0, 0], turn: 0, load: 0, presence: 1 };
-    tools.showAll();
-    const drop = new Puddle(LIQUIDS.map(({ id }) => thicknessOf(id)));
-    drop.add(0, 0, 0, 0.01, 0.1);
-    drop.show();
-    pool.show(drop.chart);
+    if (!sky) {
+      hole.visual = { center: [0, 1, 0], radius: 0.3, feeding: 1 };
+      stone.visual = { position: [0, 1, 1], turn: 0, power: 1 };
+      grinder = { position: [0, 0, 0], turn: 0, load: 0, presence: 1 };
+      tools.showAll();
+      const drop = new Puddle(LIQUIDS.map(({ id }) => thicknessOf(id)));
+      drop.add(0, 0, 0, 0.01, 0.1);
+      drop.show();
+      pool.show(drop.chart);
+    }
     render(0);
     layers[0]!.shadePane.draw(renderer, layers[0]!.color);
     hole.visual = stone.visual = grinder = null;
@@ -823,7 +828,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       // The pocket is only known in straight coordinates.
       const grain = clear ? { ...whole, taper: 0 } : whole;
       const rest = intoGrain(shape.surface.rest, grain);
-      const base = 1 + 4 * mediumIndex(flavour) + (filling && mould ? 128 * cores.add(id, mould, grain, filling) : 0);
+      const medium = mediumIndex(flavour), core = filling && mould ? cores.add(id, mould, grain, filling, medium) : 0;
+      const base = sky && core > 0 ? 1025 + 4 * (core - 1) : 1 + 4 * medium + 128 * core;
       const code = Float32Array.from(kind, (k) => (clear ? -1 : 1) * (base + k));
       shownLiquid = -1;
       const gap = seams.add(id, shape, deformed);

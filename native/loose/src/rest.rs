@@ -27,7 +27,7 @@ pub fn end(w: &mut World) {
 
 /// Whether everything still rests.
 pub fn holds(w: &mut World) -> bool {
-    if w.rest.asleep && (w.weight == 0.0 || w.count != w.rest.count || solids_moved(w)) {
+    if w.rest.asleep && (w.weight == 0.0 || w.flies || w.count != w.rest.count || solids_moved(w)) {
         end(w);
         // The pieces have moved a little without it.
         w.free[..w.count].fill(LOST);
@@ -47,6 +47,7 @@ fn solids_moved(w: &World) -> bool {
 /// Looks after each step how far all have gone.
 pub fn watch(w: &mut World, dt: f32) {
     let still = w.weight > 0.0
+        && !w.flies
         && w.rest.time > 0.0
         && w.rest.count == w.count
         && !solids_moved(w)

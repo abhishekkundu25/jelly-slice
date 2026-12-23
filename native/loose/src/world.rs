@@ -74,6 +74,8 @@ pub struct World {
     pub pairs: usize,
     pub solid_count: usize,
     pub weight: f32,
+    /// Whether there is no table below, see `step`.
+    pub flies: bool,
 
     pub x: [V; MOST],
     pub v: [V; MOST],

@@ -28,7 +28,7 @@ float depthOf(vec3 p) { return dot(p - uEye, uForward) - uFocusZ; }
 
 bool isLiquid(float packed) {
   int code = codeOf(packed);
-  return KIND(code) == 3 && MEDIUM(code) >= FIRST_LIQUID;
+  return KIND(code) == 3 && DROP_MEDIUM(code) >= FIRST_LIQUID;
 }
 
 // Whether a ray that has gone this far in liquid has run into jelly that stands in it.
@@ -65,7 +65,11 @@ void main() {
   float code = texelFetch(uFrontRest, texel, 0).w, far = (front.w + uFocusZ) * stretch;
   float turn = max(length(dFdx(front.xyz)), length(dFdy(front.xyz))), pixel = 0.7 * length(dx);
   bool loose = front.w < 50.0 && isLiquid(code);
+#ifdef AIRBORNE
+  float along = -1.0;
+#else
   float along = uPoolTop > 0.0 ? meetPuddle(uEye, view) : -1.0;
+#endif
   bool lies = along > 0.0 && (loose || along < far);
   if (!lies && !loose) discard;
 
@@ -77,7 +81,7 @@ void main() {
     normal = loose ? mix(level, normal, smoothstep(-MELT, MELT, along - far)) : level;
     dye = dyeOf(point.xz);
   }
-  if (loose && !first) dye = uAbsorb[MEDIUM(codeOf(code))];
+  if (loose && !first) dye = uAbsorb[DROP_MEDIUM(codeOf(code))];
   normal = normalize(normal);
   if (dot(normal, view) > -0.02) normal = normalize(normal - (dot(normal, view) + 0.02) * view);
   if (uToolPresent) {
@@ -90,12 +94,22 @@ void main() {
   vec4 back = texelFetch(uBackNormal, texel, 0);
   float thick = max(back.w - front.w, 0.0) * stretch;
   vec3 leaves = point + inward * thick;
+#ifdef AIRBORNE
+  float free = 1.0;
+#else
   float free = first ? 0.0 : smoothstep(0.0, 0.12, leaves.y - heightAt(leaves.xz) - 0.02);
+#endif
   if (free > 0.0) {
     vec3 out2 = refract(inward, -normalize(back.xyz), LIQUID_IOR);
     if (out2 == vec3(0.0)) out2 = inward;
+#ifdef AIRBORNE
+    float reach = 0.6;
+    vec3 room = 0.6 * (KEY + FILL);
+#else
     float reach = out2.y < -0.01 ? min(leaves.y / -out2.y, 0.6) : 0.6;
-    body = free * (textureLod(uScene, clamp(onScreenAt(leaves + out2 * reach), 0.0, 1.0), 0.0).rgb * passed(dye, thick) + cloudy(dye, thick, roomLight(leaves.xz)));
+    vec3 room = roomLight(leaves.xz);
+#endif
+    body = free * (textureLod(uScene, clamp(onScreenAt(leaves + out2 * reach), 0.0, 1.0), 0.0).rgb * passed(dye, thick) + cloudy(dye, thick, room));
   }
   if (free < 1.0) {
     float way = point.y / max(-inward.y, 0.05);

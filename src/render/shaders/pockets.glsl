@@ -5,7 +5,8 @@ layout(std140) uniform Pockets {
   mat4 uPockets[2 * CORES];
 };
 #define TO_REST(core) mat3(uPockets[2 * (core)]) // turns directions in the world into those at rest
-#define FORM(core) int(uPockets[2 * (core)][0].w + 0.5)
+#define FORM(core) (int(uPockets[2 * (core)][0].w + 0.5) & 31)
+#define JELLY(core) (int(uPockets[2 * (core)][0].w + 0.5) >> 5) // the medium around the pocket
 #define LIQUID(core) int(uPockets[2 * (core)][1].w + 0.5)
 #define FULLNESS(core) uPockets[2 * (core)][2].w
 #define LEVEL(core) uPockets[2 * (core)][3] // the liquid is where dot(xyz, rest) - rest·curve·rest < w

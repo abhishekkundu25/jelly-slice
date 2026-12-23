@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { MouldId } from "../core/types";
-import type { Portion } from ".";
+import type { Portion, Sky } from ".";
 import { copyAir, type Air } from "./air";
 import { FINEST, type Level } from "./loose";
 import type { Opening, Pocket, Pose, Side } from "./pocket";
@@ -18,7 +18,7 @@ export const NUMBERS = 26;
 export interface SentPocket {
   readonly id: number;
   readonly key: number;
-  readonly form: Pick<Pocket, "mould" | "liquid" | "points" | "openings" | "sides"> | null;
+  readonly form: Pick<Pocket, "mould" | "size" | "liquid" | "points" | "openings" | "sides"> | null;
   readonly volume: number;
   readonly air: Air;
   readonly takes: boolean;
@@ -30,7 +30,7 @@ export type Order =
   | { readonly kind: "warm"; readonly gravity: number }
   /** Everything as it was in a snapshot, or in the one with this number that the page is still waiting for. */
   | { readonly kind: "load"; readonly shot: { readonly pockets: readonly SentPocket[]; readonly loose: Int16Array; readonly level: Level; readonly puddle: PuddleShot } | number; readonly places: Places }
-  | { readonly kind: "pour"; readonly place: Places; readonly mould: MouldId; readonly liquid: string }
+  | { readonly kind: "pour"; readonly place: Places; readonly mould: MouldId; readonly liquid: string; readonly size: number }
   | { readonly kind: "divide"; readonly id: number; readonly portions: readonly Portion[] }
   | { readonly kind: "burst"; readonly id: number; readonly share: number; readonly force: number }
   | { readonly kind: "remove"; readonly id: number }
@@ -41,7 +41,7 @@ export type Order =
       /** All pieces there are. */
       readonly places: Places;
       /** What the worker does not know yet of some of them. */
-      readonly fresh: readonly { readonly id: number; readonly mould: MouldId; readonly sides: readonly Side[] | null }[];
+      readonly fresh: readonly { readonly id: number; readonly mould: MouldId; readonly size: number; readonly sides: readonly Side[] | null }[];
     }
   /** Send a snapshot with this number. */
   | { readonly kind: "save"; readonly ticket: number }
@@ -55,6 +55,7 @@ export interface Mail {
   readonly skins: readonly { readonly id: number; readonly length: number }[];
   readonly block: ArrayBuffer;
   readonly coarse: boolean;
+  readonly sky: Sky | null;
   /** Set by hand in the gauge. */
   readonly fixed: Level | null;
   /** Memory that the page is done with. */

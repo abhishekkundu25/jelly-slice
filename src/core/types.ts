@@ -96,6 +96,8 @@ export type MouldId = "pudding" | "cube" | "ring" | "heart" | "star" | "dome" | 
 export interface BodyState {
   readonly id: number;
   readonly shape: BodyShape;
+  /** How many times larger it is than its shape. Absent for 1. */
+  readonly size?: number;
   /** 3 * nodeCount, world space */
   readonly position: Float32Array;
   /** 3 * nodeCount */

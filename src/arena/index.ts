@@ -1,0 +1,376 @@
+import * as THREE from "three";
+import type { BodyShape, CutPlane, DeformedSurface, MouldId, Vec3 } from "../core/types";
+import type { Arena, Command, GameEvent, JellyId, LiquidId, Spot, Toss } from "../game/contract";
+import { createFilled, createMould, cutBody, deformSurface } from "../geometry";
+import { poseOf, sidesOf, type Side } from "../liquid";
+import type { Level } from "../liquid/loose";
+import { RemoteLiquids } from "../liquid/remote";
+import { stiffnessOf, type Stiffness } from "../physics/material";
+import { FLAVOURS, LIQUIDS, type Flavour, type Stage } from "../render";
+import { Blade, type Slash, type Target } from "./blade";
+import * as feel from "./feel";
+import { Flight, type Flyer } from "./flight";
+
+/** What the arena shows itself on. */
+export type Scene = Pick<Stage, "addBody" | "updateBody" | "removeBody" | "setLiquids">;
+
+/** Edge of the cells of the lattice, and of the triangles of the surface. A jelly is small on the screen here. */
+const CELL = 0.24, SPACING = 0.045;
+/** The particles of loose liquid. */
+const LEVEL: Level = { scale: 1.6, pace: 2.1, most: 2400 };
+/** A frame never counts as longer than this. */
+const LONGEST = 1 / 30;
+/** Points of a surface that tell the blade where it is. */
+const OUTLINE = 600;
+/** Seconds between two events about the blade. */
+const BLADE_BEAT = 0.05;
+/** So far beyond the side of the picture a piece is gone. */
+const BEYOND = 0.4;
+
+/** A jelly that was tossed, with all of its pieces. */
+interface Jelly {
+  readonly toss: Toss;
+  readonly flavour: Flavour;
+  readonly filling: Flavour | null;
+  cuts: number;
+  pieces: number;
+}
+
+interface Piece {
+  readonly state: Flyer;
+  readonly surface: DeformedSurface;
+  readonly jelly: Jelly;
+  readonly mould: MouldId;
+  /** Of the whole jelly. */
+  readonly share: number;
+  readonly sides: readonly Side[];
+}
+
+interface Waiting {
+  readonly toss: Toss;
+  left: number;
+}
+
+/** How much larger something looks than it is, for how near to the eye it is. */
+const nearness = (z: number): number => feel.EYE / (feel.EYE - z);
+const clamp = (a: number, low: number, high: number): number => Math.min(high, Math.max(low, a));
+
+/** The world with real jelly in it. Needs no page, so tests and other programs can play in it. */
+export class JellyArena implements Arena {
+  half: Spot = { x: 7, y: 4.5 };
+  time = 0;
+  readonly pieces = new Map<number, Piece>();
+  readonly flight = new Flight();
+  readonly blade = new Blade();
+  readonly liquids: RemoteLiquids;
+  private readonly jellies = new Map<JellyId, Jelly>();
+  private waiting: Waiting[] = [];
+  private events: GameEvent[] = [];
+  private pace = 1;
+  /** Where the pace goes to, and how much it changes in a real second. */
+  private goal = { pace: 1, rate: 0 };
+  private heavy = true;
+  /** Seconds until the blow of the gravity that came back is over. */
+  private banged = 0;
+  private strokes = 0;
+  private bladeBeat = 0;
+  private readonly stiffness: Stiffness = { shear: 0, bulk: 0, viscosity: 0, slow: 0 };
+
+  constructor(private readonly scene: Scene, liquids = new RemoteLiquids(LIQUIDS.map(({ id }) => id))) {
+    this.liquids = liquids;
+    stiffnessOf({ firmness: feel.FIRMNESS, damping: feel.DAMPING, tearStretch: 2 }, this.stiffness);
+    liquids.loose.refine(LEVEL);
+    liquids.onGush = (at, strength) => this.gush(at, strength);
+    this.look();
+    scene.setLiquids(liquids);
+  }
+
+  /** The picture has another size now. */
+  resize(half: Spot): void {
+    this.half = half;
+    this.look();
+  }
+
+  private look(): void {
+    this.liquids.sky = { ...this.half, drag: this.heavy ? 0 : feel.FLOAT_DRAG };
+  }
+
+  do(command: Command): void {
+    switch (command.kind) {
+      case "toss":
+        this.waiting.push({ toss: command.toss, left: command.toss.delay });
+        return;
+      case "time":
+        this.goal = { pace: command.pace, rate: command.over > 0 ? Math.abs(command.pace - this.pace) / command.over : Infinity };
+        return;
+      case "gravity":
+        if (command.on && !this.heavy) this.banged = feel.BANG_TIME;
+        this.heavy = command.on;
+        this.look();
+        return;
+      case "clear":
+        for (const id of [...this.pieces.keys()]) this.scene.removeBody(id);
+        this.pieces.clear();
+        this.jellies.clear();
+        this.flight.clear();
+        this.liquids.clear();
+        this.waiting = [];
+        this.banged = 0;
+        return;
+    }
+  }
+
+  stroke(phase: "start" | "move" | "end", at: Spot): void {
+    const { blade } = this;
+    if (phase === "move") return blade.move(at);
+    if (phase === "start") {
+      this.strokes++;
+      this.bladeBeat = 0;
+      blade.start(at);
+    } else {
+      if (!blade.down) return;
+      blade.move(at);
+      blade.end();
+    }
+    this.events.push({ kind: "stroke", time: this.time, stroke: this.strokes, phase, at });
+  }
+
+  step(real: number): readonly GameEvent[] {
+    const wait = clamp(real, 0, LONGEST), { goal, blade } = this;
+    this.pace += clamp(goal.pace - this.pace, -goal.rate * wait, goal.rate * wait);
+    const dt = wait * this.pace;
+    if (wait > 0 && blade.active) {
+      blade.sweep(wait, Array.from(this.pieces.values(), (piece) => this.targetOf(piece, dt)), (slash) => this.cut(slash, dt));
+      this.tellBlade(wait);
+    }
+    if (dt > 0) this.move(dt);
+    return this.events.splice(0);
+  }
+
+  private move(dt: number): void {
+    this.time += dt;
+    const { flight, pieces, liquids } = this, hit = this.heavy && this.banged === feel.BANG_TIME;
+    this.launch(dt);
+    let weight = 0;
+    for (const { state } of pieces.values()) {
+      state.fall = this.fallOf(state);
+      state.drag = this.heavy ? 0 : feel.FLOAT_DRAG;
+      weight += state.fall / pieces.size;
+      if (hit) flight.push(state, (_x, _y, _z, v, i) => (v[i + 1]! -= feel.BANG));
+      if (!this.heavy) this.keepIn(state, dt);
+    }
+    this.banged = Math.max(0, this.banged - dt);
+    const steps = Math.max(1, Math.ceil(dt / feel.STEP - 1e-6));
+    flight.step(steps, dt / steps, this.stiffness);
+    for (const piece of [...pieces.values()]) {
+      if (this.isGone(piece)) this.lose(piece);
+      else {
+        deformSurface(piece.state.shape, piece.state.position, piece.surface);
+        this.scene.updateBody(piece.state.id);
+      }
+    }
+    liquids.step(dt, pieces.values(), hit ? weight + feel.BANG / dt : weight);
+    liquids.flush(pieces.values());
+  }
+
+  /** Near the top of its way everything weighs less. */
+  private fallOf({ drift: [, speed] }: Flyer): number {
+    if (!this.heavy) return 0;
+    const hang = feel.HANG + (1 - feel.HANG) * Math.min(1, Math.abs(speed) / feel.HANG_BELOW);
+    return feel.GRAVITY * hang * (this.banged > 0 ? feel.BANG_WEIGHT : 1);
+  }
+
+  /** Without gravity nothing leaves the picture. */
+  private keepIn(state: Flyer, dt: number): void {
+    const { middle: [x, y, z] } = state, near = nearness(z), room = (half: number) => Math.max(0.3, half / near - 0.6 * state.reach);
+    const out = (at: number, half: number) => at - clamp(at, -room(half), room(half));
+    const px = -out(x, this.half.x) * feel.FLOAT_RIM * dt, py = -out(y, this.half.y) * feel.FLOAT_RIM * dt;
+    if (px !== 0 || py !== 0) this.flight.push(state, (_x, _y, _z, v, i) => ((v[i]! += px), (v[i + 1]! += py)));
+  }
+
+  private isGone({ state: { middle: [x, y, z], drift: [vx, vy], reach } }: Piece): boolean {
+    const near = nearness(z);
+    if (this.heavy && vy < 0 && (y + reach) * near < -this.half.y) return true;
+    return vx * x > 0 && (Math.abs(x) - reach) * near > this.half.x + BEYOND;
+  }
+
+  private lose({ state: { id }, jelly }: Piece): void {
+    this.liquids.remove(id);
+    this.flight.remove(id);
+    this.scene.removeBody(id);
+    this.pieces.delete(id);
+    if (--jelly.pieces > 0) return;
+    this.jellies.delete(jelly.toss.id);
+    this.events.push({ kind: "lost", time: this.time, id: jelly.toss.id, wasCut: jelly.cuts > 0, hazard: jelly.toss.hazard });
+  }
+
+  /** Tosses what has waited long enough. */
+  private launch(dt: number): void {
+    for (const one of this.waiting) one.left -= dt;
+    const due = this.waiting.filter(({ left }) => left <= 1e-9);
+    if (due.length === 0) return;
+    this.waiting = this.waiting.filter((one) => !due.includes(one) || !this.toss(one.toss));
+  }
+
+  /** Returns whether there was room for it. */
+  private toss(toss: Toss): boolean {
+    const { id, mould, size, from, peak, spin, hazard } = toss, random = randomOf(id), z = this.freeLayer(), scale = 1 / nearness(z);
+    const filling = LIQUIDS.find((liquid) => liquid.id === toss.liquid) ?? null, shape = shapeOf(mould, filling !== null);
+    const start = new THREE.Vector3(from.x * scale, from.y * scale, z), way = new THREE.Vector3(peak.x * scale, peak.y * scale, z).sub(start);
+    const velocity = this.throwFor(way), along = velocity.clone().normalize();
+    // A little from above, and never the same.
+    const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35 + 0.5 * random(), 6.3 * random(), 0.5 * random() - 0.25));
+    const round = 6.3 * random(), axis = new THREE.Vector3(Math.cos(round) * Math.sin(feel.SPIN_LEAN), Math.sin(round) * Math.sin(feel.SPIN_LEAN), Math.cos(feel.SPIN_LEAN));
+    axis.multiplyScalar(2 * Math.PI * spin);
+    const p = new THREE.Vector3(), speed = new THREE.Vector3();
+    const state = this.flight.add(shape, size, (rest, x, v, at) => {
+      p.fromArray(rest).multiplyScalar(size).applyQuaternion(turn);
+      speed.crossVectors(axis, p).add(velocity).addScaledVector(along, feel.TOSS_STRETCH * p.dot(along));
+      p.add(start).toArray(x, at);
+      speed.toArray(v, at);
+    });
+    if (!state) return false;
+    const jelly: Jelly = { toss, flavour: FLAVOURS.find((flavour) => flavour.id === toss.flavour) ?? FLAVOURS[0]!, filling, cuts: 0, pieces: 1 };
+    this.jellies.set(id, jelly);
+    if (filling) this.liquids.fill(state, mould, filling.id);
+    this.show({ state, surface: surfaceFor(shape), jelly, mould, share: 1, sides: [] });
+    this.events.push({ kind: "tossed", time: this.time, id, at: from, size, hazard });
+    return true;
+  }
+
+  /** The speed with which something gets to the top of its way after so far. */
+  private throwFor(way: THREE.Vector3): THREE.Vector3 {
+    if (!this.heavy) return way.multiplyScalar(feel.FLOAT_DRAG);
+    const { GRAVITY, HANG, HANG_BELOW: slow } = feel, b = (1 - HANG) / slow, high = Math.max(0.01, way.y) * GRAVITY;
+    // How far a speed takes it up, times the gravity, and how long.
+    const up = (v: number): number => (v > slow ? up(slow) + (v * v - slow * slow) / 2 : v / b - (HANG / b ** 2) * Math.log(1 + (b * v) / HANG));
+    const long = (v: number): number => (v > slow ? long(slow) + (v - slow) / GRAVITY : Math.log(1 + (b * v) / HANG) / b / GRAVITY);
+    let low = 0, top = 100;
+    for (let i = 0; i < 40; i++) {
+      const middle = (low + top) / 2;
+      if (up(middle) < high) low = middle;
+      else top = middle;
+    }
+    return new THREE.Vector3(way.x / long(low), low, 0);
+  }
+
+  /** The depth at which the fewest others fly. */
+  private freeLayer(): number {
+    const crowd = feel.LAYERS.map((z) => [...this.pieces.values()].reduce((sum, { state: { middle }, share }) => sum + share * Math.max(0, 1 - Math.abs(middle[2] - z)), 0));
+    return feel.LAYERS[crowd.indexOf(Math.min(...crowd))]!;
+  }
+
+  private show(piece: Piece): void {
+    const { state, surface, jelly: { flavour, filling }, mould } = piece;
+    deformSurface(state.shape, state.position, surface);
+    this.scene.addBody(state.id, state.shape, surface, { flavour, filling: this.liquids.has(state.id) ? filling : null, clear: filling !== null, mould });
+    this.pieces.set(state.id, piece);
+  }
+
+  /** `dt` is that of the step that comes, in which the piece goes on. */
+  private targetOf({ state: { id, middle: [mx, my, mz], drift: [vx, vy], reach }, surface: { position: p } }: Piece, dt: number): Target {
+    const near = nearness(mz), x = mx * near, y = my * near;
+    let known: Float32Array | null = null;
+    return {
+      id, x, y, dx: vx * near * dt, dy: vy * near * dt, reach: reach * near,
+      outline() {
+        if (known) return known;
+        const stride = 3 * Math.max(1, Math.floor(p.length / 3 / OUTLINE)), count = Math.ceil(p.length / stride);
+        known = new Float32Array(2 * count);
+        for (let i = 0, k = 0; i < p.length; i += stride) {
+          const scale = nearness(p[i + 2]!);
+          known[k++] = p[i]! * scale - x;
+          known[k++] = p[i + 1]! * scale - y;
+        }
+        return known;
+      },
+    };
+  }
+
+  private cut({ id, from, to, speed }: Slash, dt: number): readonly Target[] | null {
+    const piece = this.pieces.get(id)!, { state, jelly, share, mould } = piece, { toss, filling } = jelly;
+    const full = this.pieces.size >= feel.MOST_PIECES;
+    if (share < (full ? feel.LARGE : feel.SMALLEST)) return null;
+    // The plane goes through the eye, so that the cut is where the blade seems to be.
+    const eye = new THREE.Vector3(0, 0, feel.EYE), a = new THREE.Vector3(from.x, from.y, 0), b = new THREE.Vector3(to.x, to.y, 0);
+    const normal = a.clone().sub(eye).cross(b.clone().sub(eye)).normalize(), along = b.clone().sub(a).normalize();
+    const plane: CutPlane = { origin: [a.x, a.y, 0], normal: normal.toArray() as unknown as Vec3, roughness: 0, seed: 1 };
+    const result = cutBody(state, plane);
+    if (!result || result.pieces.length < 2) return null;
+    const whole = poseOf(state), states = this.flight.split(id, result);
+    if (!states) return null;
+    const sides = sidesOf(whole, plane, states.map(poseOf));
+    this.liquids.split(id, whole, states, sides);
+    this.scene.removeBody(id);
+    this.pieces.delete(id);
+
+    const parts: [number, number] = [0, 0], shares = states.map(({ shape }) => (share * shape.volume) / state.shape.volume);
+    result.pieces.forEach(({ side }, i) => (parts[side > 0 ? 0 : 1] += shares[i]!));
+    jelly.cuts++;
+    jelly.pieces += states.length - 1;
+    const made = states.map((part, i): Piece => {
+      const { side } = result.pieces[i]!;
+      // The lighter side goes farther.
+      this.kick(part, plane, along, side * (feel.PART + feel.PART_BY_SPEED * speed) * 2 * (1 - parts[side > 0 ? 0 : 1] / share), side, speed);
+      const one: Piece = { state: part, surface: surfaceFor(part.shape), jelly, mould, share: shares[i]!, sides: [...piece.sides, sides[i]!] };
+      this.show(one);
+      return one;
+    });
+    const at = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, liquid = filling?.id as LiquidId | undefined ?? null;
+    const { time, strokes: stroke } = this;
+    this.events.push(
+      { kind: "cut", time, id: toss.id, stroke, at, speed, whole: share, parts, depth: jelly.cuts, liquid, flavour: toss.flavour, hazard: toss.hazard },
+      { kind: "splash", time, at: to, liquid, strength: clamp((share * toss.size ** 2 * speed) / feel.BLADE_FASTEST, 0, 1) },
+    );
+    return made.map((one) => this.targetOf(one, dt));
+  }
+
+  /** Drives a part away from the cut and along with the blade, what is near the cut most of all. */
+  private kick(part: Flyer, { origin, normal }: CutPlane, along: THREE.Vector3, away: number, side: number, speed: number): void {
+    const [ox, oy, oz] = origin, [nx, ny, nz] = normal, sweep = feel.SWEEP * speed, deep = feel.RIPPLE_DEPTH * part.size;
+    this.flight.push(part, (x, y, z, v, i) => {
+      const near = Math.exp(-Math.abs((x - ox) * nx + (y - oy) * ny + (z - oz) * nz) / deep);
+      const out = away + side * feel.RIPPLE * near, drawn = sweep * (1 + near);
+      v[i]! += nx * out + along.x * drawn;
+      v[i + 1]! += ny * out + along.y * drawn + (this.heavy ? feel.LIFT : 0);
+      v[i + 2]! += nz * out;
+    });
+  }
+
+  private tellBlade(real: number): void {
+    const { blade } = this;
+    this.bladeBeat -= real;
+    if (this.bladeBeat > 0 || !blade.down) return;
+    this.bladeBeat = BLADE_BEAT;
+    this.events.push({ kind: "blade", time: this.time, at: blade.at, speed: blade.speed });
+  }
+
+  private gush({ x, y, z }: THREE.Vector3, strength: number): void {
+    const near = nearness(z), at = { x: x * near, y: y * near };
+    let least = Infinity, liquid: LiquidId | null = null;
+    for (const { state: { middle: [mx, my] }, jelly: { filling } } of this.pieces.values()) {
+      const far = Math.hypot(mx - x, my - y);
+      if (filling && far < least) (least = far), (liquid = filling.id as LiquidId);
+    }
+    if (liquid) this.events.push({ kind: "gush", time: this.time, at, liquid, strength });
+  }
+}
+
+const shapeOf = (mould: MouldId, filled: boolean): BodyShape => (filled ? createFilled : createMould)(mould, CELL, SPACING);
+
+/** Makes the shapes of these moulds, which takes too long while somebody plays. */
+export function prepareMoulds(moulds: readonly MouldId[]): void {
+  for (const mould of moulds) shapeOf(mould, true);
+}
+
+function surfaceFor({ surface: { rest: { length } } }: BodyShape): DeformedSurface {
+  return { position: new Float32Array(length), normal: new Float32Array(length) };
+}
+
+/** Numbers from 0 to 1 that are the same for the same jelly. */
+function randomOf(seed: number): () => number {
+  let state = (Math.abs(Math.trunc(seed)) * 7919 + 17) % 2147483647 || 1;
+  const next = () => (state = (state * 48271) % 2147483647) / 2147483647;
+  next();
+  return next;
+}

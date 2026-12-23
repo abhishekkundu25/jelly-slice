@@ -83,7 +83,7 @@ unsafe fn measure<const ANEW: bool>(w: &mut World) {
     unsafe {
         let lumps = lumps();
         // Small drops have to hold together against gravity. Without it, `tension` does most of the work.
-        let pull = PULL * if w.weight == 0.0 { WEIGHTLESS } else { 1.0 };
+        let pull = PULL * if w.weight == 0.0 || w.flies { WEIGHTLESS } else { 1.0 };
         for i in 0..w.count {
             let m = at!(w.mass, i);
             let kind = &w.kinds[w.kind[i] as usize];
@@ -293,6 +293,10 @@ unsafe fn slow(w: &mut World, h: f32) {
             let mut along = 0.0;
             for i in 0..n {
                 along += at!(w.b, i).dot(at!(w.c, i));
+            }
+            // A direction in which nothing moves would make all speeds infinite.
+            if !(along > 0.0) {
+                break;
             }
             far = rest / along;
         }

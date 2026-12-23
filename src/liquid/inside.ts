@@ -4,8 +4,8 @@ import type { Loose } from "./loose";
 import type { Pocket, Pose } from "./pocket";
 import { aboveSurface, type Surface } from "./air";
 
-/** Edge of the cells, how far the kernel of a small particle reaches, and that of any. `Loose.spread` takes less than two cells. */
-const CELL = 0.08, WIDE = 0.12, WIDEST = 1.95 * CELL;
+/** Edge of the cells, and how far the kernel of a small particle reaches. `Loose.spread` takes less than two cells, so large ones get larger cells. */
+const CELL = 0.08, WIDE = 0.12, WIDEST = 1.95, LARGEST = 2;
 /** The integral of (1 - r²)³ over a ball of radius 1. */
 const KERNEL = 0.6383;
 /** Less of the kernel than this inside the pocket tells nothing about the liquid there. */
@@ -23,7 +23,7 @@ export interface Grid extends Pick<Inside, "from" | "size" | "share"> {
  * from this, because a mesh inside jelly would hide the jelly behind it.
  */
 export class Inside {
-  readonly cell = CELL;
+  readonly cell: number;
   /** The place of the first corner of the grid, and how many it has along x, y and z. */
   readonly from: THREE.Vector3;
   readonly size: readonly [number, number, number];
@@ -36,15 +36,19 @@ export class Inside {
   /** For each corner outside the pocket: its number, how many follow, and those of the corners next to it. */
   private readonly borders: readonly number[];
   private readonly wide: number;
+  /** Turns a volume in the world into one of the mould. */
+  private readonly much: number;
   /** Grows with every change. */
   version = 0;
 
   /** `scale` is that of the particles, see `Loose`. */
   constructor(pocket: Pocket, scale: number) {
-    const wide = (this.wide = Math.min(scale * WIDE, WIDEST));
+    const large = scale / pocket.size, cell = (this.cell = CELL * Math.min(LARGEST, Math.max(1, (large * WIDE) / (WIDEST * CELL))));
+    const wide = (this.wide = Math.min(large * WIDE, WIDEST * cell));
+    this.much = pocket.size ** -3;
     const box = new THREE.Box3().setFromArray(pocket.points as unknown as number[]);
-    this.from = box.min.clone().subScalar(MARGIN * CELL);
-    const count = (k: 0 | 1 | 2) => Math.ceil((box.max.getComponent(k) - box.min.getComponent(k)) / CELL + 2 * MARGIN) + 1;
+    this.from = box.min.clone().subScalar(MARGIN * cell);
+    const count = (k: 0 | 1 | 2) => Math.ceil((box.max.getComponent(k) - box.min.getComponent(k)) / cell + 2 * MARGIN) + 1;
     const [nx, ny, nz] = (this.size = [count(0), count(1), count(2)]);
     this.share = new Float32Array(nx * ny * nz);
     this.before = new Float32Array(nx * ny * nz);
@@ -58,10 +62,10 @@ export class Inside {
   }
 
   private corners(visit: (c: number, x: number, y: number, z: number) => void): void {
-    const { from, size: [nx, ny, nz] } = this;
+    const { from, cell, size: [nx, ny, nz] } = this;
     for (let k = 0, c = 0; k < nz; k++)
       for (let j = 0; j < ny; j++)
-        for (let i = 0; i < nx; i++, c++) visit(c, from.x + i * CELL, from.y + j * CELL, from.z + k * CELL);
+        for (let i = 0; i < nx; i++, c++) visit(c, from.x + i * cell, from.y + j * cell, from.z + k * cell);
   }
 
   private findBorders(): number[] {
@@ -84,12 +88,12 @@ export class Inside {
 
   /** Fills the grid with the particles in and near the pocket. Less than a `mix` of 1 blends it with what lies below the surface. */
   fill(loose: Loose, pose: Pose, surface: Surface, mix: number): void {
-    const { share, room, from, size, wide } = this, { place, middle, back: { elements: m } } = pose;
+    const { share, room, from, size, wide, cell } = this, { place, middle, back: { elements: m } } = pose;
     const to = [0, 1, 2].flatMap((k) => {
-      const row = [m[k]!, m[k + 3]!, m[k + 6]!].map((a) => a / CELL);
-      return [...row, (middle.getComponent(k) - from.getComponent(k)) / CELL - row[0]! * place.x - row[1]! * place.y - row[2]! * place.z];
+      const row = [m[k]!, m[k + 3]!, m[k + 6]!].map((a) => a / cell);
+      return [...row, (middle.getComponent(k) - from.getComponent(k)) / cell - row[0]! * place.x - row[1]! * place.y - row[2]! * place.z];
     });
-    const found = loose.spread(to, size, wide / CELL, mix / (KERNEL * wide ** 3));
+    const found = loose.spread(to, size, wide / cell, (mix * this.much) / (KERNEL * wide ** 3));
     for (let n = 0; n < share.length; n++) share[n] = found[n]! * room[n]!;
     this.before.set(share);
     this.finish(pose, surface, 1 - mix);

@@ -11,6 +11,8 @@ const MOST_BLOCKS = 5000;
 const CHUNK = 4096;
 /** Bytes of a `Motion` in native/skin/src/carry.rs: its speed, two pieces of jelly, and 255 times how much it goes with each. */
 export const MOTION = 16;
+/** The kernel ends liquid at a table at 0. For liquid in the sky it works this much higher up. */
+const LIFT = 64;
 /** Edge of the cells in which jelly next to a particle is looked for, in gaps. */
 const NEAR = 1.2;
 
@@ -85,18 +87,20 @@ export class Mesher {
     this.motion = new Uint8Array(buffer, motion, MOTION * MOST_VERTICES);
   }
 
-  /** `jellies` are all that the liquid could touch. */
-  wrap({ count, place, volume, kind, wall }: Surface, gap: number, coarse: boolean, jellies: Iterable<Jelly> = []): void {
+  /** `jellies` are all that the liquid could touch, and `flies` says that there is no table. */
+  wrap({ count, place, volume, kind, wall }: Surface, gap: number, coarse: boolean, jellies: Iterable<Jelly> = [], flies = false): void {
     const { kernel, jellyPlace, jellyNormal } = this;
     this.place.set(place.subarray(0, 3 * count));
     this.volume.set(volume.subarray(0, count));
     this.kind.set(kind.subarray(0, count));
     this.wall.set(wall.subarray(0, 4 * count));
+    if (flies) for (let i = 0; i < count; i++) (this.place[3 * i + 1]! += LIFT), (this.wall[4 * i + 3]! += LIFT * this.wall[4 * i + 1]!);
     kernel.begin(count, NEAR * gap);
     for (const { position, normal } of jellies)
       for (let i = 0; i < position.length; i += 3 * CHUNK) {
         const some = position.subarray(i, i + 3 * CHUNK);
         jellyPlace.set(some);
+        if (flies) for (let k = 1; k < some.length; k += 3) jellyPlace[k]! += LIFT;
         jellyNormal.set(normal.subarray(i, i + 3 * CHUNK));
         kernel.add_jelly(some.length / 3);
       }
@@ -104,7 +108,12 @@ export class Mesher {
     this.vertices = this.state[0]!;
     this.indices = this.state[1]!;
     this.recoded = this.state[16] !== 0;
+    if (!flies) return;
+    for (let i = 1; i < 3 * this.vertices; i += 3) this.position[i]! -= LIFT;
+    this.corners[1]! -= LIFT;
+    this.corners[4]! -= LIFT;
   }
+
   /** Finds how the vertices of the last surface go on, from `Loose.cling`. */
   carry(cling: Uint8Array, gap: number): void {
     this.cling.set(cling);

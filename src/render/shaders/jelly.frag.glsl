@@ -133,10 +133,12 @@ vec4 frontFace(vec2 uv, bool deep) { return deep ? textureLod(uNextFront, inNext
 Hit traceInside(vec3 origin, vec3 dir, float reach, int steps) {
   Hit hit;
   hit.table = false;
+#ifndef AIRBORNE
   if (dir.y < -0.001 && -origin.y / dir.y < reach) {
     reach = max(-origin.y / dir.y, 0.0);
     hit.table = true;
   }
+#endif
   float low = 0.0, high = reach;
   Track track = trackOf(origin, dir);
   vec3 at = screenAt(track, 0.0);
@@ -167,7 +169,9 @@ Hit traceInside(vec3 origin, vec3 dir, float reach, int steps) {
     }
   hit.distance = high;
   hit.point = origin + dir * high;
+#ifndef AIRBORNE
   hit.table = hit.table || hit.point.y < 0.02;
+#endif
   at = screenAt(track, high);
   vec2 uv = at.xy;
   float z = at.z;
@@ -215,7 +219,9 @@ vec3 traceOutside(vec3 origin, vec3 dir, float blur, float roomBlur) {
   bool ahead = at.z < textureLod(uFaces, at.xy, 0.0).x + 0.02;
   for (int i = 0; i < 8; i++) {
     float height = origin.y + dir.y * t;
+#ifndef AIRBORNE
     if (height < 0.0) break;
+#endif
     at = screenAt(track, t);
     vec2 uv = at.xy;
     // A straight line that has left the rectangle of all jelly does not come back.
@@ -266,6 +272,10 @@ vec3 microNormal(vec3 n, vec3 rest, int kind, vec3 view) {
 
 // Light that reaches a point inside, on its way to being scattered towards the eye.
 vec3 lightInside(vec3 p, vec3 extinction, float phase) {
+#ifdef AIRBORNE
+  // Nothing knows here how deep in the jelly this is, so it is as deep everywhere.
+  return KEY_COLOR * phase * 0.8 * exp(-extinction * 0.45);
+#else
   vec2 uv = regionUv(p.xz + uToKey.xz / uToKey.y * -p.y);
   vec4 near = textureLod(uLightNear, uv, 0.0);
   float depth = max(near.w - p.y, 0.0) / uToKey.y;
@@ -280,6 +290,7 @@ vec3 lightInside(vec3 p, vec3 extinction, float phase) {
       light += 0.35 * uGlow[i] / (dot(to, to) + 0.15);
     }
   return light;
+#endif
 }
 
 struct Medium {

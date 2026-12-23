@@ -14,12 +14,12 @@ const DEFAULT_CELL_SIZE = 0.17;
 
 const cache = new Map<string, BodyShape>();
 
-export function createMould(id: MouldId, cellSize: number = DEFAULT_CELL_SIZE): BodyShape {
-  const key = `${id}/${cellSize}`;
+export function createMould(id: MouldId, cellSize = DEFAULT_CELL_SIZE, spacing = SURFACE_SPACING): BodyShape {
+  const key = `${id}/${cellSize}/${spacing}`;
   const known = cache.get(key);
   if (known) return known;
   const { field, low, high } = MOULD_FIELDS[id];
-  const mesh = polygonise(field, low, high, SURFACE_SPACING);
+  const mesh = polygonise(field, low, high, spacing);
   const shape = embed(Float32Array.from(mesh.points), Float32Array.from(mesh.normals), mesh.indices, cellSize);
   cache.set(key, shape);
   return shape;
@@ -32,11 +32,11 @@ const SPLIT = 5;
  * The mould with a pocket full of liquid. Its surface is that of the solid one, because the renderer finds the pocket by
  * itself. The liquid moves with the lattice, which hardly resists there.
  */
-export function createFilled(id: MouldId): BodyShape {
-  const key = `${id}/filled`;
+export function createFilled(id: MouldId, cell = DEFAULT_CELL_SIZE, spacing = SURFACE_SPACING): BodyShape {
+  const key = `${id}/${cell}/${spacing}/filled`;
   const known = cache.get(key);
   if (known) return known;
-  const solid = createMould(id), { nodeRest, cells, cellSize, fill } = solid.lattice, core = coreField(CORES[id]);
+  const solid = createMould(id, cell, spacing), { nodeRest, cells, cellSize, fill } = solid.lattice, core = coreField(CORES[id]);
   const liquid = fill.map((share, cell) => {
     const n = 3 * cells[8 * cell]!, at = (k: number, i: number) => nodeRest[n + k]! + ((i + 0.5) * cellSize) / SPLIT;
     let wet = 0;
@@ -51,7 +51,7 @@ export function createFilled(id: MouldId): BodyShape {
 
 /** Takes over a mould that another thread has made. */
 export function rememberMould(id: MouldId, shape: BodyShape): void {
-  const key = `${id}/${DEFAULT_CELL_SIZE}`;
+  const key = `${id}/${DEFAULT_CELL_SIZE}/${SURFACE_SPACING}`;
   if (!cache.has(key)) cache.set(key, shape);
 }
 

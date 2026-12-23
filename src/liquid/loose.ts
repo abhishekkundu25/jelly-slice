@@ -3,6 +3,7 @@ import type { MouldId } from "../core/types";
 import { CORES } from "../geometry/core";
 import { MOULD_FIELDS } from "../geometry/fields";
 import { MODULE } from "../wasm/loose";
+import type { Sky } from ".";
 import type { Surface } from "./air";
 import type { Thickness } from "./kinds";
 import { GRAIN, roomIn, type Pocket, type Pose } from "./pocket";
@@ -31,6 +32,10 @@ const MOST_SOLIDS = 128, MOST_SIDES = 2048;
 const soak = ({ thick }: Thickness): number => 1 / (0.1 + 0.4 * thick);
 /** Less than this part of a particle goes as a whole. */
 const CRUMB = 0.12;
+/** So far beyond the picture nobody sees liquid any more. */
+const BEYOND = 0.3;
+/** The height of a table that nothing ever reaches. */
+const NOWHERE = -1e6;
 /** Bytes of a `Cling` in native/loose/src/cling.rs. */
 export const CLING = 48;
 /** Whole numbers for a particle in a snapshot, and their units. */
@@ -74,7 +79,7 @@ interface Kernel {
   remove(i: number, count: number): void;
   find_pairs(count: number): void;
   pair_count(): number;
-  step(count: number, solids: number, dt: number, weight: number): number;
+  step(count: number, solids: number, dt: number, weight: number, flies: number): number;
   cling(): number;
   tell_cling(count: number, scale: number, fast: number, ahead: number): void;
   feel(count: number, solids: number): void;
@@ -249,10 +254,11 @@ export class Loose {
     return true;
   }
 
-  /** Returns how much volume the pocket of each piece has taken in. */
-  step(dt: number, weight: number, solids: readonly Solid[], puddle: Puddle): Float64Array {
-    const taken = new Float64Array(solids.length);
-    if (weight > 0) this.settle(dt, puddle);
+  /** Returns how much volume the pocket of each piece has taken in. Below there is the table, or only the sky. */
+  step(dt: number, weight: number, solids: readonly Solid[], below: Puddle | Sky): Float64Array {
+    const taken = new Float64Array(solids.length), puddle = "depthAt" in below ? below : null;
+    if (!puddle) this.leave(below as Sky, dt);
+    else if (weight > 0) this.settle(dt, puddle);
     if (this.count === 0) {
       this.pairs = 0;
       return taken;
@@ -260,10 +266,10 @@ export class Loose {
     const near = (this.near = this.describe(solids)), { scale, pace } = this.now;
     for (let i = 0; i < this.count; i++) {
       const y = this.place[3 * i + 1]!;
-      this.floor[i] = y < 0.5 ? puddle.depthAt(this.place[3 * i]!, this.place[3 * i + 2]!) / scale : 0;
+      this.floor[i] = !puddle ? NOWHERE : y < 0.5 ? puddle.depthAt(this.place[3 * i]!, this.place[3 * i + 2]!) / scale : 0;
     }
     this.tell();
-    this.count = this.kernel.step(this.count, near.length, dt / pace, (weight * pace ** 2) / scale);
+    this.count = this.kernel.step(this.count, near.length, dt / pace, (weight * pace ** 2) / scale, +!puddle);
     this.hear();
     this.pairs = this.kernel.pair_count();
     near.forEach((number, k) => (taken[number] = this.taken[k]! * scale ** 3));
@@ -453,6 +459,13 @@ export class Loose {
         for (let x = 0; x < nx; x++) grid[c++] = STEPS * Math.max(-1, Math.min(1, field(from[0]! + CELL * x, from[1]! + CELL * y, from[2]! + CELL * z) / scale));
     this.moulds.set(id, number);
     return number;
+  }
+
+  /** What has fallen out of the picture is gone, and so is what has left it to the side. The rest is slowed down by the air. */
+  private leave({ x, y, drag }: Sky, dt: number): void {
+    const { place, speed } = this, keep = Math.exp(-drag * dt);
+    if (keep < 1) for (let i = 0; i < 3 * this.count; i++) speed[i]! *= keep;
+    for (let i = this.count - 1; i >= 0; i--) if (place[3 * i + 1]! < -y - BEYOND || Math.abs(place[3 * i]!) > x + BEYOND) this.drop(i);
   }
 
   /** What lies on the table, or is too thin on a jelly, goes over into the puddle. */

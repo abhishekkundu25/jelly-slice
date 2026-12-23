@@ -117,7 +117,7 @@ function floatBall(pocket: Pocket, { at, speed, shape, swing }: Ball, { change, 
   const flow = at.clone().sub(toWorld(last, rest.x, rest.y, rest.z).sub(last.place)).divideScalar(dt).clampLength(0, FASTEST);
   // A bubble goes where the liquid does not, with twice the acceleration, because only the liquid around it has weight.
   const push = change.clone().divideScalar(dt).setY(change.y / dt + gravity).multiplyScalar(2).clampLength(0, 400);
-  const { depth, inward } = wallAt(pocket, rest, pose), into = Math.max(0, freeRadius(pocket) - depth);
+  const { depth, inward } = wallAt(pocket, rest, pose), into = Math.max(0, freeRadius(pocket) - pocket.size * depth);
   if (gravity === 0) push.addScaledVector(inward, WALL * into);
   const slow = Math.exp(-RUB * damping ** 2 * h);
   speed.addScaledVector(push, h).sub(flow).multiplyScalar(slow).add(flow).clampLength(0, FASTEST);
@@ -163,8 +163,8 @@ function wallAt({ mould }: Pocket, { x, y, z }: THREE.Vector3, { back }: Pose): 
   return { depth: -here, inward: inward.applyMatrix3(back.clone().transpose()).normalize() };
 }
 
-/** Of the ball that all the air in a pocket makes. */
-const freeRadius = ({ points, volume }: Pocket): number => Math.cbrt(Math.max(1e-7, (0.75 / Math.PI) * ((points.length / 3) * SPECK - volume)));
+/** Of the ball that all the air in a pocket makes, in the world. */
+const freeRadius = ({ points, volume, size }: Pocket): number => size * Math.cbrt(Math.max(1e-7, (0.75 / Math.PI) * ((points.length / 3) * SPECK - volume)));
 
 /** Finds the surface of the liquid: as much of the pocket lies below it as there is liquid. `sorted` has room for one number per point. */
 export function findSurface(pocket: Pocket, pose: Pose, sorted: Float32Array): Surface {
@@ -200,7 +200,7 @@ function aroundBall(pocket: Pocket, { at, shape }: Ball, pose: Pose, sorted: Flo
   const rest = toRest(pose, pose.place.x + at.x, pose.place.y + at.y, pose.place.z + at.z);
   const room = sides.reduce((least, { normal, reach }) => Math.min(least, reach - normal.dot(rest)), -coreField(CORES[pocket.mould])(rest.x, rest.y, rest.z));
   // A whole ball has a known radius. That of a part of one is counted.
-  const whole = THREE.MathUtils.smoothstep(room, 1.15 * free, 1.35 * free);
+  const whole = THREE.MathUtils.smoothstep(pocket.size * room, 1.15 * free, 1.35 * free);
   let radius = free;
   if (whole < 1) {
     const [a, b, c, d, e, f, g, h, i] = turn.elements as [number, number, number, number, number, number, number, number, number];

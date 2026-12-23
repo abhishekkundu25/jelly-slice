@@ -118,6 +118,8 @@ export interface Opening {
 
 export interface Pocket {
   readonly mould: MouldId;
+  /** How many times larger the jelly is than its mould. All places, distances and volumes here are those of the mould. */
+  readonly size: number;
   readonly liquid: string;
   /** Its points at rest, packed xyz. */
   readonly points: Float32Array;

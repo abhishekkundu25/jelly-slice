@@ -25,7 +25,7 @@ export class Keeper {
   /** With the numbers of the liquids as codes. */
   private readonly mesher: Mesher;
   private readonly forms = new Map<number, NonNullable<SentPocket["form"]>>();
-  private readonly pieces = new Map<number, { readonly mould: MouldId; readonly sides: readonly Side[] | null }>();
+  private readonly pieces = new Map<number, { readonly mould: MouldId; readonly size: number; readonly sides: readonly Side[] | null }>();
   private readonly poses = new Map<number, Pose>();
   private readonly skins = new Map<number, Jelly>();
   /** The pieces whose surfaces came with the mail at hand. */
@@ -61,6 +61,7 @@ export class Keeper {
   take(mail: Mail): void {
     this.used.push(...mail.used);
     this.thermostat.fixed = mail.fixed && levelOf(mail.fixed);
+    this.liquids.sky = mail.sky;
     this.arrived = new Set(mail.skins.map(({ id }) => id));
     let at = 0;
     for (const { id, length } of mail.skins) {
@@ -84,7 +85,7 @@ export class Keeper {
         return this.load(order);
       case "pour": {
         const [place] = unpack(order.place);
-        return liquids.pour(place!, order.mould, order.liquid);
+        return liquids.pour(place!, order.mould, order.liquid, order.size);
       }
       case "divide":
         return liquids.divide(order.id, order.portions.map(portionOf));
@@ -103,7 +104,7 @@ export class Keeper {
   }
 
   private step({ dt, gravity, places, fresh }: Of<"step">): void {
-    for (const { id, mould, sides } of fresh) this.pieces.set(id, { mould, sides: sides && sides.map(sideOf) });
+    for (const { id, mould, size, sides } of fresh) this.pieces.set(id, { mould, size, sides: sides && sides.map(sideOf) });
     this.forgetOthers(places);
     const figures = unpack(places).flatMap(({ id, pose, reach, moved }): Figure[] => {
       const piece = this.pieces.get(id), skin = this.skins.get(id), known = this.poses.get(id);
@@ -179,7 +180,7 @@ export class Keeper {
   private mesh(coarse: boolean): Mesh {
     const { liquids: { drops, loose, solids }, mesher } = this, { kind, count } = drops;
     if (count > 0) {
-      mesher.wrap(drops, drops.gap, coarse, this.skins.values());
+      mesher.wrap(drops, drops.gap, coarse, this.skins.values(), this.liquids.sky !== null);
       mesher.carry(loose.cling(this.ahead), drops.gap);
     }
     const vertices = count > 0 ? mesher.vertices : 0, indices = count > 0 ? mesher.indices : 0;

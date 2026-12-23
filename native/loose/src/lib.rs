@@ -120,13 +120,15 @@ const TURN_DRAG: f32 = 2.0;
 const DRY: f32 = 0.6;
 const STANDS: f32 = 0.2;
 
-/// Moves everything on by `dt`. Returns how many particles are left.
+/// Moves everything on by `dt`. Returns how many particles are left. What `flies` falls as fast as the jelly it was in, so
+/// it behaves as if there were no weight, and there is neither table nor room.
 #[unsafe(no_mangle)]
-pub extern "C" fn step(count: usize, solids: usize, dt: f32, weight: f32) -> usize {
+pub extern "C" fn step(count: usize, solids: usize, dt: f32, weight: f32, flies: u32) -> usize {
     let w = world();
     w.count = count;
     w.solid_count = solids;
     w.weight = weight;
+    w.flies = flies != 0;
     w.taken.fill(0.0);
     w.dry[..count].fill(0.0);
     if rest::holds(w) {
@@ -140,14 +142,17 @@ pub extern "C" fn step(count: usize, solids: usize, dt: f32, weight: f32) -> usi
         w.walls[i][TABLE] = Wall { plane: with(V::new(0.0, 1.0, 0.0), w.floor[i]), speed: V::ZERO };
         fastest = fastest.max(w.v[i].length());
     }
-    if weight == 0.0 {
+    if weight == 0.0 || w.flies {
         tension::find(w);
-        stay_in_room(w, dt);
+        if !w.flies {
+            stay_in_room(w, dt);
+        }
     } else {
         w.round[..count].fill(V::ZERO);
     }
     let least = (dt / LONGEST) as usize + 1;
-    let steps = ((fastest * dt / FARTHEST) as usize + 1).min((BUSY / count.max(1)).min(MOST_STEPS)).max(least);
+    // Of what flies only the speed among itself counts, which is low.
+    let steps = if w.flies { least } else { ((fastest * dt / FARTHEST) as usize + 1).min((BUSY / count.max(1)).min(MOST_STEPS)).max(least) };
     let h = dt / steps as f32;
     let mut listed = 0;
     for s in 0..steps {
@@ -185,9 +190,27 @@ pub extern "C" fn step(count: usize, solids: usize, dt: f32, weight: f32) -> usi
             w.dry[i] = w.volume[i] * DRY * slow * dt;
         }
     }
+    drop_lost(w);
     see_close(w);
     rest::watch(w, dt);
     w.count
+}
+
+/// Takes out what has lost its numbers, before it can spoil those of others or the picture.
+fn drop_lost(w: &mut World) {
+    let lost = |w: &World, i: usize| !(w.x[i].dot(w.x[i]) + w.v[i].dot(w.v[i])).is_finite();
+    if !(0..w.count).any(|i| lost(w, i)) {
+        return;
+    }
+    for i in (0..w.count).rev() {
+        if lost(w, i) {
+            drop_one(w, i);
+            let last = w.count;
+            w.speed.copy_within(3 * last..3 * last + 3, 3 * i);
+            w.wall.copy_within(4 * last..4 * last + 4, 4 * i);
+        }
+    }
+    pairs::find(w);
 }
 
 /// Changes the speed of what has left the room.

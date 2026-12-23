@@ -38,12 +38,12 @@ export class Skin {
   }
 
   /** Returns whether there is or was anything to see. */
-  show(loose: Divided, jellies: Iterable<Jelly>, coarse: boolean): boolean {
+  show(loose: Divided, jellies: Iterable<Jelly>, coarse: boolean, flies = false): boolean {
     const before = this.mesh.visible, { mesher, mesh: { geometry } } = this;
     this.bounds.makeEmpty();
     if (this.guest) mesher.forgetCodes();
     this.guest = null;
-    if (loose.count > 0) mesher.wrap(loose, loose.gap, coarse, jellies);
+    if (loose.count > 0) mesher.wrap(loose, loose.gap, coarse, jellies, flies);
     this.mesh.visible = loose.count > 0 && mesher.indices > 0;
     if (!this.mesh.visible) return before;
     const [x0, y0, z0, x1, y1, z1] = mesher.corners as unknown as number[];
@@ -59,7 +59,7 @@ export class Skin {
   }
 
   /** Shows a surface that another thread has made, where it is by now. Returns whether there is or was anything to see. */
-  place(film: Film): boolean {
+  place(film: Film, flies = false): boolean {
     const before = this.mesh.visible, { mesh } = film, { vertices, indices, block, kind } = mesh, { mesh: { geometry }, mesher, bounds } = this;
     const { position, normal, code } = geometry.attributes as Record<string, THREE.BufferAttribute>;
     bounds.makeEmpty();
@@ -85,7 +85,7 @@ export class Skin {
       }
       this.kind = typeof kind === "number" ? kind : -1;
     }
-    carry(film, mesher.position, bounds);
+    carry(film, mesher.position, bounds, flies ? -Infinity : LOWEST);
     send(position!, vertices);
     return true;
   }
@@ -99,7 +99,7 @@ function send(attribute: THREE.BufferAttribute, count: number): void {
 }
 
 /** Moves each vertex as far as it has gone since: by its own speed, and with the jelly that it clings to. */
-function carry({ mesh: { vertices, block }, ahead, moves }: Film, to: Float32Array, { min, max }: THREE.Box3): void {
+function carry({ mesh: { vertices, block }, ahead, moves }: Film, to: Float32Array, { min, max }: THREE.Box3, lowest: number): void {
   const from = new Float32Array(block, 0, 3 * vertices), motion = new Float32Array(block, 12 * vertices, (MOTION / 4) * vertices), bytes = new Uint8Array(block, 12 * vertices, MOTION * vertices);
   let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
   for (let v = 0, i = 0, m = 0; v < vertices; v++, i += 3, m += 4) {
@@ -113,7 +113,7 @@ function carry({ mesh: { vertices, block }, ahead, moves }: Film, to: Float32Arr
       z += much * (moves[at + 8]! * px + moves[at + 9]! * py + moves[at + 10]! * pz + moves[at + 11]!);
     }
     // Not into the table.
-    if (y < py && y < LOWEST) y = Math.min(py, LOWEST);
+    if (y < py && y < lowest) y = Math.min(py, lowest);
     to[i] = x;
     to[i + 1] = y;
     to[i + 2] = z;
