@@ -1,6 +1,7 @@
 import type { GameEvent, LiquidId, Spot } from "../game/contract";
 import { GRAVITY, HEARTS, POINTS, SIZE, WORDS } from "../game/tuning";
 import { sight, type Seen } from "../render";
+import { pulse } from "../sound/tuning";
 import { Digits } from "./digits";
 import { add } from "./dom";
 import { isCalm, jellyAt, play, spring, thud } from "./motion";
@@ -39,8 +40,10 @@ const LINE_LASTS = 0.7;
 /** Words are smaller where the picture is narrow. */
 const sized = (size: number): number => size * Math.min(1, Math.max(0.8, innerWidth / 520));
 
-/** For what the star has caught, when that is not enough for a word of its own. */
-const CAUGHT = "Caught";
+/** For what the star has caught, when that is not enough for a word of its own. It stands below the score, for so many milliseconds. */
+const CAUGHT = "Caught", CAUGHT_STAYS = 850;
+/** The meter beats with each of the three notes that lead to the end of weightless, for so many milliseconds. */
+const PULSE = 190;
 
 /** Score, hearts, the meter, and what pops up at a cut. */
 export class Hud {
@@ -50,6 +53,7 @@ export class Hud {
   private readonly star: HTMLElement;
   private readonly level: HTMLElement;
   private readonly bright: HTMLElement;
+  private readonly rim: HTMLElement;
   private readonly sky: Digits;
   private readonly flash: HTMLElement;
   private readonly losses: HTMLElement[];
@@ -104,7 +108,7 @@ export class Hud {
     this.level = add(glass, "level");
     this.bright = add(this.level, "bright");
     add(this.level, "wave");
-    add(this.star, "rim", "span", `<svg viewBox="0 0 100 100"><path d="${STAR}" stroke="#fff" stroke-opacity=".5" stroke-width="3.4" fill="#fff" fill-opacity=".05"/><path d="M29 41Q38 39 43 29" stroke="#fff" stroke-opacity=".85" stroke-width="4.5" stroke-linecap="round" fill="none"/></svg>`);
+    this.rim = add(this.star, "rim", "span", `<svg viewBox="0 0 100 100"><path d="${STAR}" stroke="#fff" stroke-opacity=".5" stroke-width="3.4" fill="#fff" fill-opacity=".05"/><path d="M29 41Q38 39 43 29" stroke="#fff" stroke-opacity=".85" stroke-width="4.5" stroke-linecap="round" fill="none"/></svg>`);
     this.sky = new Digits(this.root, "sky", "plain", "centre");
 
     const row = add(this.root, "hearts");
@@ -184,8 +188,10 @@ export class Hud {
   }
 
   hear(events: readonly GameEvent[]): void {
+    // The cut of the star is paid before the world lets go, and only its own number is one too many then.
+    const opens = events.findIndex((event) => event.kind === "rush" && event.phase === "start"), own = events.findLastIndex((event, i) => i < opens && event.kind === "score" && event.why === "cut");
     let isOver = false, site: Site | null = null, wasCut: Extract<GameEvent, { kind: "cut" }> | null = null;
-    for (const event of events) {
+    for (const [i, event] of events.entries()) {
       switch (event.kind) {
         case "tossed":
           this.sizes.set(event.id, event.size);
@@ -208,10 +214,10 @@ export class Hud {
           if (event.phase === "over") isOver = true;
           break;
         case "score":
-          this.gain(event, site ?? this.site(event.at, this.clearOf(-1, 1)));
+          this.gain(event, site ?? this.site(event.at, this.clearOf(-1, 1)), i === own);
           break;
         case "combo":
-          this.combo(event.count, site ?? this.site(event.at, this.clearOf(-1, 1)));
+          this.combo(event.count, site ?? this.site(event.at, this.clearOf(-1, 1)), this.floating || opens >= 0);
           break;
         case "hold":
           this.held = Math.min(BEAMS, event.count);
@@ -278,7 +284,7 @@ export class Hud {
     this.setHearts(HEARTS);
   }
 
-  private gain({ score, gain, word, why }: Extract<GameEvent, { kind: "score" }>, site: Site): void {
+  private gain({ score, gain, word, why }: Extract<GameEvent, { kind: "score" }>, site: Site, isQuiet: boolean): void {
     this.score.set(score);
     if (gain > 0) play(this.score.root, isCalm() ? [] : thud(Math.min(0.3, 0.05 + gain / 400)), { duration: 420 });
     const line = this.line, isLine = why === "line" && line !== null;
@@ -292,9 +298,17 @@ export class Hud {
       // The number of cuts comes first, and then the sky is really clear.
       const { swells, stands, flies } = FINALE;
       this.after((swells + stands + flies) / 1000, () => this.tell([{ text: word, size: sized(0.34), tone: "word" }, ...more], { ...site, clear: 0, way: { x: 0, y: 0 }, flow: { x: 0, y: 0 } }));
-    } else if (word || why === "catch") this.tell([{ text: word ?? CAUGHT, size: sized(0.34), tone: "word" }, ...more], site);
+    } else if (word) this.tell([{ text: word, size: sized(0.34), tone: "word" }, ...more], site);
+    else if (why === "catch") this.mentionCatch(gain);
     // In a line only the line counts.
-    else if (gain > TELL && !this.floating && !line) this.pops.show([{ text: `+${gain}`, size: 0.2, tone: "gain" }], site, 620);
+    else if (gain > TELL && !this.floating && !line && !isQuiet) this.pops.show([{ text: `+${gain}`, size: 0.2, tone: "gain" }], site, 620);
+  }
+
+  /** The star opens in clear space, so the reward stands where the points are, and what was said before goes. */
+  private mentionCatch(gain: number): void {
+    const { top, pops } = this, nowhere: Point = { x: 0, y: 0 };
+    pops.mention([{ text: CAUGHT, size: sized(0.24), tone: "word" }, { text: `+${gain}`, size: 0.17, tone: "gain" }], { at: { x: 0, y: top }, clear: 0, way: nowhere, flow: nowhere, top }, CAUGHT_STAYS);
+    this.after(pops.wait / 1000, () => pops.rest());
   }
 
   /** A word waits until the one before it could be read. */
@@ -304,10 +318,10 @@ export class Hud {
     else this.pops.show(lines, site, 1050);
   }
 
-  private combo(count: number, site: Site): void {
+  private combo(count: number, site: Site, isSky: boolean): void {
     const again = this.line?.pop ?? null;
     // It grows with the line, up to where it would be in the way. Two are nothing special where everything hangs.
-    const pop = this.floating && count < 3 ? null : this.pops.show([{ text: `×${count}`, size: sized(Math.min(0.62, 0.3 + 0.06 * count)), tone: "combo" }], site, 750, again);
+    const pop = isSky && count < 3 ? null : this.pops.show([{ text: `×${count}`, size: sized(Math.min(0.62, 0.3 + 0.06 * count)), tone: "combo" }], site, 750, again);
     this.line = { count, pop, site, until: this.clock + LINE_LASTS };
   }
 
@@ -356,14 +370,26 @@ export class Hud {
       this.filled = 1;
       // The first moment of it is slow.
       this.lasts = seconds + HUSH;
-    } else if (phase === "ending") this.lasts = seconds;
+      this.root.classList.remove("poured");
+    } else if (phase === "ending") {
+      this.lasts = seconds;
+      this.countDown(seconds);
+    }
     else {
       this.floating = false;
       this.show(this.charge, 700);
       this.sum(cuts);
     }
     this.root.classList.toggle("floating", this.floating);
-    this.root.classList.toggle("ending", phase === "ending");
+  }
+
+  /** Three beats of the meter with the three notes, the last one right before everything falls. */
+  private countDown(seconds: number): void {
+    const step = Math.min(pulse.countStep, seconds / pulse.warning.length);
+    pulse.warning.forEach((_, i) => this.after(seconds - step * (pulse.warning.length - i), () => {
+      if (!this.floating || isCalm()) return;
+      play(this.rim, [{ transform: "scale(1)" }, { transform: "scale(1.2)", offset: 0.25 }, { transform: "scale(1)" }], { duration: PULSE, easing: "ease-out" });
+    }));
   }
 
   /** The beams that the star had fly to the meter, which lasts longer for each. */
@@ -380,6 +406,8 @@ export class Hud {
     if (cuts < FINALE.least) return;
     const { finale, score } = this, { swells, stands, flies, small } = FINALE, all = swells + stands + flies;
     this.pops.clear();
+    // It is one number that moves, so the one it comes from is gone at once.
+    this.root.classList.add("poured");
     finale.set(cuts);
     const from = this.starAt, middle = { x: innerWidth / 2, y: innerHeight * 0.36 }, box = score.root.getBoundingClientRect(), to = { x: box.x + 0.15 * box.width, y: box.y + box.height / 2 };
     const at = (x: number, y: number, large: number, opacity = 1): Keyframe => ({ transform: `translate(${x}px, ${y}px) scale(${large})`, opacity });

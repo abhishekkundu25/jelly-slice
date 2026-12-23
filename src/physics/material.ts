@@ -1,8 +1,11 @@
-import type { Material } from "../core/types.ts";
+export interface Material {
+  /** 0 = very soft, barely set. 1 = firm gummy. */
+  firmness: number;
+  /** 0 = rings for a long time. 1 = dead. */
+  damping: number;
+}
 
-export const DEFAULT_GRAVITY = 100;
-
-export const DEFAULT_MATERIAL: Material = { firmness: 0.4, damping: 0.25, tearStretch: 1.95 };
+const DEFAULT_MATERIAL: Material = { firmness: 0.4, damping: 0.25 };
 
 /** Lame-style coefficients for density 1, in units of velocity squared. */
 export interface Stiffness {
@@ -27,6 +30,6 @@ export function stiffnessOf(material: Material, out: Stiffness): void {
   out.viscosity = 0.25 * Math.sqrt(out.shear) * damping ** 2.3;
 }
 
-export function clamp(value: number, low: number, high: number, fallback: number): number {
+function clamp(value: number, low: number, high: number, fallback: number): number {
   return Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : fallback;
 }

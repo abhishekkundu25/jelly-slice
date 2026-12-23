@@ -37,6 +37,8 @@ export const TIMES = {
   read: 0.35, rise: 0.45,
   /** A hand that swings on has to rest for so long, but nobody has to wait for that longer than `latest`. */
   rest: 0.3, latest: 1.5,
+  /** Nobody is there when no blade was down for so long in a round. */
+  away: 20,
   /** Between two numbers when it goes on after a pause. */
   beat: 0.4,
 } as const;
@@ -100,8 +102,14 @@ export class Flow {
       } else if (left(this.since) < left(before)) this.hooks.count(left(this.since));
       return 0;
     }
+    if (this.scene === "play" && this.quiet >= TIMES.away) {
+      // The first rounds help so much that they would never end by themselves.
+      this.pause();
+      return 0;
+    }
     if (this.scene === "opening" && this.since >= TIMES.opening) {
       this.enter("play");
+      this.quiet = 0;
       this.hooks.begin(this.mode);
     } else if (this.scene === "ending" && this.since >= TIMES.hold) {
       this.enter("card");
@@ -127,6 +135,7 @@ export class Flow {
 
   private go(): void {
     this.halted = "no";
+    this.quiet = 0;
     this.hooks.halt(false);
   }
 }

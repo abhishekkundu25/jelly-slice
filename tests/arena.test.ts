@@ -67,6 +67,31 @@ describe("a toss", () => {
     expect(top.x).toBeCloseTo(peak.x, 0);
   });
 
+  test("the star shows its five points all the way, and still tumbles", () => {
+    const leans: number[] = [];
+    for (let id = 1; id <= 12; id++) {
+      const arena = arenaOf(), tips: number[] = [];
+      arena.do({ kind: "toss", toss: toss(37 * id, { mould: "star", flavour: "rainbow", peak: { x: 0, y: 2.5 }, spin: 0.25 }) });
+      for (let i = 0; i < 90; i++) {
+        arena.step(FRAME);
+        const [star] = arena.pieces.values();
+        if (!star) continue;
+        // The way across its two flat sides, from their middles. Both are flat, so that is where they look.
+        const { state: { shape: { surface: { rest } } }, surface: { position } } = star, sides = [[0, 0, 0, 0], [0, 0, 0, 0]];
+        const high = Math.max(...rest.filter((_, k) => k % 3 === 1));
+        for (let k = 0; k < rest.length; k += 3) {
+          const side = rest[k + 1]! > 0.8 * high ? sides[0]! : rest[k + 1]! < 0.2 * high ? sides[1]! : null;
+          if (side) (side[0]! += position[k]!), (side[1]! += position[k + 1]!), (side[2]! += position[k + 2]!), side[3]!++;
+        }
+        const [a, b] = sides.map(([x, y, z, many]) => [x! / many!, y! / many!, z! / many!]) as [number[], number[]], way = a.map((v, k) => v - b[k]!);
+        tips.push(Math.acos(Math.abs(way[2]!) / Math.hypot(...way)));
+      }
+      expect(Math.max(...tips)).toBeLessThan(0.85);
+      leans.push(Math.max(...tips) - Math.min(...tips));
+    }
+    expect(Math.min(...leans)).toBeGreaterThan(0.05);
+  });
+
   test("looks the same in every layer, and those that cross do not run into each other", () => {
     const arena = arenaOf();
     for (let i = 0; i < 5; i++) arena.do({ kind: "toss", toss: toss(i, { mould: "dome", spin: 0, size: 0.8 }) });

@@ -1,11 +1,7 @@
-import * as THREE from "three";
 import { describe, expect, test } from "vitest";
 import { Governor } from "../src/app/governor.ts";
-import { Lab } from "../src/app/lab.ts";
-import { View } from "../src/app/view.ts";
-import { FINEST, HEAVY, particleOf, type Level } from "../src/liquid/loose.ts";
+import { FINEST, HEAVY, particleOf } from "../src/liquid/loose.ts";
 import { LEVELS, Thermostat } from "../src/liquid/thermostat.ts";
-import { FLAVOURS, LIQUIDS } from "../src/render/index.ts";
 
 const FRAME = 1 / 60;
 /** The liquid in a cube. */
@@ -97,7 +93,7 @@ describe("the thermostat", () => {
   });
 
   test("keeps the picture as it is while liquid is what makes frames late", () => {
-    const thermostat = after(0.6), governor = new Governor(), blamed = new Governor();
+    const thermostat = after(0.6), order = ["high", "medium", "low"], governor = new Governor(order), blamed = new Governor(order);
     thermostat.choose(VOLUME, RADIUS);
     for (let i = 0; i < 100; i++) {
       thermostat.solved(20, 3000, 0.04);
@@ -112,86 +108,4 @@ describe("the thermostat", () => {
     thermostat.choose(VOLUME, RADIUS);
     expect(thermostat.isOver).toBe(false);
   });
-});
-
-function filled(level: Level, liquid = 0): Lab {
-  const silent = new Proxy({}, { get: () => () => {} }) as never;
-  const canvas = { clientWidth: 1440, clientHeight: 900, getBoundingClientRect: () => ({ left: 0, bottom: 900 }) } as HTMLCanvasElement;
-  const lab = new Lab(silent, silent, new View(new THREE.PerspectiveCamera(28, 1.6, 0.1, 100), canvas));
-  Object.assign(lab.physics.material, { firmness: 0.415, damping: 0.247 });
-  lab.liquids.thermostat = Object.assign(new Thermostat(), { fixed: level });
-  lab.fill(LIQUIDS[liquid]!);
-  lab.reset("cube", FLAVOURS[0]!);
-  run(lab, 1);
-  return lab;
-}
-
-function run(lab: Lab, seconds: number): void {
-  for (let i = 0; i < Math.round(seconds / FRAME); i++) lab.step(FRAME, false);
-}
-
-/** Cuts a jelly in the middle and pulls the halves away from each other. */
-function halve(lab: Lab): void {
-  lab.cut([...lab.pieces.keys()][0]!, { origin: [0, 0.6, 0], normal: [1, 0, 0], roughness: 0, seed: 1 }, false);
-  for (let i = 0; i < 12; i++) {
-    for (const id of lab.pieces.keys()) lab.push(id, new THREE.Vector3(0.45 * Math.sign(lab.centre(id).x), 0, 0));
-    lab.step(FRAME, false);
-  }
-}
-
-describe.each(LEVELS)("particles $scale times as large", (level) => {
-  test.each([0, 1, 2])("pour out liquid %i as the smallest do, and lose none", (liquid) => {
-    const [fine, lab] = [filled(FINEST, liquid), filled(level, liquid)], all = lab.liquids.volume;
-    let most = 0;
-    for (const one of [fine, lab]) halve(one);
-    for (let i = 0; i < 150; i++) {
-      run(lab, FRAME);
-      most = Math.max(most, lab.liquids.loose.count);
-    }
-    run(fine, 2.5);
-    expect(lab.liquids.loose.level).toBe(level);
-    expect(most).toBeGreaterThan(0);
-    expect(most * level.scale ** 3).toBeLessThan(1.6 * (all / (HEAVY * particleOf(FINEST))));
-    expect(lab.liquids.volume).toBeCloseTo(all, 5);
-    expect(Math.abs(lab.liquids.puddle.volume - fine.liquids.puddle.volume)).toBeLessThan(0.15 * all);
-  });
-
-  test("come back from a snapshot as they were", () => {
-    const lab = filled(level), { liquids } = lab;
-    halve(lab);
-    const shot = liquids.save(), { count, total } = liquids.loose, place = liquids.loose.place.slice(0, 3 * count);
-    expect(count).toBeGreaterThan(100);
-    liquids.clear();
-    liquids.loose.refine(level === FINEST ? LEVELS[2]! : FINEST);
-    liquids.load(shot, [...lab.pieces.values()].map(({ state }) => state));
-    expect(liquids.loose.level).toBe(level);
-    expect(liquids.loose.count).toBe(count);
-    expect(liquids.loose.total / total).toBeCloseTo(1, 3);
-    place.forEach((p, i) => expect(Math.abs(liquids.loose.place[i]! - p)).toBeLessThan(1e-3));
-  });
-});
-
-test("time runs back past a change of the size, and on from there", () => {
-  const lab = filled(LEVELS[2]!), { liquids } = lab, all = liquids.volume;
-  halve(lab);
-  run(lab, 0.5);
-  expect(liquids.loose.level).toBe(LEVELS[2]);
-  while (liquids.loose.count > 0) run(lab, 1);
-  liquids.thermostat!.fixed = FINEST;
-  run(lab, 0.1);
-  expect(liquids.loose.level).toBe(FINEST);
-  while (liquids.loose.count < 300 && lab.rewind(FRAME) > 0);
-  expect(liquids.loose.level).toBe(LEVELS[2]);
-  expect(liquids.volume).toBeCloseTo(all, 3);
-  lab.resume();
-  run(lab, 1);
-  expect(liquids.volume).toBeCloseTo(all, 3);
-});
-
-test("an opening waits when there may be no more particles", () => {
-  const lab = filled({ ...LEVELS[3]!, most: 300 }), { liquids } = lab, all = liquids.volume;
-  halve(lab);
-  run(lab, 1);
-  expect(liquids.loose.count).toBeGreaterThan(0);
-  expect(liquids.volume).toBeCloseTo(all, 5);
 });

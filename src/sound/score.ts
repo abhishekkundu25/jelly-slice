@@ -25,6 +25,7 @@ export class Score {
   private noteAt = -Infinity;
   private burrUntil = -Infinity;
   private pickup = -Infinity;
+  private fall?: { start: number; jellies: number; hits: number; mass: number; last?: number };
   private last = -Infinity;
   private stroke = -1;
   private fast = 0;
@@ -64,6 +65,7 @@ export class Score {
   private reset(time: number) {
     this.out.quiet(time);
     this.flying.clear();
+    this.fall = undefined;
     this.hitCrumb = false;
     this.popped = this.pickup = this.burrUntil = this.contact = this.reply = -Infinity;
     this.pour = this.splash = this.hurt = this.lastSnap = -Infinity;
@@ -150,17 +152,41 @@ export class Score {
     out.play("fall", time, mix.fall, 1, 0, 5);
     if (cuts <= 0) return;
 
-    // Keep the impact clear. The pieces hit from both sides, quicker and lower, then meet.
     const mass = cuts / (cuts + pulse.halfLoad);
-    const hits = 2 + Math.round(pulse.rimHits * mass);
-    for (let i = 0; i < hits; i++) {
-      const u = i / (hits - 1);
-      const at = pulse.rimStart + (pulse.rimEnd - pulse.rimStart) * (u + 0.36 * u * (1 - u));
-      const side = (i % 2 ? -1 : 1) * (0.74 - 0.53 * u);
-      const speed = 1.42 - 0.43 * u - 0.36 * mass;
-      out.play("rim", time + at, mix.rim * (0.34 + mass) * (1 - 0.28 * u), speed, side, 3);
+    const hits = Math.max(3, 2 + Math.round(pulse.rimHits * mass));
+    this.fall = { start: time, jellies: this.flying.size, hits, mass };
+    for (let i = 0; i < hits - 1; i++) {
+      const u = i / (hits - 2);
+      const at = pulse.rimStart + (pulse.rimEnd - pulse.rimStart) * u;
+      this.rim(time + at, mass, i, hits);
     }
-    out.play("settle", time + pulse.settle, mix.settle * (0.24 + mass), 1, 0, 4);
+  }
+
+  private rim(time: number, mass: number, i: number, hits: number) {
+    const u = i / (hits - 1);
+    const side = (i % 2 ? -1 : 1) * (0.74 - 0.53 * u);
+    const speed = 1.42 - 0.43 * u - 0.36 * mass;
+    this.out.play("rim", time, mix.rim * (0.34 + mass) * (1 - 0.28 * u), speed, side, 3);
+  }
+
+  private finishFall(time: number) {
+    const fall = this.fall;
+    if (!fall) return;
+    const { start, jellies, hits, mass } = fall;
+    // A jelly reports lost once its last piece leaves. A few strays can linger off the rim.
+    const left = jellies ? this.flying.size / jellies : 0;
+    if (fall.last === undefined) {
+      const [early, late] = pulse.lastRim;
+      if (left > 0.5 && time + pulse.ahead < start + late) return;
+      fall.last = left > 0.5 ? start + late : clamp(time, start + early, start + late);
+      this.rim(fall.last, mass, hits - 1, hits);
+    }
+    const deadline = start + pulse.settleBy;
+    const waiting = left > pulse.stragglers;
+    if (waiting && time + pulse.ahead < deadline) return;
+    const at = waiting ? deadline : clamp(time, fall.last + pulse.settleGap, deadline);
+    this.out.play("settle", at, mix.settle * (0.24 + mass), 1, 0, 4);
+    this.fall = undefined;
   }
 
   private breakChain() {
@@ -175,6 +201,7 @@ export class Score {
     const { out, song } = this;
     const ending = events.some(e => e.kind === "round" && e.phase === "over");
     if (ending) {
+      this.fall = undefined;
       // Clear the bed before the fatal hit so its heart keeps its position and pitch.
       out.quiet(time);
       this.whiff = undefined;
@@ -297,6 +324,7 @@ export class Score {
           break;
         }
         case "rush":
+          this.fall = undefined;
           this.caught = 0;
           out.cancel("count", time);
           out.cancel("meter", time);
@@ -339,6 +367,7 @@ export class Score {
       out.play("toss", time, mix.miss * this.whiff.speed, 1.68, this.whiff.side, 0);
       this.whiff = undefined;
     }
+    this.finishFall(time);
     if (this.phase === "start") song.advance(time, stageTime);
   }
 }

@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 import { Governor } from "../src/app/governor";
-import type { Quality } from "../src/app/stage";
+
+const QUALITIES = ["high", "medium", "low"] as const;
+type Quality = (typeof QUALITIES)[number];
 
 interface Machine {
   /** Milliseconds that a frame takes to draw at each quality, and the script, at a time in seconds. */
@@ -12,7 +14,7 @@ interface Machine {
 
 /** Lets the governor run a machine that shows every frame at the next picture of the screen after it is ready. */
 function run({ draw, script = 3, screen = 1000 / 60 }: Machine, seconds: number) {
-  const governor = new Governor();
+  const governor = new Governor<Quality>(QUALITIES);
   const changes: { at: number; to: Quality }[] = [];
   const spent = { high: 0, medium: 0, low: 0 };
   let late = 0;

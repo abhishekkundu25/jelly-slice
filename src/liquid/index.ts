@@ -394,8 +394,7 @@ export class Liquids {
       if (one) this.follow(one, figure, dt, gravity);
     }
     if (this.thermostat && this.loose.count === 0) this.adapt(this.thermostat, gravity);
-    // In the sky somebody else chooses.
-    if (this.sky && this.thermostat?.fixed) this.loose.refine(this.thermostat.fixed);
+    if (this.sky && this.thermostat?.fixed) this.grade(this.thermostat.fixed);
     const { sky } = this, weight = sky ? gravity : WEIGHT * gravity;
     // What falls together with its liquid is like without weight.
     for (const [id, one] of this.held) if (one.takes && one.pocket.volume > 0) this.leak(id, one, dt, sky ? 0 : gravity);
@@ -444,6 +443,13 @@ export class Liquids {
     const radius = Math.min(...pockets.flatMap(({ mould }) => CORES[mould].flatMap(({ radii }) => radii)));
     this.loose.refine(thermostat.choose(pockets.reduce((sum, { volume }) => sum + volume, 0), radius));
     this.readyMoulds();
+  }
+
+  /** In the sky somebody else chooses. Particles that are there keep their size, but fewer of them may be there at once. */
+  private grade(level: Level): void {
+    const { loose } = this, { level: now } = loose;
+    if (loose.count === 0 || level.scale === now.scale) loose.refine(level);
+    else if (level.most !== now.most) loose.refine({ ...now, most: level.most });
   }
 
   /** So that the first cut need not wait for it. */
@@ -672,22 +678,25 @@ export class Liquids {
   /** Turns all liquid in a pocket into particles that lie where it is. Returns whether there was room for them. */
   private spill(one: Held, twin: Held | null): boolean {
     const { pocket, pose, last, view: { surface } } = one, p = new THREE.Vector3();
-    const { particle, level: { most } } = this.loose;
-    let volume = inWorld(pocket);
+    const { particle, level: { most } } = this.loose, heavy = HEAVY * particle;
+    let volume = inWorld(pocket), full = pocket, room = most - this.loose.count;
     if (this.sky) {
-      const fair = Math.min(volume / (HEAVY * particle), FAIR * most);
-      this.loose.makeRoom(fair);
+      const own = volume / heavy, others = twin?.takes ? inWorld(twin.pocket) / heavy : 0, fair = FAIR * most;
+      this.loose.makeRoom(Math.min(own, fair) + Math.min(others, fair));
+      // The other side of the cut needs as much for each drop.
+      room = Math.floor(((most - this.loose.count) * own) / (own + others));
       // What does not fit is lost. Up here nobody counts it, and an opening that trickles for long looks wrong.
-      volume = Math.min(volume, HEAVIEST * particle * Math.max(fair, most - this.loose.count));
+      if (own > room) (full = nextToCut(pocket, twin, room / own)), (volume = inWorld(full));
     }
-    const room = most - this.loose.count, wanted = Math.min(volume / (HEAVY * particle), room);
-    if (room < 1 || volume / wanted > HEAVIEST * particle) return false;
+    const wanted = Math.min(volume / heavy, room);
+    if (room < 1 || (!this.sky && volume / wanted > HEAVIEST * particle)) return false;
 
-    let found: ArrayLike<number> = this.loose.placesIn(pocket, pose, surface, wanted);
+    let found: ArrayLike<number> = this.loose.placesIn(full, pose, surface, wanted);
     // A last drop may lie between all of these.
     if (found.length === 0) found = [...pocket.openings[0]!.middle];
     const count = found.length / 3, kind = this.names.indexOf(pocket.liquid);
-    if (!this.sky && volume / count > HEAVIEST * particle && 2 * volume > room * particle) return false;
+    if (this.sky) volume = Math.min(volume, HEAVIEST * particle * count);
+    else if (volume / count > HEAVIEST * particle && 2 * volume > room * particle) return false;
     // Both halves of a jelly had the same liquid, which goes on as it was while they part.
     const drift = new THREE.Vector3();
     if (twin?.speed && one.speed) drift.copy(twin.speed).sub(one.speed).multiplyScalar(0.5);
@@ -767,6 +776,18 @@ export class Liquids {
 }
 
 /** The volume of what a pocket holds, as large as it is in the world. */
+/**
+ * The part of a pocket that lies next to a cut. When there are not enough particles for all of it they have to lie as
+ * close together there as ever: spread over the whole of it they would not hold together, and burst into crumbs.
+ */
+function nextToCut(pocket: Pocket, twin: Held | null, share: number): Pocket {
+  const { points, openings, sides, volume } = pocket;
+  const { side: { normal: { x, y, z }, reach } } = openings.find(({ key }) => twin?.pocket.openings.some((other) => other.key === key)) ?? openings[0]!;
+  const depths = Float32Array.from({ length: points.length / 3 }, (_, i) => reach - x * points[3 * i]! - y * points[3 * i + 1]! - z * points[3 * i + 2]!).sort();
+  const deep = depths[Math.floor(share * (depths.length - 1))]!;
+  return { ...pocket, volume: volume * share, sides: [...sides, { normal: new THREE.Vector3(-x, -y, -z), reach: deep - reach }] };
+}
+
 const inWorld = ({ volume, size }: Pocket): number => volume * size ** 3;
 
 /** The way out of an opening, of length 1. */

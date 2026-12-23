@@ -87,6 +87,26 @@ test("a pause stops the world, counts down, and can be paused again", () => {
   expect(run(1)).toBeCloseTo(1, 1);
 });
 
+test("a round that nobody plays pauses by itself, and one that somebody plays does not", () => {
+  const { flow, said, run } = play();
+  run(2 * TIMES.away);
+  flow.cut("main");
+  run(1);
+  said.length = 0;
+  run(TIMES.away - 2);
+  run(0.2, true);
+  run(TIMES.away - 1);
+  expect(said).toEqual([]);
+  run(2);
+  expect(said).toEqual(["halt true"]);
+  expect(run(60)).toBe(0);
+  flow.resume();
+  run(TIMES.beat * 3 + 0.05);
+  expect(flow.halted).toBe("no");
+  run(TIMES.away - 1);
+  expect(flow.halted).toBe("no");
+});
+
 test("nobody has to wait for a count where nothing can be lost", () => {
   const { flow, said } = play();
   flow.pause();
@@ -151,6 +171,13 @@ test("the end tells what was best, and how close it was", () => {
   expect(highlight({ tally, broken: [], best: { score: 1000, line: 5, sky: 21, clean: 9 } }).text).toBe("20 cuts weightless, best 21");
   expect(highlight({ tally, broken: [], best: { score: 1000, line: 4, sky: 21, clean: 9 } }).text).toBe("20 cuts weightless, best 21");
   expect(highlight({ tally, broken: [], best: { score: 1000, line: 9, sky: 60, clean: 9 } }).text).toBe("5 clean cuts in a row");
+  // The picture says already how many there were in one stroke.
+  const records = { tally: { ...tally, line: 3, sky: 27, clean: 3 }, broken: ["line", "sky"], best: { score: 1000, line: 3, sky: 27, clean: 5 } };
+  expect(highlight(records).text).toBe("3 in one stroke, a new best");
+  expect(highlight(records, 3).text).toBe("27 cuts weightless, a new best");
+  expect(highlight({ ...records, broken: ["line"], best: { ...records.best, sky: 90 } }, 3).text).toBe("3 in one stroke, a new best");
+  expect(highlight({ ...records, broken: [], best: { score: 1000, line: 9, sky: 90, clean: 9 } }, 3).text).toBe("27 cuts weightless");
+  expect(highlight({ ...records, broken: [], best: { score: 1000, line: 4, sky: 90, clean: 9 } }, 3).text).toBe("3 in one stroke, best 4");
   expect(highlight({ tally: { ...tally, line: 0, sky: 0, clean: 1, cut: 1 }, broken: [], best: { score: 1, line: 0, sky: 0, clean: 1 } }).text).toBe("1 jelly cut");
   expect(verdict(900, 0)).toBe("");
   expect(verdict(900, 1000)).toBe("100 short of your best");

@@ -1,6 +1,5 @@
-//! The visible surface from the nodes, as `deformSurface` in bench/reference/deform.ts does it, but in single
-//! precision from the frames on. This is the one place that is not exact to the last bit: the solver never
-//! reads the surface.
+//! The visible surface from the nodes, in single precision from the frames on. This is the one place that need not be
+//! exact to the last bit: the solver never reads the surface.
 
 use crate::lane::V;
 use core::arch::wasm32::*;

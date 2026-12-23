@@ -26,20 +26,6 @@ impl V {
     pub fn min(self, other: V) -> V {
         V(f64x2_min(self.0, other.0))
     }
-    /// `self < other ? self : other` in both lanes.
-    #[inline(always)]
-    pub fn less(self, other: V) -> V {
-        V(f64x2_pmin(other.0, self.0))
-    }
-    /// `self > other ? self : other` in both lanes.
-    #[inline(always)]
-    pub fn more(self, other: V) -> V {
-        V(f64x2_pmax(other.0, self.0))
-    }
-    #[inline(always)]
-    pub fn abs(self) -> V {
-        V(f64x2_abs(self.0))
-    }
     #[inline(always)]
     pub fn sqrt(self) -> V {
         V(f64x2_sqrt(self.0))
@@ -65,15 +51,6 @@ impl V {
     #[inline(always)]
     pub unsafe fn load(from: *const f64) -> V {
         unsafe { V(v128_load(from as *const v128)) }
-    }
-    /// One double in the first lane.
-    #[inline(always)]
-    pub unsafe fn load_first(from: *const f64) -> V {
-        unsafe { V(v128_load64_zero(from as *const u64)) }
-    }
-    #[inline(always)]
-    pub unsafe fn store_first(self, to: *mut f64) {
-        unsafe { v128_store64_lane::<0>(self.0, to as *mut u64) }
     }
     /// One double from each address.
     #[inline(always)]
@@ -189,10 +166,6 @@ impl Vec3 {
     pub fn dot(self, o: Vec3) -> f64 {
         let p = self.xy * o.xy;
         p.first() + p.second() + (self.z * o.z).first()
-    }
-    #[inline(always)]
-    pub fn length(self) -> f64 {
-        sqrt(self.dot(self))
     }
     #[inline(always)]
     pub fn parts(self) -> [f64; 3] {

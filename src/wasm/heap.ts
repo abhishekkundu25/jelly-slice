@@ -4,35 +4,14 @@ const PAGE = 65536;
 /** Every block starts on a cache line. */
 const ALIGN = 64;
 
-/** The functions of native/src/lib.rs. */
+/** The functions of native/src/lib.rs for the skin. `Flight` and the workshop know their own. */
 export interface Kernel {
   readonly memory: WebAssembly.Memory;
   readonly __heap_base: WebAssembly.Global;
-  world_address(): number;
-  pair_size(): number;
-  pack(order: number, count: number): void;
-  stiffen(shear: number, bulk: number, viscosity: number, slow: number, dt: number): void;
-  weigh_contacts(from: number, to: number): void;
-  substeps(count: number, left: number, fall: number, sticky: number, dt: number): void;
-  limit_motion(body: number, span: number): number;
-  update_gradients(body: number): void;
-  update_contact_points(body: number, normals: number): void;
-  detect_table(span: number): void;
-  keep_joints(): void;
-  search_pairs(stamp: number): void;
-  list_links(): number;
-  begin_stretch(body: number): void;
-  finish_stretch(body: number, blend: number): void;
   deform(
     around: number, nodeCount: number, nodePosition: number, cellSize: number, scratch: number,
     cells: number, cell: number, uvw: number, restNormal: number, count: number, position: number, normal: number,
   ): void;
-}
-
-export interface Callbacks {
-  impact(body: number, against: number, speed: number, x: number, y: number, z: number): void;
-  /** Must make sure that this many contacts between bodies fit. */
-  room_for_joints?(count: number): void;
 }
 
 type Block = Float64Array | Float32Array | Uint32Array | Uint8Array;
@@ -41,9 +20,9 @@ type BlockType<T> = new (buffer: ArrayBufferLike, offset: number, length: number
 let compiled: WebAssembly.Module | undefined;
 
 /** A new instance of the compiled code, with a memory of its own. */
-export function instantiate(callbacks: Callbacks = { impact() {} }): WebAssembly.Exports {
+export function instantiate(): WebAssembly.Exports {
   compiled ??= new WebAssembly.Module(Uint8Array.from(atob(MODULE), (c) => c.charCodeAt(0)));
-  const env = { hypot2: Math.hypot, hypot3: Math.hypot, sin: Math.sin, acos: Math.acos, room_for_joints() {}, ...callbacks };
+  const env = { hypot2: Math.hypot, hypot3: Math.hypot, sin: Math.sin };
   return new WebAssembly.Instance(compiled, { env }).exports;
 }
 
@@ -57,8 +36,8 @@ export class Heap {
   private readonly owner: object;
   private top = 0;
 
-  constructor(owner: object, callbacks?: Callbacks) {
-    this.kernel = instantiate(callbacks) as unknown as Kernel;
+  constructor(owner: object) {
+    this.kernel = instantiate() as unknown as Kernel;
     this.owner = owner;
     this.reset();
   }

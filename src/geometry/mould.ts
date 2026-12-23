@@ -6,7 +6,6 @@ import { MOULD_FIELDS } from "./fields.ts";
 import { cubeVolumes, MIN_FILL, nearestCube } from "./lattice.ts";
 import type { CellGrid } from "./lattice.ts";
 import { polygonise } from "./polygonise.ts";
-import type { Field } from "./polygonise.ts";
 
 /** Typical edge length of surface triangles, in rest units. */
 export const SURFACE_SPACING = 0.032;
@@ -55,24 +54,6 @@ export function createFilled(id: MouldId, cell = DEFAULT_CELL_SIZE, spacing = SU
 export function rememberMould(id: MouldId, shape: BodyShape, cell = DEFAULT_CELL_SIZE, spacing = SURFACE_SPACING): void {
   const key = `${id}/${cell}/${spacing}`;
   if (!cache.has(key)) cache.set(key, shape);
-}
-
-/** A small rounded cube of the given width, with a lattice so coarse that dozens of them are cheap. */
-export function createNugget(width: number): BodyShape {
-  const key = `nugget/${width}`;
-  const known = cache.get(key);
-  if (known) return known;
-  const half = width / 2;
-  const round = 0.3 * half;
-  const field: Field = (x, y, z) => {
-    const qx = Math.abs(x) - half + round, qy = Math.abs(y - half) - half + round, qz = Math.abs(z) - half + round;
-    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - round;
-  };
-  const edge = half + 0.05;
-  const mesh = polygonise(field, [-edge, -0.05, -edge], [edge, width + 0.05, edge], width / 9);
-  const shape = embed(Float32Array.from(mesh.points), Float32Array.from(mesh.normals), mesh.indices, 1.02 * half);
-  cache.set(key, shape);
-  return shape;
 }
 
 function embed(rest: Float32Array, restNormal: Float32Array, indices: Uint32Array, cellSize: number, spacing = SURFACE_SPACING): BodyShape {

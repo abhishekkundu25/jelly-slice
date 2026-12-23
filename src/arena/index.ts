@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { BodyShape, CutPlane, DeformedSurface, MouldId, Vec3 } from "../core/types";
 import type { Arena, Command, GameEvent, JellyId, LiquidId, Spot, Toss } from "../game/contract";
+import { fieldOf } from "../game/field";
 import { gravityOf } from "../game/tuning";
 import { cutBody, deformSurface } from "../geometry";
 import { poseOf, sidesOf, type Side } from "../liquid";
@@ -16,8 +17,12 @@ import { hasPocket, shapeOf } from "./moulds";
 /** What the arena shows itself on. */
 export type Scene = Pick<Sky, "addBody" | "updateBody" | "removeBody" | "setLiquids">;
 
-/** How finely loose liquid is divided, and how much of it there is when its thread is too slow for that. */
-const FULL: Level = { scale: 2, pace: 2.1, most: 1600, thin: feel.THIN }, LESS: Level = { ...FULL, most: 800 };
+/**
+ * How finely loose liquid is divided where an ordinary jelly has a radius of `USUAL` metres, and when its thread is too
+ * slow for that. Particles grow with the jellies, so that these are as many of them on every screen: on an upright one
+ * jellies are larger by a third, and a giant would need more than there are.
+ */
+const FINE: Level = { scale: 2, pace: 2.1, most: 1600, thin: feel.THIN }, COARSE: Level = { ...FINE, scale: 2.5, most: 800 }, USUAL = 1.17;
 /** It is too slow when liquid is older than so many frames on average, for so many seconds. */
 const LATE = 1.7, PATIENCE = 1.5;
 /** A frame never counts as longer than this. */
@@ -90,6 +95,7 @@ export class JellyArena implements Arena {
   /** Jellies that the stroke has touched or cut. */
   private readonly touched = new Set<JellyId>();
   private rehearsing = false;
+  private level = FINE;
   /** Seconds for which liquid was too late, less those in which it was not. */
   private lateness = 0;
   private bladeBeat = 0;
@@ -97,11 +103,9 @@ export class JellyArena implements Arena {
 
   constructor(private readonly scene: Scene, liquids = new RemoteLiquids(LIQUIDS.map(({ id }) => id))) {
     this.liquids = liquids;
-    stiffnessOf({ firmness: feel.FIRMNESS, damping: feel.DAMPING, tearStretch: 2 }, this.stiffness);
-    liquids.loose.refine(FULL);
-    liquids.grain = FULL;
+    stiffnessOf({ firmness: feel.FIRMNESS, damping: feel.DAMPING }, this.stiffness);
     liquids.onGush = (at, strength) => this.gush(at, strength);
-    this.look();
+    this.resize(this.half);
     scene.setLiquids(liquids);
   }
 
@@ -118,6 +122,15 @@ export class JellyArena implements Arena {
   resize(half: Spot): void {
     this.half = half;
     this.look();
+    this.grade(this.level);
+  }
+
+  private grade(level: Level): void {
+    const { liquids, half } = this;
+    this.level = level;
+    liquids.grain = { ...level, scale: (level.scale * fieldOf(half).radius * half.y) / USUAL };
+    // This one is only used when there is no thread for it.
+    if (liquids.loose.count === 0) liquids.loose.refine(liquids.grain);
   }
 
   private look(): void {
@@ -287,10 +300,10 @@ export class JellyArena implements Arena {
     }
     liquids.step(dt, pieces.values(), hit ? fall + feel.BANG / dt : fall);
     liquids.flush(pieces.values());
-    if (liquids.lag === 0 || liquids.grain === LESS) return;
+    if (liquids.lag === 0 || this.level === COARSE) return;
     // Then it stays so. A change to and fro would show.
     this.lateness = Math.max(0, this.lateness + dt * Math.sign(liquids.lag / dt - LATE));
-    if (this.lateness > PATIENCE) liquids.grain = LESS;
+    if (this.lateness > PATIENCE) this.grade(COARSE);
   }
 
   /** Makes room: too many pieces only hide the jellies that are to be cut. */
@@ -390,13 +403,16 @@ export class JellyArena implements Arena {
     const start = new THREE.Vector3(from.x * scale, from.y * scale, z), way = new THREE.Vector3(peak.x * scale, peak.y * scale, z).sub(start);
     const velocity = this.throwFor(way, scale), along = velocity.clone().normalize();
     // A little from above, and never the same.
-    const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35 + 0.5 * random(), 6.3 * random(), 0.5 * random() - 0.25));
-    const round = 6.3 * random(), axis = new THREE.Vector3(Math.cos(round) * Math.sin(feel.SPIN_LEAN), Math.sin(round) * Math.sin(feel.SPIN_LEAN), Math.cos(feel.SPIN_LEAN));
+    const hasFace = mould === "star", tip = hasFace ? feel.FACE.tip + feel.FACE.vary * (random() - 0.5) : 0.35 + 0.5 * random(), lean = hasFace ? feel.FACE.lean : feel.SPIN_LEAN;
+    const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(tip, 6.3 * random(), hasFace ? 0 : 0.5 * random() - 0.25));
+    const round = 6.3 * random(), axis = new THREE.Vector3(Math.cos(round) * Math.sin(lean), Math.sin(round) * Math.sin(lean), Math.cos(lean));
     axis.multiplyScalar(2 * Math.PI * spin);
-    const p = new THREE.Vector3(), speed = new THREE.Vector3(), stretch = hazard ? 0 : feel.TOSS_STRETCH;
+    const p = new THREE.Vector3(), speed = new THREE.Vector3(), stretch = hazard ? 0 : feel.TOSS_STRETCH, stretched = along.clone();
+    // A flat jelly that is stretched aslant begins to turn over. The star is stretched within its face.
+    if (hasFace) stretched.projectOnPlane(new THREE.Vector3(0, 1, 0).applyQuaternion(turn)).normalize();
     const launch: Launch = (rest, x, v, at) => {
       p.fromArray(rest).multiplyScalar(size).applyQuaternion(turn);
-      speed.crossVectors(axis, p).add(velocity).addScaledVector(along, stretch * p.dot(along));
+      speed.crossVectors(axis, p).add(velocity).addScaledVector(stretched, stretch * p.dot(stretched));
       p.add(start).toArray(x, at);
       speed.toArray(v, at);
     };
@@ -437,8 +453,8 @@ export class JellyArena implements Arena {
   }
 
   /** `dt` is that of the step that comes, in which the piece goes on. */
-  private targetOf({ state: { id, middle: [mx, my, mz], drift: [vx, vy], reach }, surface: { position: p }, jelly: { toss: { hazard } } }: Piece, dt: number): Target {
-    const near = nearness(mz), part = hazard ? feel.HAZARD_SIZE : 1, x = mx * near, y = my * near;
+  private targetOf({ state: { id, middle: [mx, my, mz], drift: [vx, vy], reach }, surface: { position: p }, mould, share, jelly: { toss: { hazard } } }: Piece, dt: number): Target {
+    const near = nearness(mz), part = hazard ? feel.HAZARD_SIZE : mould === "star" && share === 1 ? feel.FACE.size : 1, x = mx * near, y = my * near;
     let known: Float32Array | null = null;
     return {
       id, x, y, dx: vx * near * dt, dy: vy * near * dt, reach: reach * near * part, shy: hazard,

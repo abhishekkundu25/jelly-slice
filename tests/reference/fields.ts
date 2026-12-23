@@ -1,0 +1,138 @@
+import type { MouldId } from "../../src/core/types.ts";
+import { MOULD_FIELDS as NOW } from "../../src/geometry/fields.ts";
+import type { Field } from "./polygonise.ts";
+
+export interface MouldField {
+  readonly field: Field;
+  readonly low: readonly [number, number, number];
+  readonly high: readonly [number, number, number];
+}
+
+function smoothMin(a: number, b: number, k: number): number {
+  const h = Math.max(k - Math.abs(a - b), 0) / k;
+  return Math.min(a, b) - (h * h * h * k) / 6;
+}
+
+function smoothMax(a: number, b: number, k: number): number {
+  return -smoothMin(-a, -b, k);
+}
+
+function smoothStep(from: number, to: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
+  return t * t * t * (t * (6 * t - 15) + 10);
+}
+
+/** 1 on the crest of a flute, 0 in the groove. */
+function flute(angle: number, count: number): number {
+  const c = Math.cos((angle * count) / 2);
+  return (Math.sqrt(c * c + 0.2) - 0.4472) / 0.6482;
+}
+
+const pudding: Field = (x, y, z) => {
+  const r = Math.hypot(x, z);
+  const groove = 1 - flute(Math.atan2(z, x), 12);
+
+  const lowerDepth = 0.13 * smoothStep(0.02, 0.3, y) * smoothStep(0.1, 0.6, r);
+  const lower = smoothMax((r - (1.03 - 0.2 * y) + lowerDepth * groove) * 0.95, y - 0.58, 0.22);
+  const upperDepth = 0.1 * smoothStep(0.1, 0.45, r);
+  const upper = smoothMax((r - (0.87 - 0.24 * y) + upperDepth * groove) * 0.95, y - 1.04, 0.2);
+  const tiers = smoothMin(lower, upper, 0.12);
+
+  const crown = Math.hypot(r - 0.37, (y - 1.06) * 1.05) - 0.16;
+  const dimple = Math.hypot(r, y - 1.25) - 0.27;
+  const top = smoothMax(smoothMin(tiers, crown, 0.14), -dimple, 0.14);
+  return smoothMax(top, -y, 0.2);
+};
+
+const cube: Field = (x, y, z) => {
+  const half = 0.7;
+  const round = 0.09;
+  const qx = Math.abs(x) - half + round;
+  const qy = Math.abs(y - half) - half + round;
+  const qz = Math.abs(z) - half + round;
+  return (
+    Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) +
+    Math.min(Math.max(qx, qy, qz), 0) -
+    round
+  );
+};
+
+const ring: Field = (x, y, z) => {
+  const r = Math.hypot(x, z);
+  const angle = Math.atan2(z, x);
+  const crest = flute(angle + 0.45 * y, 12);
+  const major = 0.64;
+  const dx = r - major;
+  const dy = Math.max(y - 0.42, 0);
+  const outward = smoothStep(-0.12, 0.3, dx);
+  const width = 0.375 - 0.03 * Math.min(y, 0.42) + 0.035 * outward;
+  const across = dy > 0 ? Math.hypot(dx, dy * 0.78) : Math.abs(dx);
+  const depth = 0.095 * (0.25 + 0.75 * smoothStep(-0.1, 0.25, dx + dy * 0.5)) * smoothStep(0.03, 0.18, y);
+  const body = across - width + depth * (1 - crest);
+  return smoothMax(body * 0.93, -y, 0.2);
+};
+
+const dome: Field = (x, y, z) => {
+  const r = Math.hypot(x, z);
+  const shell = (Math.hypot(r, Math.max(y, -0.2) * 0.96) - 1.02) * 0.98;
+  return smoothMax(shell, -y, 0.2);
+};
+
+const heart: Field = (x, y, z) => {
+  const hx = x * 1.2;
+  const hz = 0.1 - z * 1.2;
+  const outline = (hx * hx + hz * hz - 1 - 1.35 * Math.cbrt(hx * hx + 0.003) * hz) * 0.38 + 0.11 * y;
+  const top = y - 1.0 + 0.16 * (x * x + z * z);
+  return smoothMax(smoothMax(outline, top, 0.34), -y, 0.2);
+};
+
+const star: Field = (x, y, z) => {
+  const r = Math.hypot(x, z);
+  const turn = Math.acos(0.84 * Math.cos(5 * Math.atan2(x, -z))) / 5;
+  const radius = 1 / (0.72 * Math.cos(turn) + 1.75 * Math.sin(turn));
+  const outline = (r - radius) * 0.74 + 0.1 * y;
+  const top = y - 1.0 + 0.16 * r * r;
+  return smoothMax(smoothMax(outline, top, 0.3), -y, 0.2);
+};
+
+function ellipsoid(
+  x: number, y: number, z: number, cx: number, cy: number, cz: number, rx: number, ry: number, rz: number,
+): number {
+  const dx = (x - cx) / rx;
+  const dy = (y - cy) / ry;
+  const dz = (z - cz) / rz;
+  const k0 = Math.sqrt(dx * dx + dy * dy + dz * dz + 1e-9);
+  const k1 = Math.sqrt((dx / rx) ** 2 + (dy / ry) ** 2 + (dz / rz) ** 2 + 1e-9);
+  return (k0 * (k0 - 1)) / k1;
+}
+
+const bear: Field = (x, y, z) => {
+  const ax = Math.abs(x);
+  let d = ellipsoid(ax, y, z, 0, 0.46, -0.04, 0.6, 0.48, 0.52);
+  d = smoothMin(d, ellipsoid(ax, y, z, 0, 0.99, 0.0, 0.5, 0.39, 0.44), 0.14);
+  d = smoothMin(d, ellipsoid(ax, y, z, 0.37, 1.27, -0.04, 0.175, 0.175, 0.14), 0.11);
+  d = smoothMax(d, -ellipsoid(ax, y, z, 0.39, 1.3, 0.115, 0.09, 0.095, 0.08), 0.09);
+  d = smoothMin(d, ellipsoid(ax, y, z, 0, 0.88, 0.36, 0.23, 0.165, 0.19), 0.12);
+  d = smoothMin(d, ellipsoid(ax, y, z, 0, 0.955, 0.53, 0.1, 0.075, 0.075), 0.08);
+  d = smoothMax(d, -ellipsoid(ax, y, z, 0.215, 1.09, 0.435, 0.07, 0.08, 0.08), 0.09);
+  d = smoothMin(d, ellipsoid(ax, y, z, 0.52, 0.6, 0.27, 0.18, 0.165, 0.3), 0.12);
+  d = smoothMin(d, ellipsoid(ax, y, z, 0.4, 0.21, 0.33, 0.24, 0.23, 0.38), 0.12);
+  d = smoothMin(d, ellipsoid(ax, y, z, 0.42, 0.26, 0.66, 0.215, 0.24, 0.13), 0.1);
+  return smoothMax(d, -y, 0.2);
+};
+
+function around(field: Field, radius: number, height: number): MouldField {
+  return { field, low: [-radius, -0.1, -radius], high: [radius, height + 0.1, radius] };
+}
+
+export const MOULD_FIELDS: Record<Exclude<MouldId, "wedge" | "wheel" | "burr">, MouldField> = {
+  pudding: around(pudding, 1.15, 1.25),
+  cube: around(cube, 0.8, 1.45),
+  ring: around(ring, 1.2, 1.05),
+  heart: around(heart, 1.2, 1.05),
+  star: around(star, 1.2, 1.05),
+  dome: around(dome, 1.15, 1.15),
+  bear: around(bear, 0.9, 1.5),
+  // Newer than the frozen code, which only has to cut them the same way.
+  bunny: NOW.bunny, duck: NOW.duck, octopus: NOW.octopus,
+};
