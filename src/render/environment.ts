@@ -8,7 +8,7 @@ import stoneFragment from "./shaders/stone.frag.glsl?raw";
 /** Unit vector from the table towards the key light. The window in the room is drawn around it. */
 export const TO_KEY = new THREE.Vector3(-0.56, 0.64, -0.6).normalize();
 
-function bakeCube(renderer: THREE.WebGLRenderer, size: number, fragment: string, uniforms: Uniforms): THREE.WebGLCubeRenderTarget {
+export function bakeCube(renderer: THREE.WebGLRenderer, size: number, fragment: string, uniforms: Uniforms): THREE.WebGLCubeRenderTarget {
   const cube = new THREE.WebGLCubeRenderTarget(size, {
     type: THREE.HalfFloatType,
     generateMipmaps: true,

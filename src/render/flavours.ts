@@ -109,7 +109,7 @@ const SOLID: readonly Flavour[] = [
   { id: "lime", name: "Lime", swatch: "#5fb81e", absorb: [0.74, 0.25, 2.4], scatter: [0.1, 0.17, 0.05], haze: 0.45, bubbles: 0.12, anisotropy: 0.55 },
   { id: "orange", name: "Orange", swatch: "#f57c0a", absorb: [0.09, 0.72, 3.4], scatter: [0.2, 0.09, 0.03], haze: 0.6, bubbles: 0.1, anisotropy: 0.5 },
   { id: "blueberry", name: "Blueberry", swatch: "#4b3ab8", absorb: [0.98, 1.9, 0.42], scatter: [0.07, 0.06, 0.18], haze: 0.5, bubbles: 0.1, anisotropy: 0.55 },
-  { id: "lychee", name: "Lychee milk", swatch: "#f4ece2", absorb: [0.09, 0.19, 0.36], scatter: [5.2, 5.1, 4.9], haze: 3, bubbles: 0.03, anisotropy: 0.35 },
+  { id: "lychee", name: "Lychee milk", swatch: "#f4ece2", absorb: [0.05, 0.24, 0.27], scatter: [4.2, 3.9, 4.0], haze: 3, bubbles: 0.03, anisotropy: 0.35 },
   { id: "cola", name: "Cola", swatch: "#5a230c", absorb: [0.55, 1.7, 3.8], scatter: [0.09, 0.05, 0.02], haze: 0.4, bubbles: 0.2, anisotropy: 0.6 },
   mixed(
     {
@@ -177,8 +177,11 @@ export const LIQUIDS: readonly Flavour[] = [
   { id: "raspberry", name: "Blue raspberry", swatch: "#1479e6", absorb: [4.6, 1.5, 0.16], scatter: [0.03, 0.3, 1.1], haze: 0, bubbles: 0, anisotropy: 0.6 },
 ];
 
+/** What must not be cut. No jelly at all, so only the sky knows how it looks. */
+export const HAZARD: Flavour = { id: "hazard", name: "Burr", swatch: "#ff4a1c", absorb: [9, 9, 9], scatter: [0, 0, 0], haze: 0, bubbles: 0, anisotropy: 0 };
+
 /** Everything that the shaders know by number. */
-export const MEDIA: readonly Flavour[] = [...FLAVOURS, ...LIQUIDS];
+export const MEDIA: readonly Flavour[] = [...FLAVOURS, HAZARD, ...LIQUIDS];
 export const PATTERNS: readonly Pattern[] = MEDIA.flatMap(({ pattern }) => pattern ?? []);
 
 export const juiceIndex = (flavour: Flavour): number => mediumIndex(MEDIA.find(({ id }) => id === flavour.juice) ?? flavour);

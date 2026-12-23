@@ -1,21 +1,19 @@
 import type { GameEvent, Spot } from "../game/contract";
 import type { MouldId } from "../core/types";
-import { createStage, type Stage } from "../render";
+import { createSky, type Sky } from "../render";
 import { JellyArena, prepareMoulds } from ".";
 import { EYE } from "./feel";
 
 export interface ArenaPage {
   readonly arena: JellyArena;
-  readonly stage: Stage;
+  readonly stage: Sky;
   /** Goes on by `real` seconds and draws. Returns what happened. */
   frame(real: number): readonly GameEvent[];
 }
 
 /** Puts an arena on a canvas and lets every pointer be a blade. The caller has the clock. */
 export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[]): ArenaPage {
-  const stage = createStage(canvas, { sky: true }), { camera } = stage;
-  camera.position.set(0, 0, EYE);
-  camera.lookAt(0, 0, 0);
+  const stage = createSky(canvas, EYE), { camera } = stage;
   const arena = new JellyArena(stage);
   prepareMoulds(moulds);
 

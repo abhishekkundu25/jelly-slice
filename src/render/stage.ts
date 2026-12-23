@@ -64,6 +64,8 @@ export interface Look {
   readonly clear?: boolean;
   /** What it was made in, which tells where the middle of a fruit is. */
   readonly mould?: MouldId;
+  /** Not to be cut. Only the sky shows it. */
+  readonly hazard?: boolean;
 }
 
 export interface Stage {

@@ -1,0 +1,19 @@
+in vec2 vAt;
+flat in int vKind;
+out vec4 outColor;
+uniform float uClock;
+uniform float uPulse;
+void main() {
+  float d = length(vAt), edge = 1.0 - smoothstep(0.55, 1.0, d), angle = atan(vAt.y, vAt.x);
+  vec3 light;
+  if (vKind == HAZARD) {
+    // A hard ring that runs outwards, unlike anything soft around it.
+    float ring = exp(-pow((d - mix(0.42, 0.98, uPulse)) * 26.0, 2.0)) * (1.0 - uPulse);
+    light = vec3(1.0, 0.09, 0.03) * (0.42 * exp(-5.5 * d * d) + 0.9 * ring);
+  } else {
+    float rays = pow(0.5 + 0.5 * sin(angle * 9.0 + uClock * 0.6), 3.0) + pow(0.5 + 0.5 * sin(angle * 14.0 - uClock * 0.43 + 1.0), 4.0);
+    vec3 tint = vKind == STAR ? 0.55 + 0.45 * cos(6.2832 * (angle / 6.2832 + uClock * 0.12) + vec3(0.0, 2.1, 4.2)) : vKind == GOLD ? vec3(1.0, 0.62, 0.16) : vec3(1.0, 0.25, 0.36);
+    light = tint * (0.50 * exp(-7.0 * d * d) + 0.28 * rays * exp(-3.6 * d));
+  }
+  outColor = vec4(light * edge, 0.0);
+}
