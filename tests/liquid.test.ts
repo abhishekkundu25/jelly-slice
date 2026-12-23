@@ -14,7 +14,7 @@ import { DEFAULT_GRAVITY } from "../src/physics/material.ts";
 import { FLAVOURS, LIQUIDS } from "../src/render/index.ts";
 
 const FRAME = 1 / 60;
-const MOULDS = Object.keys(CORES) as MouldId[];
+const MOULDS = (Object.keys(CORES) as MouldId[]).filter((id) => CORES[id].length > 0);
 const [flavour] = FLAVOURS, [liquid] = LIQUIDS;
 
 /** A filled jelly that has come to rest. */

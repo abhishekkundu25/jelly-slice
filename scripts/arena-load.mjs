@@ -16,7 +16,7 @@ const slow = +option("--slow", 1), port = +option("--port", 5301), ratio = +opti
 const [width, height] = option("--size", "1440x900").split("x").map(Number);
 const root = resolve(import.meta.dirname, ".."), folder = join(root, ".arena/build");
 
-if (!flag("--no-build")) await build({ root, logLevel: "error", build: { outDir: folder, emptyOutDir: true, minify: false } });
+if (!flag("--no-build")) await build({ root, logLevel: "error", build: { outDir: folder, emptyOutDir: true, minify: false, rolldownOptions: { input: join(root, "arena.html") } } });
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
 // With these two headers the clock is exact.
 const headers = { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };
@@ -98,7 +98,7 @@ const page = await browser.newPage({ viewport: { width, height }, deviceScaleFac
 page.on("pageerror", (error) => console.log("error:", error.stack));
 page.on("console", (message) => message.type() === "error" && console.log(message.text().slice(0, 1000)));
 if (slow > 1) await page.addInitScript(slowWorkers, slow);
-await page.goto(`http://localhost:${port}/?driven`);
+await page.goto(`http://localhost:${port}/arena.html`);
 await page.waitForFunction(() => window.page, null, { timeout: 60000 });
 const session = await page.context().newCDPSession(page);
 if (slow > 1) await session.send("Emulation.setCPUThrottlingRate", { rate: slow });

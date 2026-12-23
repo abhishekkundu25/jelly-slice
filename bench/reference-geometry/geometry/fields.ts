@@ -125,7 +125,7 @@ function around(field: Field, radius: number, height: number): MouldField {
   return { field, low: [-radius, -0.1, -radius], high: [radius, height + 0.1, radius] };
 }
 
-export const MOULD_FIELDS: Record<Exclude<MouldId, "wedge" | "wheel">, MouldField> = {
+export const MOULD_FIELDS: Record<Exclude<MouldId, "wedge" | "wheel" | "burr">, MouldField> = {
   pudding: around(pudding, 1.15, 1.25),
   cube: around(cube, 0.8, 1.45),
   ring: around(ring, 1.2, 1.05),

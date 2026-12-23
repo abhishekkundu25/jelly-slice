@@ -92,7 +92,7 @@ export interface CutResult {
   readonly welds: readonly WeldPair[];
 }
 
-export type MouldId = "pudding" | "cube" | "ring" | "heart" | "star" | "dome" | "bear" | "bunny" | "duck" | "octopus" | "wedge" | "wheel";
+export type MouldId = "pudding" | "cube" | "ring" | "heart" | "star" | "dome" | "bear" | "bunny" | "duck" | "octopus" | "wedge" | "wheel" | "burr";
 
 /** Dynamic state of one body. Arrays are owned and mutated by physics. */
 export interface BodyState {

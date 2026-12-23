@@ -67,6 +67,7 @@ const FRAMES: Record<MouldId, Frame> = {
   bunny: { radius: 0.62 },
   duck: { radius: 0.85 },
   octopus: { radius: 0.92 },
+  burr: { radius: 1.05 },
 };
 
 /** The space in which the patterns lie: that of the mould at rest, or for a fruit one in which its rind is at 1. */

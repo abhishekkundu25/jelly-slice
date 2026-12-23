@@ -96,6 +96,8 @@ export interface Level {
   readonly pace: number;
   /** No more particles than this. */
   readonly most: number;
+  /** The part of its thickness that a liquid has. All of it if this is absent. */
+  readonly thin?: number;
 }
 export const FINEST: Level = { scale: 1, pace: 1, most: MOST };
 /** The volume of a particle. */
@@ -207,8 +209,8 @@ export class Loose {
   }
 
   private tellKinds(): void {
-    const { scale, pace } = this.now;
-    this.thickness.set(this.kinds.flatMap(({ thick, tension }) => [(thick * pace) / scale ** 2, (tension * pace ** 2) / scale ** 3]));
+    const { scale, pace, thin = 1 } = this.now;
+    this.thickness.set(this.kinds.flatMap(({ thick, tension }) => [(thin * thick * pace) / scale ** 2, (tension * pace ** 2) / scale ** 3]));
   }
 
   /** Tells the compiled code where the particles are, if it does not share the lists. */

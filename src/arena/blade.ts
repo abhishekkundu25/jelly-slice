@@ -1,5 +1,5 @@
 import type { Spot } from "../game/contract";
-import { AHEAD, BLADE_FASTEST, BLADE_MEMORY, BLADE_SLOWEST, ENOUGH, NEAR_MISS, SOON, THINNEST } from "./feel";
+import { AHEAD, BLADE_FASTEST, BLADE_MEMORY, BLADE_SHARP, BLADE_SLOWEST, ENOUGH, NEAR_MISS, SOON, THINNEST } from "./feel";
 
 /** What the blade can meet, as it looks from the eye. */
 export interface Target {
@@ -11,6 +11,8 @@ export interface Target {
   readonly dy: number;
   /** No point of it is farther from the middle. */
   readonly reach: number;
+  /** Not to be cut, so that a near miss is none. */
+  readonly shy: boolean;
   /** Points spread over its surface as x and y, seen from the middle. */
   outline(): Float32Array;
 }
@@ -55,6 +57,8 @@ interface Step extends Spot {
 export class Blade {
   /** Metres in a real second. */
   speed = 0;
+  /** The most that it was lately. */
+  private sharp = 0;
   down = false;
   at: Spot = { x: 0, y: 0 };
   /** Its way that is not worked out yet, beginning with the last place that is. */
@@ -73,7 +77,7 @@ export class Blade {
     else this.fresh.push(at);
     this.lately.length = 0;
     this.traces.clear();
-    this.speed = this.made = 0;
+    this.speed = this.sharp = this.made = 0;
   }
 
   move(at: Spot): void {
@@ -145,6 +149,7 @@ export class Blade {
     while (i > 0 && time < BLADE_MEMORY) (time += lately[--i]!.time), (sum += lately[i]!.way);
     lately.splice(0, i);
     this.speed = time > 0 ? sum / Math.max(time, 1 / 120) : 0;
+    this.sharp = Math.max(this.speed, this.sharp * (1 - dt / BLADE_SHARP));
   }
 
   /** Follows the blade past one target. */
@@ -160,12 +165,14 @@ export class Blade {
     if (step < 1e-6) return null;
     const turned = (x: number, y: number) => x * dx + y * dy < TURNED * Math.hypot(x, y) * step;
     if (trace.made) {
-      if (!turned(trace.made.x, trace.made.y)) return null;
+      // The blade itself has to turn. That a piece flies back over it is no new cut.
+      const itself = Math.hypot(to.x - from.x, to.y - from.y) > 0.5 * step;
+      if (!itself || !turned(trace.made.x, trace.made.y)) return null;
       Object.assign(trace, { ...a, made: null });
     } else if (turned(a.x - trace.x, a.y - trace.y)) Object.assign(trace, a);
-    const speed = Math.min(BLADE_FASTEST, this.speed);
+    const speed = Math.min(BLADE_FASTEST, this.sharp);
     if (speed < BLADE_SLOWEST) return null;
-    const line = lineThrough(target, trace, b, trace.own ? -THINNEST : NEAR_MISS);
+    const line = lineThrough(target, trace, b, trace.own ? -THINNEST : target.shy ? 0 : NEAR_MISS);
     if (!line) return null;
     const { near, far, long } = line, wideAcross = far - near, share = (reach: number) => (Math.min(reach, far) - Math.max(0, near)) / wideAcross;
     if (share(long) < ENOUGH || (long < far && share(long + speed * AHEAD) < SOON)) return null;

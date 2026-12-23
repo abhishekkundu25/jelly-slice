@@ -23,7 +23,7 @@ export const SIZE = {
   widest: 1.2,
   /** How far across the radius of a mould is in metres of the arena, at size 1. */
   mould: {
-    pudding: 1.1, cube: 0.95, ring: 1.15, heart: 1.1, star: 1.15, dome: 1.1, bear: 1, bunny: 1.05, duck: 1.1, octopus: 1.15, wedge: 1.15, wheel: 1.1,
+    pudding: 1.1, cube: 0.95, ring: 1.15, heart: 1.1, star: 1.15, dome: 1.1, bear: 1, bunny: 1.05, duck: 1.1, octopus: 1.15, wedge: 1.15, wheel: 1.1, burr: 1.08,
   } satisfies Record<MouldId, number>,
 } as const;
 

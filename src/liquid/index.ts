@@ -46,6 +46,8 @@ const HEAVIEST = 1.4;
 const AT_ONCE = 800;
 /** In the sky the surface of a pocket is found with every so many of its points. */
 const SKIPS = 4;
+/** Liquid is never moved farther than this towards that on the other side. */
+const WIDEST_LEAP = 0.25;
 /** In the sky an opening gets at least this part of all particles, if need be those of liquid that is about to leave the picture. */
 const FAIR = 1 / 8;
 /** Seconds in which particles replace a level in the picture, and the other way round. */
@@ -679,11 +681,13 @@ export class Liquids {
     // Both halves of a jelly had the same liquid, which goes on as it was while they part.
     const drift = new THREE.Vector3();
     if (twin?.speed && one.speed) drift.copy(twin.speed).sub(one.speed).multiplyScalar(0.5);
+    const shift = this.sky && twin ? this.towards(one, twin) : null;
     for (let i = 0; i < count; i++) {
       toWorld(pose, found[3 * i]!, found[3 * i + 1]!, found[3 * i + 2]!, p);
       const speed = speedAt(p, one).add(drift);
       // The step that comes begins where the walls were, and moves the liquid as well.
       toWorld(last, found[3 * i]!, found[3 * i + 1]!, found[3 * i + 2]!, p);
+      if (shift) p.add(shift);
       this.release(kind, volume / count, p, speed);
     }
     this.spilt += count;
@@ -691,6 +695,15 @@ export class Liquids {
     pocket.volume = 0;
     Object.assign(one, { takes: false, still: false, due: 0, mix: 0, calm: 0, inside: new Inside(pocket, this.loose.level.scale) });
     return true;
+  }
+
+  /**
+   * Half the way from an opening to that on the other side of the cut. In the sky both sides part so fast that their liquid
+   * would never touch again. When both go so far, it meets in the middle and is drawn out between them.
+   */
+  private towards(one: Held, twin: Held): THREE.Vector3 | null {
+    const shared = one.pocket.openings.find(({ key }) => twin.pocket.openings.some((other) => other.key === key));
+    return shared ? toWorld(twin.pose, ...shared.middle).sub(toWorld(one.pose, ...shared.middle)).multiplyScalar(0.5).clampLength(0, WIDEST_LEAP) : null;
   }
 
   /** Finds the particles in each open pocket, and what of them the skin shows. */

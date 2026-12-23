@@ -6,10 +6,7 @@
 /** How far away the eye is from the plane in which the blade moves. Everything looks flatter from farther away. */
 export const EYE = 18;
 
-/** Downward acceleration. Less makes tosses slower and higher ones possible. */
-export const GRAVITY = 15;
-/** Near the top of its way a jelly weighs only this part, below this speed, so that it hangs there for a moment. */
-export const HANG = 0.5, HANG_BELOW = 4;
+// Gravity is `gravityOf` in src/game/tuning.ts, because the waves are written for it.
 
 /** Of jelly in the air: 0 is hardly set and 1 a firm gummy, and how soon a wobble ends, 0 to 1. */
 export const FIRMNESS = 0.2, DAMPING = 0.16;
@@ -18,6 +15,8 @@ export const STEP = 1 / 240;
 
 /** A toss begins stretched along its way: how fast the ends move apart, for each metre between them. */
 export const TOSS_STRETCH = 5;
+/** How many times firmer a hazard is, which does not wobble. */
+export const HARD = 40;
 /** How far the axis of a spin leans out of the direction to the eye, in radians. At 0 one only ever sees one side. */
 export const SPIN_LEAN = 0.95;
 /** Jellies fly in layers this far apart in depth, so that two that cross do not run into each other. */
@@ -29,8 +28,12 @@ export const BLADE_SLOWEST = 5;
 export const BLADE_FASTEST = 45;
 /** Real seconds over which its speed is taken. */
 export const BLADE_MEMORY = 0.05;
+/** It counts as sharp for so many real seconds after it was fast enough, also while it rests and a jelly flies over it. */
+export const BLADE_SHARP = 0.12;
 /** A blade that goes by this near still cuts. */
 export const NEAR_MISS = 0.16;
+/** A hazard is only this large for the blade. */
+export const HAZARD_SIZE = 0.75;
 /** Every cut takes at least this part of the width of a piece, or a cut at the rim would only shave it. */
 export const THINNEST = 0.2;
 /** The part of its way through a piece that the blade must have made, and that it must make in the next `AHEAD` real seconds as fast as it is. */
@@ -49,7 +52,14 @@ export const RIPPLE = 2.2, RIPPLE_DEPTH = 0.35;
 /** How much a cut lifts what is cut, so that it stays in the picture a little longer. */
 export const LIFT = 0.8;
 
-/** Without gravity: how soon everything slows down, how soon what falls does, and how the rim of the picture pushes it back. */
-export const FLOAT_DRAG = 1.1, FLOAT_RIM = 6;
+/** Liquid in the air is only so thick as on the table, or it would stay in the halves and not be drawn out between them. */
+export const THIN = 0.35;
+
+/** Without gravity: how soon everything stops and hangs, and how hard the rim of the picture pushes it back. */
+export const FLOAT_DRAG = 3.5, FLOAT_RIM = 60;
+/** How soon a toss gets to the place where it hangs: the part of the way that is left which it makes in a second. */
+export const FLOAT_HOME = 4;
+/** The part of its size with which a jelly may stand out of the picture then. */
+export const FLOAT_OUT = 0.35;
 /** When gravity comes back: a blow downwards, and how much heavier everything is for so long. */
 export const BANG = 5, BANG_WEIGHT = 1.6, BANG_TIME = 0.5;

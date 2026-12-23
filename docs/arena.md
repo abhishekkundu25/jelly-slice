@@ -18,4 +18,4 @@ export default (half) => ({
 });
 ```
 
-By hand: open the page with `?driven`, so that nothing happens by itself, and use `arena.do(...)`, `arena.stroke(...)` and `page.frame(1 / 60)` (in the development server only). Tests need no browser at all: `new JellyArena(scene)` takes anything with the four functions of `Scene`, see `tests/arena.test.ts`.
+By hand: open `/arena.html`, in which nothing happens by itself, and use `arena.do(...)`, `arena.stroke(...)` and `page.frame(1 / 60)`. Tests need no browser at all: `new JellyArena(scene)` takes anything with the four functions of `Scene`, see `tests/arena.test.ts`.

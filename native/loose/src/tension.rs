@@ -6,10 +6,12 @@ use crate::lane::{V, sqrt};
 use crate::world::*;
 
 pub const CELL: f32 = 1.7 * GAP;
-/// The grid goes around: a place outside it is on the other side.
+/// The grid goes around: a place outside it is on the other side. It is wider than any picture that liquid flies through.
+const WIDE: usize = 128;
 const N: usize = 64;
+const MASK_X: i32 = WIDE as i32 - 1;
 const MASK: i32 = N as i32 - 1;
-const ALL: usize = N * N * N;
+const ALL: usize = WIDE * N * N;
 /// Slopes of the filling that are only due to single particles do not count.
 const NOISE: f32 = 0.02 / CELL;
 
@@ -25,7 +27,7 @@ static mut GRID: Grid = unsafe { core::mem::zeroed() };
 
 #[inline(always)]
 fn at(x: i32, y: i32, z: i32) -> usize {
-    ((x & MASK) + ((y & MASK) << 6) + ((z & MASK) << 12)) as usize
+    ((x & MASK_X) + ((y & MASK) << 7) + ((z & MASK) << 13)) as usize
 }
 
 /// First node of a particle, and its weights along one axis with their slopes.
@@ -63,7 +65,7 @@ pub fn find(w: &mut World) {
     }
     let near = |n: usize, x: i32, y: i32, z: i32| {
         let n = n as i32;
-        at((n & MASK) + x, (n >> 6 & MASK) + y, (n >> 12) + z)
+        at((n & MASK_X) + x, (n >> 7 & MASK) + y, (n >> 13) + z)
     };
     for t in 0..count {
         let n = g.touched[t] as usize;

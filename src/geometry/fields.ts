@@ -183,6 +183,25 @@ const wedge: Field = (x, y, z) => {
 /** A round slice across a whole fruit. */
 const wheel: Field = (x, y, z) => smoothMax(Math.hypot(x, z) - 1.1, Math.abs(y - 0.29) - 0.29, 0.2);
 
+/** How many thorns the burr has, and how round, how long and how thick they are. */
+const THORNS = 26, BALL = 0.56, THORN = 0.52, FOOT = 0.2;
+/** Evenly spread directions. */
+const thorns = Array.from({ length: THORNS }, (_, i): readonly [number, number, number] => {
+  const y = 1 - (2 * i + 1) / THORNS, wide = Math.sqrt(1 - y * y), angle = i * Math.PI * (3 - Math.sqrt(5));
+  return [wide * Math.cos(angle), y, wide * Math.sin(angle)];
+});
+const BURR_MIDDLE = BALL + THORN;
+
+/** A ball full of thorns. */
+const burr: Field = (x, worldY, z) => {
+  const y = worldY - BURR_MIDDLE, r = Math.hypot(x, y, z);
+  let along = -Infinity;
+  for (const [a, b, c] of thorns) along = Math.max(along, a * x + b * y + c * z);
+  const aside = Math.sqrt(Math.max(0, r * r - along * along)), slim = FOOT / THORN;
+  const thorn = (aside - slim * (BALL + THORN - along)) / Math.hypot(1, slim);
+  return smoothMin(r - BALL, thorn, 0.08);
+};
+
 function around(field: Field, radius: number, height: number): MouldField {
   return { field, low: [-radius, -0.1, -radius], high: [radius, height + 0.1, radius] };
 }
@@ -200,4 +219,5 @@ export const MOULD_FIELDS: Record<MouldId, MouldField> = {
   octopus: around(octopus, 1.25, 1.5),
   wedge: around(wedge, 1.5, 0.68),
   wheel: around(wheel, 1.15, 0.58),
+  burr: around(burr, 1.15, 2 * BURR_MIDDLE),
 };
