@@ -72,6 +72,10 @@ export function createRules(keep?: Keep): Game {
   let tally: Tally, broken: readonly string[] = [], waves: Wave["name"][] = [];
   let hearts = HEARTS, mercy = 0, best = 0, praised = false;
   let charge = 0, starWaits = 0, feasts = 0;
+  /** Everything that is in the picture, also in pieces. */
+  const bodies = new Set<JellyId>();
+  /** After weightless: until when the sky may take to become empty, or null when it need not. */
+  let clearing: number | null = null;
   /** The last stroke that has ended. */
   let lifted = 0;
   let line: Line | null = null, clean = 0;
@@ -259,6 +263,7 @@ export function createRules(keep?: Keep): Game {
     commands.push({ kind: "gravity", on: true });
     events.push({ kind: "rush", phase: "end", seconds: 0 });
     readyAt = clock + RUSH.after;
+    clearing = clock + RUSH.patience;
   }
 
   function onLost(id: JellyId): void {
@@ -275,7 +280,9 @@ export function createRules(keep?: Keep): Game {
   }
 
   function hear(event: GameEvent): void {
+    if (event.kind === "lost") bodies.delete(event.id);
     if (event.kind === "tossed") {
+      bodies.add(event.id);
       const flyer = flyers.get(event.id);
       if (flyer) {
         flyer.tossed = true;
@@ -327,6 +334,12 @@ export function createRules(keep?: Keep): Game {
 
   function direct(): void {
     if (rush) return hang(rush);
+    if (clearing !== null) {
+      if (bodies.size > 0 && clock < clearing) return;
+      clearing = null;
+      // A jelly shows a moment after it was ordered, which is a part of the rest.
+      readyAt = Math.max(readyAt, clock + RUSH.rest * pace - WAVES.lead);
+    }
     if (clock < readyAt) return;
     if (teaching()) return teach();
     const now = heat(), flying = [...flyers.values()].filter(({ cuts }) => cuts === 0);
@@ -431,6 +444,8 @@ export function createRules(keep?: Keep): Game {
       dice = random(seed, 99);
       best = records.bestOf(mode, seed);
       flyers.clear();
+      bodies.clear();
+      clearing = null;
       [tally, broken, waves] = [empty(), [], []];
       [phase, clock, hearts, mercy, praised] = ["ready", 0, HEARTS, 0, false];
       [charge, starWaits, feasts] = [mode === "first" ? METER.first : METER.start, 0, 0];

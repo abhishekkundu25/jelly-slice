@@ -101,8 +101,11 @@ export const RUSH = {
   count: 4,
   /** The moment of silence at the start: how slow, for how long, and back to normal over how long. */
   hush: { pace: 0.3, over: 0.08, hold: 0.12, back: 0.45 },
-  /** Until the next wave, after gravity has come back. */
-  after: 1.1,
+  /** Until the next wave is ordered at the earliest, after gravity has come back. */
+  after: 0.8,
+  /** All of it falls out of the picture first. Then the sky stays empty for so many real seconds, but nobody waits longer than `patience` for the last piece. */
+  rest: 0.5,
+  patience: 2.4,
   /** Words from so many caught. */
   fullSky: 4,
 } as const;
@@ -120,7 +123,7 @@ export const STAR = {
 
 export const HEAT = {
   /** Waves until it is full. */
-  waves: 76,
+  waves: 56,
   /** What a wave adds in the round of a day, for everybody alike. */
   daily: 1.35,
   /** What it adds in other rounds: when a heart was lost in it, when not, and when more than half of it was cut in lines. */

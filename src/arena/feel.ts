@@ -40,8 +40,12 @@ export const THINNEST = 0.2;
 export const ENOUGH = 0.12, SOON = 0.5, AHEAD = 0.06;
 /** A piece that is smaller than this part of a whole jelly is not cut again. */
 export const SMALLEST = 0.03;
-/** No more pieces than this. When there are more, only large ones are cut. */
-export const MOST_PIECES = 40, LARGE = 0.2;
+/** When there are more pieces than this, the oldest go: on a phone that is held upright, and in a picture that is `WIDE` times as wide as high, or wider. */
+export const MOST_PIECES = [12, 18] as const, UPRIGHT = 0.46, WIDE = 1.6;
+/** But none goes in its first `FRESH` seconds. They shrink to nothing in `FADE` real seconds. */
+export const FRESH = 0.6, FADE = 0.2;
+/** With more bodies than this in the air only pieces larger than `LARGE` are cut, so that a storm of fresh ones has an end. */
+export const CROWD = 44, LARGE = 0.2;
 
 /** How fast the two sides of a cut part, and how much of the speed of the blade is added to that. */
 export const PART = 1.7, PART_BY_SPEED = 0.05;
@@ -59,6 +63,8 @@ export const THIN = 0.35;
 export const FLOAT_DRAG = 3.5, FLOAT_RIM = 60;
 /** How soon a toss gets to the place where it hangs: the part of the way that is left which it makes in a second. */
 export const FLOAT_HOME = 4;
+/** Pieces that hang drift back, this far behind the plane of the blade and so soon, so that whole jellies are in front of them. */
+export const FLOAT_BACK = -7, FLOAT_AWAY = 4;
 /** The part of its size with which a jelly may stand out of the picture then. */
 export const FLOAT_OUT = 0.35;
 /** When gravity comes back: a blow downwards, and how much heavier everything is for so long. */

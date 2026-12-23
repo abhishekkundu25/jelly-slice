@@ -10,7 +10,8 @@ import { random } from "../src/game/random.ts";
 import { playRound, type Report } from "../src/game/round.ts";
 
 type Who = SkillId | "scribbler";
-const HALVES = { phone: { x: 2.3, y: 5 }, computer: { x: 8.9, y: 5 } };
+/** As the real arena has them, see bench/rules-real.mjs. */
+const HALVES = { phone: { x: 4.05, y: 8.77 }, computer: { x: 7.18, y: 4.49 } };
 export type Picture = keyof typeof HALVES;
 const WHO: readonly Who[] = ["scribbler", "beginner", "average", "good", "greedy"];
 
