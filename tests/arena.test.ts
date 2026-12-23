@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
+import { SurfaceKind, type MouldId } from "../src/core/types.ts";
 import type { GameEvent, Spot, Toss } from "../src/game/contract.ts";
+import { CORES } from "../src/geometry/index.ts";
 import { JellyArena, type Scene } from "../src/arena/index.ts";
 import { EYE } from "../src/arena/feel.ts";
 import { Keeper } from "../src/liquid/keeper.ts";
@@ -547,4 +549,40 @@ describe("a long game", () => {
     }
     expect(most).toBeGreaterThan(0);
   }, 60_000);
+});
+
+describe("what comes later", () => {
+  /** How much the faces of a first cut across look at the eye after so many seconds: 1 straight at it, 0 from the side. */
+  function facing(flavour: string, seconds: number): number {
+    const arena = hanging({ mould: "cube", flavour, spin: 0 }), { x, y } = middleOf(arena);
+    arena.stroke("start", { x: x - 3, y });
+    arena.stroke("end", { x: x + 3, y });
+    play(arena, seconds);
+    let sum = 0, count = 0;
+    for (const { state: { shape }, surface: { normal } } of arena.pieces.values())
+      shape.surface.kind.forEach((kind, i) => {
+        if (kind !== SurfaceKind.Skin) (sum += normal[3 * i + 2]!), count++;
+      });
+    return sum / count;
+  }
+
+  test("halves whose colours only show in the cut turn it to the eye, and others fly as ever", () => {
+    expect(facing("candy", 0.45)).toBeGreaterThan(0.5);
+    expect(Math.abs(facing("lime", 0.45))).toBeLessThan(0.25);
+  });
+
+  test("each mould flies, comes apart and lets go of its liquid beside all others", () => {
+    const { arena, hear } = arenaWithWorker(), moulds = Object.keys(CORES) as MouldId[];
+    moulds.forEach((mould, i) => {
+      arena.do({ kind: "toss", toss: toss(i + 1, { mould, liquid: "honey", hazard: mould === "burr" }) });
+      for (let t = 0; t < 40; t++) arena.step(FRAME), hear();
+      const events: GameEvent[] = [], { state: { middle: [x, y, z] } } = [...arena.pieces.values()].find(({ jelly }) => jelly.toss.id === i + 1)!, near = EYE / (EYE - z);
+      arena.stroke("start", { x: x * near - 3, y: y * near });
+      arena.stroke("end", { x: x * near + 3, y: y * near });
+      for (let t = 0; t < 40; t++) events.push(...arena.step(FRAME)), hear();
+      const cut = events.find((event) => event.kind === "cut" && event.id === i + 1);
+      expect(cut, mould).toMatchObject({ liquid: CORES[mould].length ? "honey" : null });
+      for (const { surface } of arena.pieces.values()) expect(surface.position.every(Number.isFinite), mould).toBe(true);
+    });
+  });
 });
