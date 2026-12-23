@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>A field of jelly</title>
+  </head>
+  <body>
+    <canvas id="picture" aria-label="Hundreds of wobbling jellies on an endless stone table"></canvas>
+    <div id="panel" hidden>
+      <label for="count">Jellies</label>
+      <input id="count" type="range" min="0" max="1" step="any" />
+      <button id="auto" type="button" aria-pressed="true" title="As many as this machine carries at 60 frames per second">Auto</button>
+      <button id="drop" type="button">Drop again</button>
+    </div>
+    <p id="status" role="status">Making jelly…</p>
+    <script type="module" src="/src/field/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,97 @@
+/* The enamel of the main app, see src/ui/ui.css. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #cdbfae;
+  color: #1c3557;
+  font: 500 13px/1.3 "Avenir Next", Avenir, "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, sans-serif;
+}
+
+#picture {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  opacity: 0;
+  transition: opacity 600ms;
+}
+
+.is-ready #picture {
+  opacity: 1;
+}
+
+#panel:not([hidden]) {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px 5px 14px;
+  background: #fcfdfd;
+  border: 2px solid #1c3557;
+  border-radius: 16px;
+  box-shadow: 0 5px 12px -5px rgb(28 40 56 / 0.4);
+  white-space: nowrap;
+}
+
+#count {
+  width: min(180px, 30vw);
+  accent-color: #1c3557;
+}
+
+button {
+  height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #e6ecf2;
+}
+
+button[aria-pressed="true"] {
+  background: #1c3557;
+  color: #fcfdfd;
+}
+
+:focus-visible {
+  outline: 3px solid #1769d2;
+  outline-offset: 2px;
+}
+
+#status {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: calc(12px + env(safe-area-inset-top));
+  margin: 0;
+  padding: 0 16px;
+  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: rgb(28 53 87 / 0.8);
+  pointer-events: none;
+}
+
+/* Without a picture the line is all there is. */
+.is-stuck #status {
+  top: 50%;
+  max-width: 34em;
+  margin: auto;
+  transform: translateY(-50%);
+  font-size: 16px;
+  line-height: 1.5;
+}

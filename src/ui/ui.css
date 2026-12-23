@@ -1,0 +1,737 @@
+/* Enamelware: solid white, one dark-blue rim. Only the jelly and the time stone bring other colours. */
+.jl {
+  --px: clamp(1px, 0.55px + 0.03125vw, 1.35px);
+  --ink: #1c3557;
+  --enamel: #fcfdfd;
+  --hover: #e6ecf2;
+  --focus: #1769d2;
+  --emerald: #07754c;
+  --key: calc(44 * var(--px));
+  --edge: calc(16 * var(--px));
+  --top: max(var(--edge), env(safe-area-inset-top));
+  --right: max(var(--edge), env(safe-area-inset-right));
+  --bottom: max(var(--edge), env(safe-area-inset-bottom));
+  --left: max(var(--edge), env(safe-area-inset-left));
+  --spring: linear(0, 0.45 12%, 0.93 24%, 1.1 36%, 1.08 46%, 0.985 62%, 0.99 74%, 1.003 88%, 1);
+
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  color: var(--ink);
+  font: 500 calc(13 * var(--px)) / 1.2 "Avenir Next", Avenir, "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.jl *,
+.jl *::before,
+.jl *::after {
+  box-sizing: border-box;
+}
+
+.jl [hidden] {
+  display: none;
+}
+
+/* The trail of a swipe and the ring around a poke, over the scene and under the keys. */
+.jl-trail {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.jl-trail path:first-child {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.4);
+  stroke-width: 9;
+  stroke-linejoin: round;
+}
+
+.jl-trail path:last-child {
+  fill: #fff;
+  stroke: rgb(28 53 87 / 0.35);
+  stroke-width: 1;
+}
+
+.jl-tray {
+  position: absolute;
+  padding: calc(4 * var(--px));
+  background: var(--enamel);
+  border: calc(2 * var(--px)) solid var(--ink);
+  border-radius: calc(16 * var(--px));
+  box-shadow: 0 calc(5 * var(--px)) calc(12 * var(--px)) calc(-5 * var(--px)) rgb(28 40 56 / 0.4);
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.jl-key {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--key);
+  height: var(--key);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: calc(10.5 * var(--px));
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.jl-key input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.jl-key:focus-visible,
+.jl-key:has(:focus-visible) {
+  outline: calc(3 * var(--px)) solid var(--focus);
+  outline-offset: calc(1 * var(--px));
+  z-index: 2;
+}
+
+.jl-icon {
+  display: grid;
+}
+
+.jl-icon svg {
+  display: block;
+  width: calc(26 * var(--px));
+  height: calc(26 * var(--px));
+  overflow: visible;
+}
+
+.jl-key > .jl-icon,
+.jl-key > .jl-face,
+.jl-key > .jl-swatch {
+  transition: transform 420ms var(--spring);
+}
+
+.jl-key:active > :last-child,
+.jl-key.is-pressed > :last-child {
+  transform: translateY(6%) scale(1.07, 0.86);
+  transition: transform 70ms ease-out;
+}
+
+@media (hover: hover) {
+  .jl-key:hover:not(:has(:checked), [aria-pressed="true"], [aria-expanded="true"]) {
+    background: var(--hover);
+  }
+}
+
+.jl-key[aria-pressed="true"],
+.jl-key[aria-expanded="true"],
+.jl-moulds .jl-key:has(:checked) {
+  background: var(--ink);
+  color: var(--enamel);
+}
+
+/* Tools */
+
+.jl-tools {
+  --width: min(60 * var(--px), (100vw - 36px) / 6);
+  --height: calc(56 * var(--px));
+  left: 50%;
+  bottom: var(--bottom);
+  display: flex;
+  transform: translateX(-50%);
+}
+
+.jl-tools::before {
+  content: "";
+  position: absolute;
+  width: var(--width);
+  height: var(--height);
+  border-radius: calc(10.5 * var(--px));
+  background: var(--ink);
+  transform: translateX(calc(var(--at) * 100%));
+  transition: transform 420ms var(--spring), background 200ms;
+}
+
+.jl-tools:has([value="time"]:checked)::before {
+  background: var(--emerald);
+}
+
+.jl-tools .jl-key {
+  width: var(--width);
+  height: var(--height);
+  transition: color 120ms;
+}
+
+.jl-tools .jl-key:has(:checked) {
+  color: var(--enamel);
+}
+
+.jl-face {
+  display: grid;
+  justify-items: center;
+  gap: calc(3 * var(--px));
+}
+
+.jl-name {
+  font-size: calc(12 * var(--px));
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* The time stone: a cut emerald inside the arc of time that can still be turned back. */
+
+.jl-tools .jl-key:last-child svg {
+  width: calc(30 * var(--px));
+  height: calc(30 * var(--px));
+  margin: calc(-2 * var(--px));
+}
+
+.jl-past {
+  stroke: var(--emerald);
+}
+
+.jl-gem path {
+  fill: #0d9a63;
+}
+
+.jl-gem path:nth-child(2) {
+  fill: #3fce94;
+}
+
+.jl-gem path:nth-child(3) {
+  fill: var(--emerald);
+}
+
+:checked + .jl-face .jl-past {
+  stroke: #b4f5d8;
+}
+
+:checked + .jl-face .jl-gem path {
+  fill: #35c98d;
+  animation: jl-glint 700ms ease-out;
+}
+
+:checked + .jl-face .jl-gem path:nth-child(2) {
+  fill: #b4f5d8;
+  animation-delay: 90ms;
+}
+
+:checked + .jl-face .jl-gem path:nth-child(3) {
+  fill: #149c67;
+  animation-delay: 180ms;
+}
+
+@keyframes jl-glint {
+  30% {
+    fill: #fff;
+  }
+}
+
+/* Gadgets are switches: they stay on while tools come and go. */
+
+.jl-gadgets {
+  right: var(--right);
+  bottom: var(--bottom);
+  display: flex;
+}
+
+.jl-gadgets .jl-key {
+  width: calc(78 * var(--px));
+  height: calc(56 * var(--px));
+}
+
+.jl-gadgets .jl-key[aria-pressed="true"] {
+  background: none;
+  color: inherit;
+}
+
+.jl-switch {
+  display: block;
+  width: calc(50 * var(--px));
+  height: calc(30 * var(--px));
+  padding: calc(1.5 * var(--px));
+  border: calc(1.75 * var(--px)) solid var(--ink);
+  border-radius: calc(15 * var(--px));
+  background: var(--hover);
+  transition: background 160ms;
+}
+
+.jl-switch .jl-icon {
+  place-items: center;
+  width: calc(23.5 * var(--px));
+  height: calc(23.5 * var(--px));
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--enamel);
+  transition: transform 420ms var(--spring), background 160ms, color 160ms;
+}
+
+.jl-switch svg {
+  width: calc(16 * var(--px));
+  height: calc(16 * var(--px));
+}
+
+[aria-pressed="true"] .jl-switch {
+  background: var(--ink);
+}
+
+[aria-pressed="true"] .jl-switch .jl-icon {
+  background: var(--enamel);
+  color: var(--ink);
+  transform: translateX(calc(20 * var(--px)));
+}
+
+/* Hint */
+
+.jl-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--bottom) + 80 * var(--px));
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: calc(7 * var(--px)) calc(12 * var(--px));
+  border-radius: calc(9 * var(--px));
+  background: var(--enamel);
+  font-size: calc(14 * var(--px));
+  text-align: center;
+  opacity: 0;
+  transform: translate(-50%, calc(5 * var(--px)));
+  transition: opacity 180ms, transform 180ms;
+}
+
+.jl-hint.is-shown {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  transition: opacity 260ms, transform 420ms var(--spring);
+}
+
+/* Bar */
+
+.jl-bar {
+  top: var(--top);
+  right: var(--right);
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.jl-jelly-toggle {
+  display: none;
+}
+
+.jl-pieces {
+  padding: 0 calc(8 * var(--px)) 0 calc(10 * var(--px));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.jl-pieces b {
+  font-weight: 700;
+}
+
+/* Panels */
+
+.jl-picker {
+  top: 50%;
+  left: var(--left);
+  display: flex;
+  transform: translateY(-50%);
+}
+
+.jl-moulds,
+.jl-flavours,
+.jl-fillings {
+  display: grid;
+  align-content: start;
+}
+
+.jl-insides {
+  display: grid;
+  align-content: space-between;
+}
+
+.jl-flavours,
+.jl-fillings {
+  grid-template-columns: repeat(3, var(--key));
+}
+
+.jl-fillings {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.jl-pocket {
+  fill: var(--swatch);
+  stroke: var(--enamel);
+  stroke-width: 1.6;
+}
+
+.jl-fillings .jl-key:has(:checked) {
+  background: var(--ink);
+  color: var(--enamel);
+}
+
+.jl-fillings .jl-key:has(:checked) .jl-pocket {
+  stroke: var(--ink);
+}
+
+.jl-swatch {
+  width: calc(24 * var(--px));
+  height: calc(24 * var(--px));
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 calc(1 * var(--px)) rgb(28 53 87 / 0.6);
+}
+
+.jl-flavours .jl-key:has(:checked) .jl-swatch {
+  outline: calc(2.25 * var(--px)) solid var(--ink);
+  outline-offset: calc(2.5 * var(--px));
+}
+
+.jl-settings {
+  top: calc(var(--top) + 64 * var(--px));
+  right: var(--right);
+  width: calc(304 * var(--px));
+  padding: calc(6 * var(--px)) calc(14 * var(--px));
+  transform-origin: 80% 0;
+}
+
+.jl-settings:not(.is-open) {
+  visibility: hidden;
+  opacity: 0;
+  transform: scale(0.95);
+}
+
+.jl-settings,
+.jl-panel.is-open {
+  transition: transform 420ms var(--spring), opacity 120ms, visibility 120ms;
+}
+
+.jl-slider,
+.jl-row {
+  display: grid;
+  grid-template-columns: calc(68 * var(--px)) 1fr;
+  align-items: center;
+  height: var(--key);
+}
+
+.jl-quality {
+  display: flex;
+  justify-content: space-between;
+}
+
+.jl-quality .jl-key {
+  width: auto;
+  min-width: calc(44 * var(--px));
+  padding: 0 calc(8 * var(--px));
+}
+
+.jl-quality .jl-key:has(:checked) {
+  background: var(--ink);
+  color: var(--enamel);
+}
+
+.jl-slider input {
+  appearance: none;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.jl-slider input:focus-visible {
+  outline: calc(3 * var(--px)) solid var(--focus);
+  outline-offset: calc(-3 * var(--px));
+  border-radius: calc(10 * var(--px));
+}
+
+.jl-slider input::-webkit-slider-runnable-track {
+  height: calc(4 * var(--px));
+  border-radius: calc(2 * var(--px));
+  background: linear-gradient(to right, var(--ink) var(--fill), #8492a4 var(--fill));
+}
+
+.jl-slider input::-moz-range-track {
+  height: calc(4 * var(--px));
+  border-radius: calc(2 * var(--px));
+  background: linear-gradient(to right, var(--ink) var(--fill), #8492a4 var(--fill));
+}
+
+.jl-slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: calc(22 * var(--px));
+  height: calc(22 * var(--px));
+  margin-top: calc(-9 * var(--px));
+  border: calc(1.75 * var(--px)) solid var(--ink);
+  border-radius: 50%;
+  background: var(--flavour);
+  transition: transform 420ms var(--spring);
+}
+
+.jl-slider input::-moz-range-thumb {
+  width: calc(22 * var(--px));
+  height: calc(22 * var(--px));
+  border: calc(1.75 * var(--px)) solid var(--ink);
+  border-radius: 50%;
+  background: var(--flavour);
+  transition: transform 420ms var(--spring);
+}
+
+.jl-slider input:active::-webkit-slider-thumb {
+  transform: scale(1.18, 0.88);
+}
+
+.jl-slider input:active::-moz-range-thumb {
+  transform: scale(1.18, 0.88);
+}
+
+/* Names of icon-only controls. The empty alternative text keeps them from being read twice. */
+
+@media (hover: hover) {
+  .jl-bar .jl-key::after,
+  .jl-picker .jl-key::after {
+    content: attr(data-tip) / "";
+    position: absolute;
+    top: calc(100% + 9 * var(--px));
+    right: 0;
+    z-index: 3;
+    padding: calc(5 * var(--px)) calc(8 * var(--px));
+    border-radius: calc(7 * var(--px));
+    background: var(--ink);
+    color: var(--enamel);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 100ms;
+  }
+
+  .jl-picker .jl-key::after {
+    top: 50%;
+    right: auto;
+    left: calc(100% + 6 * var(--px));
+    transform: translateY(-50%);
+  }
+
+  .jl-moulds .jl-key::after {
+    left: calc(200% + 6 * var(--px));
+  }
+
+  .jl-key:hover::after,
+  .jl-key:focus-visible::after,
+  .jl-key:has(:focus-visible)::after {
+    opacity: 1;
+    transition-delay: 250ms;
+  }
+
+  .jl-key[aria-expanded="true"]::after {
+    display: none;
+  }
+}
+
+@media (max-width: 999px) {
+  .jl-gadgets {
+    flex-direction: column;
+  }
+}
+
+/* Phones: shape and flavour fold into the bar. */
+
+@media (max-width: 719px), (max-height: 499px) {
+  .jl {
+    --edge: 12px;
+  }
+
+  .jl-jelly-toggle {
+    display: grid;
+  }
+
+  .jl-jelly-toggle:not([aria-expanded="true"]) svg {
+    color: var(--flavour);
+    filter: drop-shadow(0.8px 0 var(--ink)) drop-shadow(-0.8px 0 var(--ink)) drop-shadow(0 0.8px var(--ink))
+      drop-shadow(0 -0.8px var(--ink));
+  }
+
+  .jl-picker {
+    display: grid;
+    gap: 4px;
+    transform-origin: 50% 0;
+  }
+
+  .jl-picker:not(.is-open) {
+    visibility: hidden;
+    opacity: 0;
+    transform: scale(0.95);
+    transition: transform 120ms, opacity 120ms, visibility 120ms;
+  }
+}
+
+@media (max-width: 719px) and (min-height: 500px) {
+  .jl-bar,
+  .jl-picker,
+  .jl-settings {
+    right: auto;
+    left: 50%;
+    translate: -50% 0;
+  }
+
+  .jl-picker {
+    top: calc(var(--top) + 60px);
+    transform: none;
+  }
+
+  .jl-insides {
+    gap: 4px;
+  }
+
+  .jl-moulds,
+  .jl-flavours,
+  .jl-fillings {
+    grid-template-columns: repeat(auto-fit, 44px);
+    justify-content: center;
+    width: min(352px, 100vw - 36px);
+  }
+
+  .jl-moulds {
+    grid-template-columns: repeat(6, 44px);
+  }
+
+  .jl-settings {
+    top: calc(var(--top) + 60px);
+    width: min(320px, 100vw - 24px);
+    transform-origin: 50% 0;
+  }
+
+  .jl-gadgets {
+    right: 50%;
+    bottom: calc(var(--bottom) + 76px);
+    flex-direction: row;
+    translate: 50% 0;
+  }
+
+  .jl-gadgets .jl-key {
+    height: 52px;
+  }
+
+  .jl-hint {
+    bottom: calc(var(--bottom) + 148px);
+  }
+}
+
+@media (max-width: 359px) {
+  .jl-bar {
+    gap: 0;
+  }
+
+  .jl-pieces {
+    padding: 0 2px 0 6px;
+  }
+
+  .jl-pieces span {
+    display: none;
+  }
+}
+
+/* A phone on its side has no height to spare, so both trays stand at the edges, under the thumbs. */
+
+@media (max-height: 499px) {
+  .jl-tools {
+    --height: clamp(44px, (100dvh - 44px - 2 * env(safe-area-inset-bottom)) / 6, 58px);
+    --width: 60px;
+    top: 50%;
+    right: var(--right);
+    bottom: auto;
+    left: auto;
+    flex-direction: column;
+    transform: translateY(-50%);
+  }
+
+  .jl-tools::before {
+    transform: translateY(calc(var(--at) * 100%));
+  }
+
+  .jl-bar {
+    top: 50%;
+    right: auto;
+    left: var(--left);
+    flex-direction: column;
+    transform: translateY(-50%);
+  }
+
+  .jl-pieces {
+    display: grid;
+    justify-items: center;
+    padding: 4px 0 2px;
+    font-size: 11px;
+  }
+
+  .jl-pieces b {
+    font-size: 15px;
+  }
+
+  .jl-picker,
+  .jl-settings {
+    top: 50%;
+    right: auto;
+    left: calc(var(--left) + 64px);
+    translate: 0 -50%;
+    transform: none;
+    transform-origin: 0 50%;
+  }
+
+  .jl-settings {
+    width: 236px;
+  }
+
+  .jl-row {
+    grid-template-columns: 1fr;
+    align-items: end;
+    height: 70px;
+  }
+
+  .jl-gadgets {
+    top: var(--top);
+    right: calc(var(--right) + 80px);
+    bottom: auto;
+    flex-direction: row;
+  }
+
+  .jl-moulds,
+  .jl-flavours {
+    grid-template-columns: repeat(5, 44px);
+  }
+
+  .jl-hint {
+    bottom: var(--bottom);
+    max-width: calc(100vw - 280px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jl *,
+  .jl *::before,
+  .jl *::after {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    animation: none !important;
+  }
+
+  .jl-key:active > :last-child,
+  .jl-key.is-pressed > :last-child,
+  .jl-slider input:active::-webkit-slider-thumb {
+    transform: none;
+  }
+
+  .jl-slider input:active::-moz-range-thumb {
+    transform: none;
+  }
+}

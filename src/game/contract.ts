@@ -1,0 +1,107 @@
+/**
+ * What the parts of the game know of each other. Rules decide, the arena does it with real jelly and tells what
+ * happened, and sound, picture and text only listen. Nobody else talks to anybody. Change it only together.
+ */
+import type { MouldId } from "../core/types";
+
+export type JellyId = number;
+export type LiquidId = "honey" | "cherry" | "raspberry";
+/** Metres of the arena: x to the right, y up, seen from the front, with 0 in the middle of the picture. */
+export interface Spot {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** A jelly that the rules want in the air. */
+export interface Toss {
+  readonly id: JellyId;
+  readonly mould: MouldId;
+  readonly flavour: string;
+  readonly liquid: LiquidId | null;
+  /** 1 is as large as in Jelly Lab. */
+  readonly size: number;
+  /** Where it enters, and where the top of its way is, so that rules need to know nothing of gravity. */
+  readonly from: Spot;
+  readonly peak: Spot;
+  /** Turns in a second. */
+  readonly spin: number;
+  /** Not to be cut. */
+  readonly hazard: boolean;
+  /** Seconds from now. The arena uses them to get ready. */
+  readonly delay: number;
+}
+
+/** What the rules tell the arena. */
+export type Command =
+  | { readonly kind: "toss"; readonly toss: Toss }
+  /** How fast time runs, reached in `over` seconds. */
+  | { readonly kind: "time"; readonly pace: number; readonly over: number }
+  | { readonly kind: "gravity"; readonly on: boolean }
+  /** Throws everything away, for a new round. */
+  | { readonly kind: "clear" };
+
+/** What happens, for everybody. Times are those of the simulation, in seconds. */
+export type GameEvent =
+  /** From the arena. */
+  | { readonly kind: "tossed"; readonly time: number; readonly id: JellyId; readonly at: Spot; readonly size: number }
+  | {
+      readonly kind: "cut";
+      readonly time: number;
+      /** The jelly that was tossed, also when it is a piece of it that was cut. */
+      readonly id: JellyId;
+      readonly stroke: number;
+      readonly at: Spot;
+      /** Of the blade, in metres in a second. */
+      readonly speed: number;
+      /** Shares of the whole jelly: that of the piece, and those of the two parts. */
+      readonly whole: number;
+      readonly parts: readonly [number, number];
+      /** How often that jelly has been cut, with this. */
+      readonly depth: number;
+      readonly liquid: LiquidId | null;
+      readonly flavour: string;
+      readonly hazard: boolean;
+    }
+  | { readonly kind: "gush"; readonly time: number; readonly at: Spot; readonly liquid: LiquidId; readonly strength: number }
+  /** It has left the picture for good. */
+  | { readonly kind: "lost"; readonly time: number; readonly id: JellyId; readonly wasCut: boolean; readonly hazard: boolean }
+  | { readonly kind: "splash"; readonly time: number; readonly at: Spot; readonly liquid: LiquidId | null; readonly strength: number }
+  | { readonly kind: "stroke"; readonly time: number; readonly stroke: number; readonly phase: "start" | "end"; readonly at: Spot }
+  /** Several times in a second, for a sound that follows the blade. */
+  | { readonly kind: "blade"; readonly time: number; readonly at: Spot; readonly speed: number }
+  /** From the rules. */
+  | { readonly kind: "round"; readonly phase: "ready" | "start" | "over"; readonly score: number; readonly best: number }
+  | { readonly kind: "score"; readonly score: number; readonly gain: number; readonly at: Spot; readonly word: string | null }
+  | { readonly kind: "combo"; readonly count: number; readonly at: Spot }
+  /** 0 to 1: how full the meter is that ends in a rush without gravity. */
+  | { readonly kind: "charge"; readonly level: number }
+  | { readonly kind: "rush"; readonly phase: "start" | "ending" | "end"; readonly seconds: number }
+  /** 0 to 1: how hard the game is now. Music and picture follow it. */
+  | { readonly kind: "heat"; readonly level: number }
+  | { readonly kind: "miss"; readonly left: number; readonly at: Spot }
+  | { readonly kind: "ouch"; readonly left: number; readonly at: Spot };
+
+/** The world with real jelly in it. */
+export interface Arena {
+  /** Half the width and height of the picture. It changes with the window. */
+  readonly half: Spot;
+  /** Seconds of the simulation. */
+  readonly time: number;
+  do(command: Command): void;
+  /** The blade goes from its last place to this one. */
+  stroke(phase: "start" | "move" | "end", at: Spot): void;
+  /** `dt` is real time. Returns what happened. */
+  step(dt: number): readonly GameEvent[];
+}
+
+/** Pure: no clock, no page, and only random numbers from its own seed. */
+export interface Rules {
+  start(mode: string, seed: number, half: Spot): void;
+  /** Gets everything that happened. Returns what is to be done, and what everybody should know. */
+  step(dt: number, events: readonly GameEvent[]): { readonly commands: readonly Command[]; readonly events: readonly GameEvent[] };
+}
+
+/** Sound, picture effects and text on the screen. */
+export interface Listener {
+  hear(events: readonly GameEvent[], dt: number): void;
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>Jelly Lab feel</title>
+    <style>
+      body { margin: 0; height: 100dvh; overflow: hidden; background: linear-gradient(#e9e8e5 0 38%, #d9d8d4 38%, #e4e3df); }
+      #blob {
+        position: absolute; left: 50%; top: 52%; width: min(46vw, 48vh); aspect-ratio: 1.25; translate: -50% -50%;
+        border-radius: 46% 46% 30% 30% / 70% 70% 26% 26%; opacity: 0.85;
+        box-shadow: inset 0 -30px 60px #0003, inset 18px 22px 30px #fff6, 0 24px 40px -14px #0005;
+      }
+      #sounds { position: absolute; right: 12px; bottom: 12px; font: 12px system-ui; display: grid; gap: 2px; z-index: 20; }
+      #log { position: absolute; left: 12px; bottom: 12px; font: 11px monospace; opacity: 0.6; white-space: pre; }
+    </style>
+  </head>
+  <body>
+    <div id="blob"></div>
+    <div id="log"></div>
+    <div id="ui"></div>
+    <script type="module" src="./feel.ts"></script>
+  </body>
+</html>
