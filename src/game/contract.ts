@@ -88,7 +88,10 @@ export type GameEvent =
   | { readonly kind: "combo"; readonly count: number; readonly at: Spot }
   /** 0 to 1: how full the meter is that ends in a rush without gravity. */
   | { readonly kind: "charge"; readonly level: number }
-  | { readonly kind: "rush"; readonly phase: "start" | "ending" | "end"; readonly seconds: number }
+  /** The star flies, and there are so many whole jellies now that it would catch. Each makes weightless longer. */
+  | { readonly kind: "hold"; readonly count: number; readonly at: Spot }
+  /** `cuts` is what was cut in it so far. */
+  | { readonly kind: "rush"; readonly phase: "start" | "ending" | "end"; readonly seconds: number; readonly cuts?: number }
   /** 0 to 1: how hard the game is now. Music and picture follow it. */
   | { readonly kind: "heat"; readonly level: number }
   /** A heart comes back. `left` is how many there are now. */
