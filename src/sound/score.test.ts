@@ -193,6 +193,7 @@ it("fits the five notes into 160 ms, cancels the meter and leaves the tears on c
   expect(hits.map(n => n[1])).toEqual(frames.map(f => f / 60));
   const line = notes().filter(n => n[6] === "run");
   expect(line).toHaveLength(5);
+  expect(line[4][2]).toBeGreaterThan(line[0][2] * 0.8);
   for (const [i, note] of line.entries()) {
     expect(note[1]).toBeCloseTo(i * 0.038, 6);
     if (i) expect(note[3]).toBeGreaterThan(line[i - 1][3]);

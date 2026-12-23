@@ -60,7 +60,7 @@ export const touch = {
   burrLead: 0.08, graze: 0.23, thin: 0.76, lift: 0.65, slow: 13, contactGap: 0.12,
   edge: 0.83, speedPitch: 0.29, heightPitch: 0.068, spread: 0.12, weightSpread: 0.18,
   speedGain: 0.25, centerGain: 0.21, depthGain: 0.14, depth: 3, bodyDelay: 0.002,
-  pileup: 0.087, gushGap: 0.07, splashGap: 0.105, splashSpeed: 1.75,
+  pileup: 0.087, noteDuck: 0.32, gushGap: 0.07, splashGap: 0.105, splashSpeed: 1.75,
 };
 
 export const liquid = {

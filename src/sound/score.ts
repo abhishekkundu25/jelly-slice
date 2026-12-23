@@ -81,7 +81,8 @@ export class Score {
     const kind = e.spills && e.liquid ? e.liquid : "plain";
     const speed = pace(e.speed);
     const size = clamp((this.flying.get(e.id)?.size ?? 1) * Math.cbrt(e.whole), touch.minSize, touch.maxSize);
-    const center = unit(2 * Math.min(...e.parts) / Math.max(0.001, e.whole));
+    const share = Math.min(e.parts[0], e.parts[1]) / Math.max(0.001, e.whole);
+    const center = unit(2 * share);
     const grazed = 1 - unit(center / (2 * touch.graze));
     const high = Math.tanh(e.nick.y / 2);
     const small = size ** touch.sizePitch * (1 + touch.lift * grazed);
@@ -97,12 +98,11 @@ export class Score {
     this.out.play(kind === "plain" ? "dry" : "body", time + touch.bodyDelay, level * body, weight, side, 3);
 
     if (penalty) return;
-    this.note(e, kind, time, side, grazed);
+    this.note(e, kind, time, side, grazed, share >= touch.clean);
     if (time - this.hurt > 0.27) this.out.duck(time, false);
   }
 
-  private note(e: Cut, kind: keyof typeof liquid, time: number, side: number, grazed: number) {
-    const centered = Math.min(...e.parts) >= e.whole * touch.clean;
+  private note(e: Cut, kind: keyof typeof liquid, time: number, side: number, grazed: number, centered: boolean) {
     const cleanRun = e.depth === 1 && this.clean && centered;
     const run = this.song.floating || cleanRun || e.stroke === this.stroke || e.time - this.last <= pulse.chain;
     this.streak = run && this.last !== -Infinity ? this.streak + 1 : 0;
@@ -125,7 +125,9 @@ export class Score {
     const blend = Math.max(0, n - 12) * Math.PI / 24;
     const floating = this.song.floating;
     const depth = 1 - touch.depthGain * (1 - unit(e.depth / touch.depth));
-    const gain = (floating ? mix.ring : mix.note) * depth * (1 - touch.thin * grazed) / this.crowd ** 0.32;
+    // The previous tears decay while the note waits. Let the top of a run come back up.
+    const overlap = 1 + (this.crowd - 1) * Math.exp((time - at) / touch.pileup);
+    const gain = (floating ? mix.ring : mix.note) * depth * (1 - touch.thin * grazed) / overlap ** touch.noteDuck;
     const voice = floating ? "ring" : "note";
     this.out.play(voice, at, gain * Math.cos(blend), pitch(n), side, 4, "run");
     if (blend) this.out.play(voice, at, gain * Math.sin(blend), pitch(n - 12), side, 4, "run");
