@@ -425,12 +425,18 @@ export class Liquids {
   /** Makes particles as large as they have to be here, while there are none. */
   protected adapt(thermostat: Thermostat, gravity: number): void {
     if (this.held.size === 0) return;
+    // In the sky the level is given.
+    if (this.sky) return this.readyMoulds();
     if (thermostat.tries && gravity > 0) this.rehearse(thermostat, gravity);
     const pockets = [...this.held.values()].map(({ pocket }) => pocket);
     const radius = Math.min(...pockets.flatMap(({ mould }) => CORES[mould].flatMap(({ radii }) => radii)));
     this.loose.refine(thermostat.choose(pockets.reduce((sum, { volume }) => sum + volume, 0), radius));
-    // So that the first cut need not wait for it.
-    for (const { mould } of pockets) this.loose.mould(mould);
+    this.readyMoulds();
+  }
+
+  /** So that the first cut need not wait for it. */
+  private readyMoulds(): void {
+    for (const { pocket: { mould } } of this.held.values()) this.loose.mould(mould);
   }
 
   /** One step of the hidden pour, while no liquid is loose. */
