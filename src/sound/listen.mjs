@@ -55,9 +55,10 @@ try {
         times.push(performance.now() - start);
       }
       if (pace) {
+        const slow = times.flatMap((t,i) => t >= 0.25 ? [[i, t.toFixed(3), frames[i].map(e => e.kind).join(" ")]] : []);
         times.sort((a, b) => a - b);
         return { fps: frames.length * 1000 / (performance.now() - started), mean: times.reduce((a, b) => a + b) / times.length,
-          p95: times[Math.floor(times.length * 0.95)], worst: times.at(-1) };
+          p95: times[Math.floor(times.length * 0.95)], worst: times.at(-1), slow };
       }
       if (loaded) await mixer.queued();
       const buffer = await ctx.startRendering();

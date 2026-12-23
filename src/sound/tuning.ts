@@ -5,18 +5,22 @@ import { random } from "./random";
 
 export const rate = 32000;
 export const mix = {
-  voices: 36, drive: 1.55, knee: 0.52, ceiling: 0.83, panWidth: 2.8,
+  voices: 36, drive: 1.88, knee: 0.52, ceiling: 0.83, panWidth: 2.8, panLimit: 0.84,
   room: 0.095, open: 0.39, feedback: 0.41, cutBass: 240, floor: 32,
-  duck: 0.84, hurt: 0.43, release: 0.105,
-  snap: 0.53, body: 0.34, note: 0.19, ring: 0.24,
-  breeze: 0.093, miss: 0.095, toss: 0.145, warn: 0.28, gush: 0.19, splash: 0.135,
+  duck: 0.84, hurt: 0.43, release: 0.105, attack: 0.008, hold: 0.032, hurtHold: 0.24,
+  echoTone: 3400, glide: 0.025, coast: 0.046, airFade: 0.034, airSpeed: 0.47,
+  floatSkin: 0.49, floatWeight: 0.24, floatWater: 0.46, floatToss: 0.65,
+  snap: 0.53, body: 0.34, note: 0.16, ring: 0.177,
+  breeze: 0.085, miss: 0.095, toss: 0.145, warn: 0.28, gush: 0.19, splash: 0.135,
   lift: 0.26, fall: 0.56, heart: 0.31, button: 0.18, chime: 0.21,
-  kick: 0.27, brush: 0.115, hat: 0.075, bass: 0.19, keys: 0.115, lead: 0.15, cloud: 0.115,
+  kick: 0.27, brush: 0.115, hat: 0.075, bass: 0.19, keys: 0.115, lead: 0.15, cloud: 0.093,
 };
 
 export const pulse = {
   bpm: 112, swing: 0.092, snap: 0.005, chain: 0.63, ahead: 0.075,
   scale: [0, 2, 4, 7, 9],
+  layers: { brush: 0.12, bass: 0.25, keys: 0.27, hat: 0.3, kick: 0.46, reply: 0.48, doubles: 0.68, fill: 0.75 },
+  rise: [7, 14], warning: [14, 9, 7],
   // Bass, then three upper voices. All pitches are semitones from E flat.
   chords: [
     [0, 4, 7, 14], [-3, 4, 7, 12], [5, 5, 9, 16], [7, 5, 9, 14],
@@ -33,11 +37,18 @@ export const pulse = {
   title: [7, 9, 14, 12], over: [7, 4, 2, 0], best: [7, 9, 14, 16, 19, 24],
 };
 
+export const touch = {
+  fast: 18, miss: 0.42, minSize: 0.16, maxSize: 1.65, sizePitch: -0.36,
+  edge: 0.83, speedPitch: 0.29, heightPitch: 0.068, spread: 0.12, weightSpread: 0.18,
+  speedGain: 0.25, centerGain: 0.21, depthGain: 0.14, depth: 3, bodyDelay: 0.002,
+  pileup: 0.087, gushGap: 0.07, splashGap: 0.105, splashSpeed: 1.75,
+};
+
 export const liquid = {
-  plain: { pitch: 1, wet: 0.22, bubbles: 5, stretch: 0.062, ring: 1.15 },
-  honey: { pitch: 0.69, wet: 0.32, bubbles: 8, stretch: 0.156, ring: 1.95 },
-  cherry: { pitch: 0.96, wet: 0.56, bubbles: 16, stretch: 0.109, ring: 1.65 },
-  raspberry: { pitch: 1.33, wet: 0.39, bubbles: 36, stretch: 0.096, ring: 1.05 },
+  plain: { start: -1, weight: 1, pitch: 1, wet: 0.22, bubbles: 5, stretch: 0.062, ring: 1.15 },
+  honey: { start: -2, weight: 0.83, pitch: 0.69, wet: 0.32, bubbles: 8, stretch: 0.156, ring: 1.95 },
+  cherry: { start: 0, weight: 1, pitch: 0.96, wet: 0.56, bubbles: 16, stretch: 0.109, ring: 1.65 },
+  raspberry: { start: 1, weight: 1, pitch: 1.33, wet: 0.39, bubbles: 36, stretch: 0.096, ring: 1.05 },
 };
 
 function noise(t: Tape, at: number, hz: number, to: number, attack: number, decay: number, gain: number, q = 1) {

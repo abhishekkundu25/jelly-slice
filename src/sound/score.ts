@@ -3,11 +3,11 @@ import type { GameEvent, Spot } from "../game/contract";
 import { unit, type Output } from "./mix";
 import { random } from "./random";
 import { pitch, Song } from "./song";
-import { liquid, mix, pulse } from "./tuning";
+import { liquid, mix, pulse, touch } from "./tuning";
 
 type Cut = Extract<GameEvent, { kind: "cut" }>;
-const pan = ({ x }: Spot) => 0.84 * Math.tanh(x / mix.panWidth);
-const pace = (speed: number) => unit(speed / 18);
+const pan = ({ x }: Spot) => mix.panLimit * Math.tanh(x / mix.panWidth);
+const pace = (speed: number) => unit(speed / touch.fast);
 
 export class Score {
   private readonly song: Song;
@@ -16,6 +16,7 @@ export class Score {
   private active = false;
   private best = 0;
   private streak = 0;
+  private first = 0;
   private last = -Infinity;
   private stroke = -1;
   private fast = 0;
@@ -63,26 +64,28 @@ export class Score {
       return;
     }
     const kind = e.liquid ?? "plain";
+    if (!this.streak) this.first = liquid[kind].start;
     const speed = pace(e.speed);
-    const size = clamp((this.sizes.get(e.id) ?? 1) * Math.cbrt(e.whole), 0.16, 1.65);
+    const size = clamp((this.sizes.get(e.id) ?? 1) * Math.cbrt(e.whole), touch.minSize, touch.maxSize);
     const center = unit(2 * Math.min(...e.parts) / Math.max(0.001, e.whole));
     const high = Math.tanh(e.at.y / 2);
-    const small = size ** -0.36;
-    const edge = (0.83 + 0.29 * speed + 0.068 * high + 0.12 * this.r()) * small ** 0.53;
-    const weight = small * (0.91 + this.r() * 0.18) * (kind === "honey" ? 0.83 : 1);
-    this.crowd = 1 + this.crowd * Math.exp((this.lastSnap - time) / 0.087);
+    const small = size ** touch.sizePitch;
+    const edge = (touch.edge + touch.speedPitch * speed + touch.heightPitch * high + touch.spread * this.r()) * small ** 0.53;
+    const weight = small * (1 + (this.r() - 0.5) * touch.weightSpread) * liquid[kind].weight;
+    this.crowd = 1 + this.crowd * Math.exp((this.lastSnap - time) / touch.pileup);
     this.lastSnap = time;
-    const level = (0.75 + 0.25 * speed) * (0.79 + 0.21 * center) / Math.sqrt(this.crowd);
+    const level = (1 - touch.speedGain * (1 - speed)) * (1 - touch.centerGain * (1 - center)) / Math.sqrt(this.crowd);
     const floating = this.song.floating;
-    this.out.play(kind, time, level * mix.snap * (floating ? 0.63 : 1), edge, side, 5);
-    this.out.play("body", time + 0.002, level * mix.body * (floating ? 0.31 : Math.sqrt(size)), weight, side, 3);
+    this.out.play(kind, time, level * mix.snap * (floating ? mix.floatSkin : 1), edge, side, 5);
+    this.out.play("body", time + touch.bodyDelay, level * mix.body * (floating ? mix.floatWeight : Math.sqrt(size)), weight, side, 3);
 
     // Fade a second octave in underneath long runs so that they can keep climbing.
-    const step = this.streak < 7 ? this.streak : 7 + (this.streak - 7) % 5;
+    const degree = this.first + this.streak;
+    const step = degree < 7 ? degree : 7 + (degree - 7) % 5;
     const n = pulse.scale[(step + 3) % 5] + 12 * (Math.floor((step + 3) / 5) - 1);
     const blend = Math.max(0, n - 12) * Math.PI / 24;
     const at = this.song.align(time);
-    const gain = (floating ? mix.ring : mix.note) * (0.84 + 0.14 * unit(e.depth / 3)) / this.crowd ** 0.32;
+    const gain = (floating ? mix.ring : mix.note) * (1 - touch.depthGain * (1 - unit(e.depth / touch.depth))) / this.crowd ** 0.32;
     const voice = floating ? "ring" : "note";
     this.out.play(voice, at, gain * Math.cos(blend), pitch(n), side, 4);
     if (blend) this.out.play(voice, at, gain * Math.sin(blend), pitch(n - 12), side, 4);
@@ -121,7 +124,7 @@ export class Score {
         case "tossed":
           this.sizes.set(e.id, e.size);
           if (e.hazard) out.play("warning", time, mix.warn, 1, pan(e.at), 5);
-          else out.play("toss", time, mix.toss, (0.96 + this.r() * 0.14) / Math.sqrt(Math.max(0.3, e.size)), pan(e.at), 1);
+          else out.play("toss", time, mix.toss * (song.floating ? mix.floatToss : 1), (0.96 + this.r() * 0.14) / Math.sqrt(Math.max(0.3, e.size)), pan(e.at), 1);
           break;
         case "lost":
           this.sizes.delete(e.id);
@@ -138,7 +141,7 @@ export class Score {
         case "stroke":
           if (e.phase === "end") {
             out.blade(time, 0, pan(e.at));
-            if (this.stroke !== e.stroke && this.fast > 0.42) {
+            if (this.stroke !== e.stroke && this.fast > touch.miss) {
               out.play("toss", time, mix.miss * this.fast, 1.68, pan(e.at), 0);
             }
           }
@@ -147,24 +150,24 @@ export class Score {
         case "gush":
         case "splash": {
           const gush = e.kind === "gush";
-          if (time - (gush ? this.pour : this.splash) < (gush ? 0.07 : 0.105) || e.strength <= 0) break;
+          if (time - (gush ? this.pour : this.splash) < (gush ? touch.gushGap : touch.splashGap) || e.strength <= 0) break;
           if (gush) this.pour = time;
           else this.splash = time;
           const speed = liquid[e.liquid ?? "plain"].pitch * (0.91 + 0.19 * this.r());
-          out.play("pour", time, (gush ? mix.gush : mix.splash) * Math.sqrt(unit(e.strength)),
-            speed * (gush ? 1 : 1.75), pan(e.at), 1);
+          const level = (gush ? mix.gush : mix.splash) * (song.floating ? mix.floatWater : 1);
+          out.play("pour", time, level * Math.sqrt(unit(e.strength)), speed * (gush ? 1 : touch.splashSpeed), pan(e.at), 1);
           break;
         }
         case "charge":
           if (e.level >= 0.78 && e.level < 1 && !this.charged) {
             this.charged = true;
-            this.phrase(time, [7, 14], 0.134, mix.chime * 0.52);
+            this.phrase(time, pulse.rise, 0.134, mix.chime * 0.52);
           }
           if (e.level < 0.4) this.charged = false;
           break;
         case "rush":
           if (e.phase === "ending") {
-            this.phrase(time, [14, 9, 7], Math.min(0.24, e.seconds / 3), mix.chime);
+            this.phrase(time, pulse.warning, Math.min(0.24, e.seconds / 3), mix.chime);
           } else {
             song.floating = e.phase === "start";
             out.float(time, song.floating);

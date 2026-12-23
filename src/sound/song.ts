@@ -65,24 +65,24 @@ export class Song {
       return;
     }
 
-    if (i === 0 || (i === 10 && heat > 0.27)) {
+    if (i === 0 || (i === 10 && heat > pulse.layers.keys)) {
       for (let j = 1; j <= 3; j++) {
         const pan = 0.38 * (j - 2) * sway;
         const n = chord[j] - (i ? 0 : 12);
         out.play("keys", time + j * 0.009, mix.keys * velocity * (i ? 0.56 : 1), pitch(n), pan, 1);
       }
     }
-    if (i === 0 || i === 6 || (heat > 0.25 && i === 10) || (this.fill && i === 14)) {
+    if (i === 0 || i === 6 || (heat > pulse.layers.bass && i === 10) || (this.fill && i === 14)) {
       const hop = i === 6 && r() < 0.55 ? 12 : i === 14 ? 7 : 0;
       out.play("bass", time + 0.012, mix.bass * velocity * (i ? 0.8 : 1), pitch(chord[0] + hop), 0, 2);
     }
-    if (i === 0 || i === 8 || (heat > 0.46 && i === 6) || (heat > 0.75 && this.fill && i === 13)) {
+    if (i === 0 || i === 8 || (heat > pulse.layers.kick && i === 6) || (heat > pulse.layers.fill && this.fill && i === 13)) {
       out.play("kick", time, mix.kick * (0.79 + 0.21 * heat) * (i % 4 ? 0.76 : 1), velocity, 0, 3);
     }
-    if (heat > 0.12 && (i === 4 || i === 12)) {
+    if (heat > pulse.layers.brush && (i === 4 || i === 12)) {
       out.play("brush", time + 0.01, mix.brush * velocity, velocity, 0.13, 1);
     }
-    if (heat > 0.3 && (i % 4 === 2 || (heat > 0.68 && (i % 2 === 0 || (this.fill && i >= 13))))) {
+    if (heat > pulse.layers.hat && (i % 4 === 2 || (heat > pulse.layers.doubles && (i % 2 === 0 || (this.fill && i >= 13))))) {
       out.play("hat", time + r() * 0.006, mix.hat * velocity * (i % 4 === 2 ? 1 : 0.46), velocity, -0.33 * sway, 0);
     }
     if (!this.rest) {
@@ -91,7 +91,7 @@ export class Song {
         out.play("lead", time + 0.005 * r(), mix.lead * velocity * (1 - 0.21 * heat), pitch(n), 0.19 * sway, 2);
       }
     }
-    if (heat > 0.48 && i % 4 === 3 && (this.rest || this.fill || r() < 0.38)) {
+    if (heat > pulse.layers.reply && i % 4 === 3 && (this.rest || this.fill || r() < 0.38)) {
       const n = chord[1 + (i + bar) % 3];
       out.play("keys", time, mix.keys * 0.63 * velocity, pitch(n + 12), -0.48 * sway, 1);
     }

@@ -62,7 +62,7 @@ function room(ctx: BaseAudioContext, sum: GainNode) {
   split.connect(left, 0);
   split.connect(right, 1);
   for (const [channel, from, to] of [[0, left, right], [1, right, left]] as const) {
-    const tone = new BiquadFilterNode(ctx, { frequency: 3400, Q: -3 });
+    const tone = new BiquadFilterNode(ctx, { frequency: mix.echoTone, Q: -3 });
     from.connect(tone);
     tone.connect(join, 0, channel);
     tone.connect(new GainNode(ctx, { gain: mix.feedback })).connect(to);
@@ -212,17 +212,17 @@ export class Mixer implements Output {
   }
 
   blade(time: number, speed: number, pan: number) {
-    ease(this.air.playbackRate, 0.47 + speed, time, 0.025);
+    ease(this.air.playbackRate, mix.airSpeed + speed, time, mix.glide);
     ease(this.airPan, pan, time);
     ease(this.airLevel, speed * mix.breeze, time);
-    this.airLevel.setTargetAtTime(0, time + 0.046, 0.034);
+    this.airLevel.setTargetAtTime(0, time + mix.coast, mix.airFade);
   }
 
   duck(time: number, hurt: boolean) {
     if (!hurt && time === this.ducked) return;
     this.ducked = time;
-    ease(this.bed.gain, hurt ? mix.hurt : mix.duck, time, 0.008);
-    this.bed.gain.setTargetAtTime(1, time + (hurt ? 0.24 : 0.032), mix.release);
+    ease(this.bed.gain, hurt ? mix.hurt : mix.duck, time, mix.attack);
+    this.bed.gain.setTargetAtTime(1, time + (hurt ? mix.hurtHold : mix.hold), mix.release);
   }
 
   float(time: number, on: boolean) {
