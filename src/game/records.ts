@@ -1,0 +1,81 @@
+/** What stays after a round. The page gives a place to keep it, such as the storage of the browser. */
+export interface Keep {
+  read(): string | null;
+  write(text: string): void;
+}
+
+/** What a round was, for its end and for the records. */
+export interface Tally {
+  score: number;
+  seconds: number;
+  /** Most jellies in one stroke. */
+  line: number;
+  /** Most cuts in one time without gravity, and how often there was one. */
+  sky: number;
+  rushes: number;
+  /** Most clean cuts in a row. */
+  clean: number;
+  cut: number;
+  waves: number;
+}
+
+export const RECORDS = ["score", "line", "sky", "clean"] as const;
+type Best = Record<(typeof RECORDS)[number], number>;
+interface Kept {
+  rounds: number;
+  best: Best;
+  /** Best scores of single days, by the seed of the day. Only the last ones. */
+  days: Record<string, number>;
+}
+
+const DAYS = 30;
+const none = (): Kept => ({ rounds: 0, best: { score: 0, line: 0, sky: 0, clean: 0 }, days: {} });
+const count = (value: unknown) => (typeof value === "number" && value > 0 && Number.isFinite(value) ? value : 0);
+
+/** Nobody can trust what a storage gives back, so anything odd in it counts as nothing. */
+function parse(text: string | null): Kept {
+  const kept = none();
+  try {
+    const found = JSON.parse(text ?? "{}") as Partial<Kept>;
+    kept.rounds = count(found.rounds);
+    for (const name of RECORDS) kept.best[name] = count(found.best?.[name]);
+    for (const [day, score] of Object.entries(found.days ?? {})) kept.days[day] = count(score);
+  } catch {
+    return none();
+  }
+  return kept;
+}
+
+export interface Records {
+  /** Rounds played to the end. With none, start with the mode "first". */
+  readonly rounds: number;
+  readonly best: Readonly<Best>;
+  bestOf(mode: string, seed: number): number;
+  /** Returns which records it broke. */
+  add(mode: string, seed: number, tally: Tally): readonly (keyof Best)[];
+}
+
+export function createRecords(keep?: Keep): Records {
+  const kept = parse(keep?.read() ?? null);
+  return {
+    get rounds() {
+      return kept.rounds;
+    },
+    get best() {
+      return kept.best;
+    },
+    bestOf: (mode, seed) => (mode === "daily" ? (kept.days[seed] ?? 0) : kept.best.score),
+    add(mode, seed, tally) {
+      const broken = RECORDS.filter((name) => tally[name] > kept.best[name]);
+      for (const name of broken) kept.best[name] = tally[name];
+      if (mode === "daily") kept.days[seed] = Math.max(kept.days[seed] ?? 0, tally.score);
+      for (const old of Object.keys(kept.days).sort((a, b) => Number(a) - Number(b)).slice(0, -DAYS)) delete kept.days[old];
+      kept.rounds++;
+      keep?.write(JSON.stringify(kept));
+      return broken;
+    },
+  };
+}
+
+/** The seed that everybody has on the same day of the calendar. */
+export const seedOfDay = (year: number, month: number, day: number): number => year * 10000 + month * 100 + day;

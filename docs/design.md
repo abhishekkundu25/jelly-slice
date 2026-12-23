@@ -16,8 +16,11 @@ Fun is the only hook. No fake timers, no begging, no lives to wait for, no ads, 
 - Jellies are tossed from below. Miss a whole one and a heart is gone, of three. Some things must not be cut: that costs a heart too, and one sees at a glance which they are.
 - A piece can be cut again. More cuts, more points, smaller pieces are worth more.
 - Two or more in one stroke is a combo. A cut through the middle ("clean") counts more.
-- Liquid that is set free fills a meter. When it is full, gravity goes off: **weightless**. For some seconds everything hangs in the air, the picture goes quiet and wide, liquid stretches between the pieces, and you cut as much as you can. Then gravity comes back with a bang and all of it falls. This is the heart of the game, and what no other has.
+- Liquid that is set free fills a meter. When it is full, a star flies up, and who cuts it switches gravity off: **weightless**. For some seconds everything hangs in the air, the picture goes quiet and wide, liquid stretches between the pieces, and you cut as much as you can. Then gravity comes back with a bang and all of it falls. This is the heart of the game, and what no other has.
+- When to cut the star is up to you. The more whole jellies are in the air at that moment, the longer it lasts.
 - It gets harder in waves, not in a straight line.
+
+[rules.md](rules.md) has all of it, with the reasons and the numbers.
 
 ## The look
 Dark and deep, so that jelly glows: night blue and violet, stars and mist far behind, with light from behind through the jelly. Never a flat background, never busy. The interface is small, round and friendly. Everything can be read on a phone held in one hand.

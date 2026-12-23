@@ -1,0 +1,450 @@
+import { CAST, dress, FILLING } from "./cast.ts";
+import type { Command, GameEvent, JellyId, LiquidId, Rules, Spot } from "./contract.ts";
+import { createDirector, heatAt, mix, paceAt, type Director, type Wave } from "./director.ts";
+import { fair } from "./fair.ts";
+import { at, fieldOf, pathOf, type Field, type Path } from "./field.ts";
+import { LESSONS } from "./lessons.ts";
+import { random, type Random } from "./random.ts";
+import { createRecords, type Keep, type Records, type Tally } from "./records.ts";
+import { BURRS, CLEAN, COMBO, HEARTS, HEAT, LATE, MERCY, METER, OVER, POINTS, RUSH, SIZE, STAR, WAVES, WORDS } from "./tuning.ts";
+
+type Cut = Extract<GameEvent, { kind: "cut" }>;
+
+/** A jelly or burr that was ordered and has not left yet. */
+interface Flyer {
+  readonly id: JellyId;
+  readonly wave: number;
+  readonly liquid: LiquidId | null;
+  path: Path;
+  tossed: boolean;
+  cuts: number;
+  /** Costs nothing when it falls. */
+  free: boolean;
+  /** About where it hangs, while weightless. */
+  hangs: Spot | null;
+}
+
+interface Line {
+  readonly stroke: number;
+  readonly hearts: number;
+  count: number;
+  at: Spot;
+  /** When it is over. */
+  until: number;
+}
+
+interface Rush {
+  readonly caught: number;
+  readonly until: number;
+  ending: boolean;
+  cuts: number;
+  page: number;
+}
+
+/** What the page may look at besides the events. */
+export interface Game extends Rules {
+  readonly records: Records;
+  readonly tally: Readonly<Tally>;
+  /** Records that the last round broke. */
+  readonly broken: readonly string[];
+  /** Names of the waves so far, for tuning. */
+  readonly waves: readonly Wave["name"][];
+}
+
+/** Longest that a jelly is waited for, should the arena never say that it is gone. */
+const FORGET = 9;
+
+const paysFor = (count: number): number => COMBO.pays[Math.min(count - 2, COMBO.pays.length - 1)]!;
+
+/** Modes: "main", "first" for somebody who never played, "daily" with the seed of the day. */
+export function createRules(keep?: Keep): Game {
+  const records = createRecords(keep);
+  let commands: Command[] = [], events: GameEvent[] = [];
+
+  let mode = "main", seed = 0, half: Spot = { x: 1, y: 1 }, field: Field = fieldOf(half);
+  let director: Director, dice: Random;
+  let phase: "idle" | "ready" | "play" | "over" = "idle";
+  /** Seconds of the simulation, as this side counts them. */
+  let clock = 0;
+  let pace = 1, goal = 1, change = 0;
+  let nextId = 1;
+  let tally: Tally, broken: readonly string[] = [], waves: Wave["name"][] = [];
+  let hearts = HEARTS, mercy = 0, best = 0, praised = false;
+  let charge = 0, starWaits = 0, feasts = 0;
+  let line: Line | null = null, clean = 0;
+  let rush: Rush | null = null, wakes = Infinity;
+  let progress = 0, waveIndex = 0, waveId = 0, readyAt = 0;
+  /** Written, but not in the air yet. */
+  let next: Wave | null = null, feast: Wave | null = null;
+  /** Of the wave that flies now. */
+  let hurt = false, lined = 0, size = 0;
+  let lesson = 0, repeats = 0, dropped = false;
+  const flyers = new Map<JellyId, Flyer>();
+
+  const metres = (spot: Spot): Spot => ({ x: spot.x * field.metres, y: spot.y * field.metres });
+  const isWhole = (flyer: Flyer) => flyer.cuts === 0 && flyer.path.kind !== "burr";
+  const wholes = () => [...flyers.values()].filter(isWhole);
+  const teaching = () => mode === "first" && lesson < LESSONS.length;
+  const heat = () => heatAt(progress);
+
+  function setPace(to: number, over: number): void {
+    commands.push({ kind: "time", pace: to, over });
+    goal = to;
+    change = Math.abs(to - pace) / Math.max(over, 1e-6);
+  }
+
+  function win(gain: number, spot: Spot, word: string | null): void {
+    tally.score += gain;
+    if (!praised && best > 0 && tally.score > best && !word) {
+      praised = true;
+      word = WORDS.best;
+    }
+    events.push({ kind: "score", score: tally.score, gain, at: spot, word });
+  }
+
+  function setCharge(to: number): void {
+    to = Math.min(1, to);
+    if (to === charge) return;
+    charge = to;
+    events.push({ kind: "charge", level: charge });
+  }
+
+  /** Says how many jellies a stroke went through, once no more can come. */
+  function closeLine(): void {
+    if (!line) return;
+    const { count, at: spot, hearts: pair } = line;
+    line = null;
+    if (count < 2) return;
+    tally.line = Math.max(tally.line, count);
+    if (pair >= 2) {
+      if (hearts < HEARTS) giveHeart(spot);
+      win(paysFor(count) + (hearts < HEARTS ? 0 : POINTS.sweethearts), spot, WORDS.sweethearts);
+      return;
+    }
+    win(paysFor(count), spot, count < 3 ? null : WORDS.lines[Math.min(count - 3, WORDS.lines.length - 1)]!);
+  }
+
+  function giveHeart(spot: Spot): void {
+    hearts++;
+    events.push({ kind: "heart", left: hearts, at: spot });
+  }
+
+  function loseHeart(kind: "miss" | "ouch", spot: Spot): void {
+    if (clock < mercy) return;
+    mercy = clock + MERCY;
+    hurt = true;
+    hearts = teaching() ? Math.max(1, hearts - 1) : hearts - 1;
+    events.push({ kind, left: hearts, at: spot });
+    readyAt = Math.max(readyAt, clock + WAVES.hurt);
+    if (hearts > 0) return;
+    closeLine();
+    phase = "over";
+    broken = records.add(mode, seed, tally);
+    setPace(OVER.pace, OVER.over);
+    events.push({ kind: "round", phase: "over", score: tally.score, best: Math.max(best, tally.score) });
+  }
+
+  function onCut(cut: Cut): void {
+    const flyer = flyers.get(cut.id);
+    if (!flyer) return;
+    const { path: { kind } } = flyer;
+    if (kind === "burr") {
+      flyers.delete(cut.id);
+      if (clock < flyer.path.enter + BURRS.asleep) return;
+      line = null;
+      clean = 0;
+      if (rush) {
+        events.push({ kind: "ouch", left: hearts, at: cut.at });
+        endRush(false);
+      } else loseHeart("ouch", cut.at);
+      return;
+    }
+    const first = flyer.cuts === 0;
+    flyer.cuts++;
+    if (flyer.cuts > POINTS.cuts) return;
+
+    let gain: number, word: string | null = null;
+    if (first) {
+      tally.cut++;
+      gain = kind === "small" ? POINTS.small : kind === "gold" ? POINTS.gold : POINTS.whole;
+      if (kind === "gold") word = WORDS.gold;
+      gain += onFirst(cut, flyer);
+      const { enter, rise } = flyer.path;
+      if (!rush && !flyer.free && !CAST[kind].gift && clock > enter + rise && cut.at.y < LATE.below * field.metres) {
+        gain += LATE.bonus;
+        word ??= WORDS.late;
+      }
+      if (clean > 0 && clean % CLEAN.word === 0) word ??= WORDS.butter;
+    } else {
+      gain = POINTS.piece[Math.min(flyer.cuts - 2, POINTS.piece.length - 1)]!;
+      if (kind === "octopus") gain *= POINTS.octopus;
+      if (kind === "giant") gain *= POINTS.giant;
+      if (kind === "giant" && flyer.cuts === POINTS.carved) {
+        gain += POINTS.carvedBonus;
+        word = WORDS.carved;
+      }
+    }
+    if (rush) {
+      rush.cuts++;
+      gain = (first ? gain : 0) + Math.min(rush.cuts, RUSH.longest);
+    }
+    win(gain, cut.at, word);
+    if (kind === "star" && first) startRush(cut.at);
+  }
+
+  /** What only the first cut through a jelly does. Returns points for a clean one. */
+  function onFirst(cut: Cut, flyer: Flyer): number {
+    const { kind } = flyer.path;
+    if (line?.stroke !== cut.stroke) closeLine();
+    line = { stroke: cut.stroke, hearts: (line?.hearts ?? 0) + (kind === "heart" ? 1 : 0), count: (line?.count ?? 0) + 1, at: cut.at, until: clock + COMBO.gap };
+    if (line.count > 1) {
+      if (flyer.wave === waveId) lined += line.count === 2 ? 2 : 1;
+      events.push({ kind: "combo", count: line.count, at: cut.at });
+    }
+    const isClean = Math.min(...cut.parts) >= CLEAN.share * cut.whole;
+    clean = isClean ? clean + 1 : 0;
+    tally.clean = Math.max(tally.clean, clean);
+    if (flyer.liquid) {
+      const gain = (isClean ? METER.clean : METER.rough) * (flyer.liquid === "honey" ? METER.honey : 1);
+      setCharge(charge + gain * (rush ? METER.hanging : 1));
+    }
+    return CLEAN.bonus * Math.min(clean, CLEAN.most);
+  }
+
+  function startRush(spot: Spot): void {
+    const caught = wholes().filter(({ tossed, path }) => tossed && !CAST[path.kind].gift);
+    const seconds = RUSH.seconds + RUSH.caught * Math.min(caught.length, RUSH.mostCaught);
+    // What hangs there is safe.
+    for (const flyer of flyers.values()) {
+      flyer.free = true;
+      if (!flyer.tossed) continue;
+      // It drifts on a little.
+      const here = at(flyer.path, clock), there = at(flyer.path, clock + 0.05);
+      flyer.hangs = { x: here.x + 6 * (there.x - here.x), y: here.y + 6 * (there.y - here.y) };
+    }
+    rush = { caught: caught.length, until: clock + seconds, ending: false, cuts: 0, page: 0 };
+    tally.rushes++;
+    // It is all spent, and what comes now counts for the next one.
+    charge = 0;
+    events.push({ kind: "charge", level: 0 }, { kind: "rush", phase: "start", seconds });
+    commands.push({ kind: "gravity", on: false });
+    setPace(RUSH.hush.pace, RUSH.hush.over);
+    wakes = clock + RUSH.hush.hold;
+    if (caught.length > 1) win(paysFor(caught.length), spot, caught.length < RUSH.fullSky ? null : WORDS.fullSky);
+  }
+
+  function endRush(whole: boolean): void {
+    if (!rush) return;
+    closeLine();
+    const { cuts } = rush, middle: Spot = { x: 0, y: 0 };
+    rush = null;
+    tally.sky = Math.max(tally.sky, cuts);
+    for (const flyer of flyers.values()) flyer.free = true;
+    if (whole && cuts >= RUSH.clearCuts && !wholes().length) {
+      const full = hearts === HEARTS;
+      if (!full) giveHeart(middle);
+      win(full ? RUSH.clearBonus : 0, middle, WORDS.clearSky);
+    }
+    setPace(paceAt(progress), RUSH.hush.over);
+    wakes = Infinity;
+    commands.push({ kind: "gravity", on: true });
+    events.push({ kind: "rush", phase: "end", seconds: 0 });
+    readyAt = clock + RUSH.after;
+  }
+
+  function onLost(id: JellyId): void {
+    const flyer = flyers.get(id);
+    if (!flyer) return;
+    if (flyer.cuts > 0) return;
+    flyers.delete(id);
+    const { path } = flyer;
+    if (path.kind === "star") starWaits = STAR.again;
+    if (path.kind === "burr" || CAST[path.kind].gift) return;
+    dropped = true;
+    if (flyer.free) return;
+    loseHeart("miss", metres({ x: at(path, clock).x, y: -1 }));
+  }
+
+  function hear(event: GameEvent): void {
+    if (event.kind === "tossed") {
+      const flyer = flyers.get(event.id);
+      if (flyer) {
+        flyer.tossed = true;
+        flyer.path = { ...flyer.path, enter: clock };
+      }
+    } else if (event.kind === "cut") onCut(event);
+    else if (event.kind === "lost") onLost(event.id);
+    // The arena may cut a little later than the blade went, so the line waits a moment for it.
+    else if (event.kind === "stroke" && event.phase === "end" && line?.stroke === event.stroke) line.until = Math.min(line.until, clock + 0.06);
+  }
+
+  /** The paths of a wave whose first jelly enters `lead` from now. */
+  function plan(wave: Wave): Path[] {
+    const paths = wave.slots.map((slot) => pathOf(field, slot));
+    const shift = clock + WAVES.lead - Math.min(...paths.map(({ enter }) => enter));
+    return paths.map((path) => ({ ...path, enter: path.enter + shift }));
+  }
+
+  function toss(wave: Wave, paths: readonly Path[]): void {
+    waves.push(wave.name);
+    waveId++;
+    size = 0;
+    wave.slots.forEach(({ kind, filled }, i) => {
+      const path = paths[i]!, id = nextId++, { size: _, spin } = CAST[kind];
+      const { mould, flavour } = dress(kind, dice);
+      const liquid = CAST[kind].liquid ?? (filled ? FILLING : null);
+      if (kind !== "burr") size++;
+      flyers.set(id, { id, wave: waveId, liquid, path, tossed: false, cuts: 0, free: teaching() && kind !== "burr", hangs: null });
+      commands.push({
+        kind: "toss",
+        toss: {
+          id, mould, flavour, liquid, hazard: kind === "burr", size: (path.radius * field.metres) / SIZE.mould[mould],
+          from: metres(path.from), peak: metres(path.peak), spin: spin * dice.sign() * dice.between(0.6, 1.2), delay: Math.max(0, path.enter - clock),
+        },
+      });
+    });
+  }
+
+  /** What the last wave was adds to the heat. */
+  function settle(): void {
+    if (!waveId || mode === "daily") return;
+    if (hurt) progress += HEAT.hurt;
+    else progress += lined * 2 > size ? HEAT.lines + HEAT.early * (1 - heat()) : HEAT.fine;
+    hurt = false;
+    lined = 0;
+  }
+
+  function direct(): void {
+    if (rush) return hang(rush);
+    if (clock < readyAt) return;
+    if (teaching()) return teach();
+    const now = heat(), flying = [...flyers.values()].filter(({ cuts }) => cuts === 0);
+    if (flying.filter(isWhole).length > WAVES.overlap.filter((from) => now >= from).length) return;
+    const star = charge >= 1 && starWaits <= 0 && !flying.some(({ path }) => path.kind === "star");
+    const wave = star ? (feast ??= director.feast(feasts, now)) : (next ??= director.wave(waveIndex, now, paceAt(progress)));
+    if (flying.length + wave.slots.length > WAVES.mostWhole) return;
+    const paths = plan(wave);
+    // What still flies and what comes must be playable together.
+    if (flying.length && !fair([...flying.map(({ path }) => path), ...paths], paceAt(progress), clock)) {
+      readyAt = clock + 0.1;
+      return;
+    }
+    settle();
+    toss(wave, paths);
+    tally.waves++;
+    if (star) {
+      feasts++;
+      feast = null;
+    } else {
+      waveIndex++;
+      // The round of a day gets hotter by the number of the wave alone, and is the same for everybody.
+      if (mode === "daily") progress = HEAT.daily * waveIndex;
+      starWaits--;
+      next = null;
+    }
+    const rests = waveIndex % HEAT.swell.length === 0 ? WAVES.rest * (1 - 0.5 * now) : 0;
+    readyAt = Math.max(...paths.map(({ enter }) => enter)) + mix(WAVES.gap, now) + rests;
+    if (Math.abs(paceAt(progress) - goal) > 0.01) setPace(paceAt(progress), 0.5);
+    events.push({ kind: "heat", level: heat() });
+  }
+
+  function teach(): void {
+    if (flyers.size && [...flyers.values()].some(({ cuts }) => cuts === 0)) return;
+    if (waveId) {
+      if (dropped && repeats < LESSONS[lesson]!.again) repeats++;
+      else {
+        lesson++;
+        repeats = 0;
+      }
+      if (lesson === LESSONS.length) return;
+    }
+    dropped = false;
+    const wave: Wave = { name: "lesson", slots: LESSONS[lesson]!.slots };
+    const paths = plan(wave);
+    toss(wave, paths);
+    readyAt = Math.max(...paths.map(({ enter }) => enter)) + 0.5;
+  }
+
+  /** While nothing falls. */
+  function hang(now: Rush): void {
+    const left = now.until - clock;
+    if (left <= 0) return endRush(true);
+    const there = wholes();
+    if (now.ending) return;
+    if (left < RUSH.ending) {
+      now.ending = true;
+      events.push({ kind: "rush", phase: "ending", seconds: left });
+    } else if (left < RUSH.ending + 0.8 || there.length > 1) return;
+    const taken = [...flyers.values()].filter(({ cuts }) => cuts === 0).map(({ path, hangs }) => hangs ?? path.peak);
+    const wave = director.sky(tally.rushes - 1, now.page++, taken, now.ending ? RUSH.finale : RUSH.count);
+    if (wave.slots.length) toss(wave, wave.slots.map((slot) => ({ ...pathOf(field, slot), enter: clock + 0.05 + slot.moment })));
+  }
+
+  function advance(dt: number): void {
+    const before = pace;
+    pace = pace < goal ? Math.min(goal, pace + change * dt) : Math.max(goal, pace - change * dt);
+    clock += (dt * (before + pace)) / 2;
+    if (phase !== "over") tally.seconds += dt;
+    if (clock >= wakes) {
+      wakes = Infinity;
+      setPace(1, RUSH.hush.back);
+    }
+  }
+
+  function open(): void {
+    commands.push({ kind: "clear" }, { kind: "gravity", on: true });
+    pace = paceAt(0);
+    setPace(pace, 0);
+    events.push({ kind: "round", phase: "ready", score: 0, best }, { kind: "round", phase: "start", score: 0, best }, { kind: "charge", level: charge }, { kind: "heat", level: 0 });
+    phase = "play";
+  }
+
+  const empty = (): Tally => ({ score: 0, seconds: 0, line: 0, sky: 0, rushes: 0, clean: 0, cut: 0, waves: 0 });
+  tally = empty();
+
+  return {
+    records,
+    get tally() {
+      return tally;
+    },
+    get broken() {
+      return broken;
+    },
+    get waves() {
+      return waves;
+    },
+    start(newMode, newSeed, newHalf) {
+      [mode, seed, half] = [newMode, newSeed, newHalf];
+      field = fieldOf(half);
+      director = createDirector(seed, field);
+      dice = random(seed, 99);
+      best = records.bestOf(mode, seed);
+      flyers.clear();
+      [tally, broken, waves] = [empty(), [], []];
+      [phase, clock, hearts, mercy, praised] = ["ready", 0, HEARTS, 0, false];
+      [charge, starWaits, feasts] = [mode === "first" ? METER.first : METER.start, 0, 0];
+      [line, clean, rush, wakes] = [null, 0, null, Infinity];
+      [progress, waveIndex, waveId, next, feast] = [0, 0, 0, null, null];
+      [hurt, lined, size, lesson, repeats, dropped] = [false, 0, 0, 0, 0, false];
+      readyAt = 0;
+    },
+    step(dt, heard) {
+      [commands, events] = [[], []];
+      if (phase === "idle") return { commands, events };
+      if (phase === "ready") open();
+      else {
+        advance(dt);
+        // One after the other: the round can end in the middle of them.
+        for (const event of heard) if (phase === "play") hear(event);
+      }
+      if (phase === "play") {
+        if (line && clock >= line.until) closeLine();
+        for (const [id, { path, cuts, free }] of flyers) {
+          if (clock > path.enter + FORGET + (free ? 2 * RUSH.seconds : 0) || (cuts > 0 && clock > path.enter + FORGET)) flyers.delete(id);
+        }
+        direct();
+      }
+      return { commands, events };
+    },
+  };
+}
