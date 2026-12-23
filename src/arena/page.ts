@@ -24,6 +24,7 @@ export interface ArenaPage {
 export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[]): ArenaPage {
   const stage = createSky(canvas, EYE, SAMPLES), { camera } = stage;
   const arena = new JellyArena(stage), show = new Show(stage);
+  show.still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const made = prepareMoulds(moulds);
 
   const fit = (): void => {

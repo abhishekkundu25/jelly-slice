@@ -2,6 +2,8 @@
 
 /** Width of the trail at rest and at full speed, and what a long combo adds. */
 export const BLADE = { slow: 0.085, fast: 0.150, combo: 0.050, fastest: 45 } as const;
+/** On a picture that is held upright a metre is small, and a finger covers more of it. */
+export const UPRIGHT = 1.5;
 /** How soon the trail gets hot, and cold again. */
 export const HEATING = 14, COOLING = 3.5;
 /** Jellies in one stroke at which the trail is white hot. */

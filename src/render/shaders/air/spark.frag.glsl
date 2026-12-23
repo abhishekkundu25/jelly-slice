@@ -18,7 +18,7 @@ void main() {
     float core = smoothstep(0.16 * lens + 0.02, 0.05 * lens, y) * smoothstep(0.0, 0.2, lens), glow = exp(-y * 5.0 / max(lens, 0.05)) * lens * (1.0 - smoothstep(0.7, 1.0, y));
     c = vec4(mix(vColor, vec3(1.0), 0.8) * core + vColor * 0.75 * glow, 0.8 * core);
   } else if (vKind == 2) {
-    float thick = mix(0.10, 0.012, t), ring = exp(-pow((d - 0.93 + thick) / thick, 2.0));
+    float thick = mix(0.07, 0.008, t), ring = exp(-pow((d - 0.93 + thick) / thick, 2.0));
     c = vec4(vColor * ring * pow(1.0 - t, 1.6), 0.0);
   } else if (vKind == 3) {
     float light = exp(-9.0 * vAt.y * vAt.y) * (1.0 - vAt.x * vAt.x);

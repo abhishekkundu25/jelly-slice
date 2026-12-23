@@ -40,8 +40,9 @@ export class Show implements Listener {
   /** Points of the trail to be drawn. */
   private drawn = 0;
   private breath = 0;
-  /** Where the last cut was. */
+  /** Where the last cut was, and where those of this stroke were. */
   private last: Spot = { x: 0, y: 0 };
+  private spots: Spot[] = [];
 
   constructor(private readonly sky: Sky) {}
 
@@ -51,6 +52,7 @@ export class Show implements Listener {
     if (phase === "start") {
       trail.start(at);
       this.line = 0;
+      this.spots = [];
     } else {
       trail.move(at);
       if (phase === "end") trail.end();
@@ -77,7 +79,10 @@ export class Show implements Listener {
         return this.cut(event);
       case "combo":
         this.line = Math.max(this.line, event.count);
-        if (event.count >= 3) this.great(event.at, Math.min(1, 0.45 + 0.15 * event.count));
+        if (event.count >= 3) {
+          this.thread(event.count === 3 ? 3 : 2);
+          this.great(event.at, Math.min(1, 0.45 + 0.15 * event.count));
+        }
         return;
       case "gush": {
         const color = colorOf(event.liquid, "");
@@ -129,6 +134,7 @@ export class Show implements Listener {
     const { lights, mood } = this.sky, color = colorOf(liquid, flavour), { x: ux, y: uy } = this.way(), much = Math.sqrt(clamp(whole));
     const long = 0.55 + 0.85 * much, isClean = depth === 1 && Math.min(...parts) >= 0.41 * whole;
     this.last = at;
+    if (depth === 1) this.spots.push(at);
     lights.add({ kind: Spark.Flash, x: at.x - ux * long, y: at.y - uy * long, dx: 2 * ux * long, dy: 2 * uy * long, size: 0.16 + 0.10 * much, life: feel.FLASH, color });
     const many = Math.round(feel.BEADS.least + (feel.BEADS.most - feel.BEADS.least) * much);
     for (let i = 0; i < many; i++) {
@@ -164,9 +170,19 @@ export class Show implements Listener {
   private great(at: Spot, much: number): void {
     const { lights } = this.sky, color: Rgb = [1, 0.86, 0.6];
     this.push(feel.PUSH.great * much);
-    lights.add({ kind: Spark.Ring, ...at, size: 1.6 + 2.6 * much, life: 0.6 + 0.5 * much, color, power: 0.55 * much });
+    lights.add({ kind: Spark.Ring, ...at, size: 1.6 + 2.6 * much, life: 0.6 + 0.5 * much, color, power: 0.34 * much });
     this.glints(at, color, Math.round(14 * much), 7);
     this.breathe(at, 3 + 2.4 * much, color, 0.3 * much);
+  }
+
+  /** A golden thread through the last jellies of a line, which stays a little longer than the blade. */
+  private thread(many: number): void {
+    const spots = this.spots.slice(-many), color: Rgb = [1, 0.74, 0.3];
+    for (let i = 1; i < spots.length; i++) {
+      const a = spots[i - 1]!, b = spots[i]!, dx = b.x - a.x, dy = b.y - a.y;
+      this.sky.lights.add({ kind: Spark.Flash, x: a.x - 0.12 * dx, y: a.y - 0.12 * dy, dx: 1.24 * dx, dy: 1.24 * dy, size: 0.24, life: 0.75, color });
+    }
+    for (const spot of spots) this.glints(spot, color, 7, 4);
   }
 
   private glints(at: Spot, color: Rgb, many: number, fast: number): void {
@@ -208,7 +224,7 @@ export class Show implements Listener {
   }
 
   private go(dt: number): void {
-    const { trail, sky: { mood, lights }, still } = this;
+    const { trail, sky: { mood, lights, half }, still } = this;
     this.clock += dt;
     mood.clock = this.clock;
 
@@ -216,7 +232,7 @@ export class Show implements Listener {
     const hot = Math.max(0.55 * fast, clamp(this.line / feel.HOTTEST)) * (trail.down ? 1 : 0.8);
     this.bladeHeat += (hot - this.bladeHeat) * (1 - fade(hot > this.bladeHeat ? feel.HEATING : feel.COOLING, dt));
     lights.heat = this.bladeHeat;
-    lights.width = feel.BLADE.slow + (feel.BLADE.fast - feel.BLADE.slow) * fast + feel.BLADE.combo * clamp(this.line / feel.HOTTEST);
+    lights.width = (feel.BLADE.slow + (feel.BLADE.fast - feel.BLADE.slow) * fast + feel.BLADE.combo * clamp(this.line / feel.HOTTEST)) * (half.y > half.x ? feel.UPRIGHT : 1);
     lights.setTrail(trail.points, count);
 
     const [blade, flash] = mood.lamps, { tip } = trail;

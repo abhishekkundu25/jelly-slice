@@ -4,6 +4,7 @@ import { SurfaceKind, type BodyShape, type DeformedSurface } from "../core/types
 import { bakeCube } from "./environment";
 import { Cores, MOST_CORES } from "./cores";
 import { HAZARD, LIQUIDS, MEDIA, mediumIndex } from "./flavours";
+import { lookThrough } from "./eye";
 import { Herd } from "./herd";
 import { grainOf, intoGrain, mediumUniforms } from "./media";
 import { clear, floatTarget, screenMesh, ScreenPass, screenShader, shader, type Uniforms } from "./passes";
@@ -257,19 +258,14 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     develop.uniforms.uAspect!.value = camera.aspect;
   }
 
-  /** The eye moves behind a window that stands still: the plane of the blade. So nothing slips away under a finger. */
   function placeEye(): void {
     const far = eye - mood.push, { x, y } = mood.eye, { uForward, uRayX, uRayY, uViewProjection, uFocusZ } = shared;
-    camera.position.set(x, y, far);
-    camera.updateMatrixWorld();
-    const { near, far: end, projectionMatrix } = camera, scale = near / far;
-    projectionMatrix.makePerspective((-half.x - x) * scale, (half.x - x) * scale, (half.y - y) * scale, (-half.y - y) * scale, near, end);
-    camera.projectionMatrixInverse.copy(projectionMatrix).invert();
+    lookThrough(half, camera, x, y, far);
     uForward.value.set(-x / far, -y / far, -1);
     uRayX.value.set(half.x / far, 0, 0);
     uRayY.value.set(0, half.y / far, 0);
     uFocusZ.value = far;
-    uViewProjection.value.multiplyMatrices(projectionMatrix, camera.matrixWorldInverse);
+    uViewProjection.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   }
 
   function peel(target: THREE.WebGLRenderTarget, previous: THREE.WebGLRenderTarget | null, material: THREE.Material, empty: number): void {

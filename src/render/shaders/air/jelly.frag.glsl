@@ -110,9 +110,9 @@ Lit litAt(vec3 normal, vec3 point, vec3 dir, float len, float anisotropy, float 
   float phase = mix(phaseHg(dot(dir, uToKey), anisotropy), 1.0 / (4.0 * PI), 0.35);
   lit.key = phase * mix(0.16, 1.0, smoothstep(-0.9, 0.8, facing)) * (1.0 + 0.5 * milk);
   lit.deep = min(len, 1.3) * mix(0.95, 0.12, smoothstep(-0.8, 0.75, facing));
-  // Milk is only as dull as its shade is grey, so its shade is lilac and rose, and it catches more light than its depth lets in.
+  // Milk is only as dull as its shade is grey, so its shade is rose, and it catches more light than its depth lets in.
   lit.sky = mix(vec3(0.075, 0.035, 0.17), vec3(0.20, 0.23, 0.36), smoothstep(-0.9, 0.8, normal.y));
-  lit.sky += milk * (0.45 * lit.sky + vec3(0.12, 0.05, 0.06)) + 0.6 * aura;
+  lit.sky = mix(lit.sky, 1.5 * luminance(lit.sky) * vec3(1.1, 1.0, 0.98) + mix(vec3(0.26, 0.11, 0.17), vec3(0.34, 0.31, 0.30), smoothstep(-0.7, 0.6, normal.y)), milk) + 0.6 * aura;
   lit.lamps = lampsAt(point + dir * 0.4 * len);
   return lit;
 }
@@ -186,7 +186,7 @@ vec4 seedOn(int pattern, vec3 from, vec3 to, float pixel, out float cover) {
   vec3 inv = 1.0 / max(abs(d), 1e-4), side = (stepDir * (cell - a) + stepDir * 0.5 + 0.5) * inv;
   vec3 radii = vec3(size.x, size.y * 0.7, size.y) / cellSize;
   // The flesh hides what lies deeper.
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < (uFine ? 7 : 4); i++) {
     if (hash13(cell * 1.3 + 5.0) < grain.w) {
       vec3 middle = cell + radii.x + (1.0 - 2.0 * radii.x) * hash33(cell + 29.0);
       float out2 = length(middle.xz);
@@ -366,9 +366,9 @@ void main() {
 
       vec3 inward = refract(view, normal, 1.0 / IOR);
       Hit hit = traceInside(point, inward, straight, min(straight * 1.8 + 0.5, 3.6));
-      float jitter = 0.35 + 0.3 * interleavedNoise(gl_FragCoord.xy);
       Medium medium = Medium(uAbsorb[flavour] * strength, uScatter[flavour]);
-      Lit lit = litAt(normal, point, inward, hit.way, uTexture[flavour].z, smoothstep(1.0, 4.0, medium.scatter.g), aura);
+      float milk = smoothstep(1.0, 4.0, medium.scatter.g), jitter = 0.5 + mix(0.3, 0.06, milk) * (interleavedNoise(gl_FragCoord.xy) - 0.5);
+      Lit lit = litAt(normal, point, inward, hit.way, uTexture[flavour].z, milk, aura);
       // Thin jelly still reads as coloured, so the first bit of the way counts for more.
       float skin = 0.45 * (1.0 - exp(-22.0 * hit.way));
       vec3 extinction = medium.absorb + 0.6 * medium.scatter, scattered, through, endRest = hit.rest + run;
@@ -379,12 +379,12 @@ void main() {
       if (core >= 0) pocket = meetCore(core, frontRest.xyz, endRest, hit.way);
       if (varied || pocket.met) {
         Dye depth, outside = dyeAt(flavour, frontRest.xyz, 0.02);
-        scattered = scatterThrough(hit.way, frontRest.xyz, endRest, flavour, core >= 0 ? LIQUID(core) : 0, pocket, strength, lit, uFine ? 6 : 4, jitter, depth);
+        scattered = scatterThrough(hit.way, frontRest.xyz, endRest, flavour, core >= 0 ? LIQUID(core) : 0, pocket, strength, lit, uFine ? 4 : 3, jitter, depth);
         through = exp(-(depth.absorb + 0.6 * depth.scatter) - (outside.absorb * strength + 0.6 * outside.scatter) * skin);
         medium = Medium(depth.absorb / hit.way, depth.scatter / hit.way);
         extinction = pocket.met ? outside.absorb + 0.6 * outside.scatter : medium.absorb + 0.6 * medium.scatter;
       } else {
-        scattered = scatterAlong(hit.way, medium, lit, uFine ? 4 : 3, jitter);
+        scattered = scatterAlong(hit.way, medium, lit, uFine ? 3 : 2, jitter);
         through = exp(-extinction * (hit.way + skin));
       }
 

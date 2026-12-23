@@ -45,9 +45,9 @@ vec3 skyAt(vec2 uv) {
   // The hotter the round, the more the world below smoulders.
   float over = aboveWorld((uv * 2.0 - 1.0) * uHalf), hot = uHeat * (1.0 - uCalm), side = 0.45 + 0.55 * exp(-2.2 * pow(uv.x - 0.40, 2.0) / 0.12);
   vec3 air = mix(vec3(0.055, 0.105, 0.42), vec3(0.42, 0.055, 0.16), hot);
-  float sky = max(over, 0.0);
-  color *= smoothstep(-0.004, 0.004, over);
-  color += side * step(0.0, over) * air * (0.34 * exp(-sky * 7.0) * (0.55 + 0.9 * near.r) + 1.5 * (1.0 + 3.0 * uBang) * exp(-sky * 70.0));
-  color += (1.0 - step(0.0, over)) * (air * side * (0.9 * exp(over * 60.0) + 0.05 * exp(over * 9.0) * (0.3 + threads)) + vec3(0.0010, 0.0012, 0.004));
+  float sky = max(over, 0.0), out2 = smoothstep(-0.005, 0.005, over);
+  color *= out2;
+  color += side * out2 * air * (0.34 * exp(-sky * 7.0) * (0.55 + 0.9 * near.r) + 1.5 * (1.0 + 3.0 * uBang) * exp(-sky * 70.0));
+  color += (1.0 - out2) * (air * side * (0.9 * exp(min(over, 0.0) * 60.0) + 0.05 * exp(min(over, 0.0) * 9.0) * (0.3 + threads)) + vec3(0.0010, 0.0012, 0.004));
   return color;
 }
