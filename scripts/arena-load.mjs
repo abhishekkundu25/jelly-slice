@@ -84,7 +84,7 @@ function play({ whole, pieces, cuts, seconds, solid }) {
       const script = performance.now() - start;
       made = events.filter(({ kind }) => kind === "cut").length;
       cutsMade = Math.max(cutsMade + made, cuts * (time - 0.5));
-      (time > WARM ? frames : early).push({ start, script, gap: now - last, made, whole: wholes.length, pieces: all.length - wholes.length, drops: arena.liquids.latest?.report.count ?? 0, solving: (arena.liquids.latest?.report.solving ?? 0) + (arena.liquids.latest?.report.drawing ?? 0) });
+      (time > WARM ? frames : early).push({ start, script, gap: now - last, made, whole: wholes.length, pieces: all.length - wholes.length, late: 1000 * (arena.liquids.clock - arena.liquids.meshMoment.clock), drops: arena.liquids.latest?.report.count ?? 0, solving: (arena.liquids.latest?.report.solving ?? 0) + (arena.liquids.latest?.report.drawing ?? 0) });
       last = now;
       if (time > WARM + seconds) done([mark, frames, early]);
       else requestAnimationFrame(tick);
@@ -122,7 +122,7 @@ const quantile = (list, q) => [...list].sort((a, b) => a - b)[Math.min(list.leng
 const mean = (list) => list.reduce((sum, a) => sum + a, 0) / Math.max(1, list.length), of = (name) => frames.map((frame) => frame[name]);
 const row = (list) => ({ mean: +mean(list).toFixed(2), p95: +quantile(list, 0.95).toFixed(2), worst: +Math.max(...list).toFixed(2) });
 const cutting = frames.filter(({ made }) => made > 0);
-console.table({ "script, all frames": row(of("script")), "script, frames with a cut": row(cutting.map(({ script }) => script)), "between frames": row(of("gap")), "liquid, on its thread": row(of("solving")) });
+console.table({ "script, all frames": row(of("script")), "script, frames with a cut": row(cutting.map(({ script }) => script)), "between frames": row(of("gap")), "liquid, on its thread": row(of("solving")), "liquid, older than the jelly": row(of("late")) });
 console.log(`the first three seconds: worst scripts ${early.map(({ script }) => script).sort((a, b) => b - a).slice(0, 6).map((a) => a.toFixed(1)).join(" ")}, ${early.filter(({ gap }) => gap > 20).length} late`);
 console.log(`slow ${slow}: ${mean(of("whole")).toFixed(1)} whole, ${mean(of("pieces")).toFixed(1)} pieces, ${(of("made").reduce((a, b) => a + b, 0) / load.seconds).toFixed(1)} cuts/s, ${mean(of("drops")).toFixed(0)} particles (most ${Math.max(...of("drops"))}), ${frames.length} frames, ${of("gap").filter((gap) => gap > 20).length} late`);
 if (profile) {

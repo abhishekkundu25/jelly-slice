@@ -186,12 +186,18 @@ export class Loose {
   }
 
   /**
-   * Divides liquid more or less finely from now on. There must be none. The compiled code is made for one size of
+   * Divides liquid more or less finely from now on. There must be none, unless only the most of it changes. The compiled code is made for one size of
    * particles. It gets everything in units that are as much larger, in which only gravity and the liquid are others. In the
    * same way it takes longer steps with a longer unit of time.
    */
   refine(level: Level): void {
     if (level === this.now) return;
+    const { scale, pace, thin } = this.now;
+    if (level.scale === scale && level.pace === pace && level.thin === thin) {
+      this.now = level;
+      this.kernel.set_most(level.most);
+      return;
+    }
     if (this.count > 0) throw new RangeError("particles cannot change their size");
     this.now = level;
     this.gap = level.scale * GAP;

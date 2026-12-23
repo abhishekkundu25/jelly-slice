@@ -67,6 +67,18 @@ describe("a toss", () => {
     expect(top.x).toBeCloseTo(peak.x, 0);
   });
 
+  test("looks the same in every layer, and those that cross do not run into each other", () => {
+    const arena = arenaOf();
+    for (let i = 0; i < 5; i++) arena.do({ kind: "toss", toss: toss(i, { mould: "dome", spin: 0, size: 0.8 }) });
+    for (let i = 0; i < 60; i++) {
+      arena.step(FRAME);
+      const all = [...arena.pieces.values()].map(({ state: { middle: [x, y, z] } }) => ({ x: (x * EYE) / (EYE - z), y: (y * EYE) / (EYE - z), z }));
+      for (const one of all) expect(Math.hypot(one.x - all[0]!.x, one.y - all[0]!.y)).toBeLessThan(0.03);
+      const depths = all.map(({ z }) => z).sort((a, b) => a - b);
+      for (let k = 1; k < depths.length; k++) expect(depths[k]! - depths[k - 1]!).toBeGreaterThan(1.2);
+    }
+  });
+
   test("waits for its delay, and is lost when it has fallen out of the picture", () => {
     const arena = arenaOf();
     arena.do({ kind: "toss", toss: toss(7, { delay: 0.5, hazard: true }) });
@@ -274,9 +286,9 @@ describe("weightless", () => {
     }
     expect(cuts).toBeGreaterThan(20);
     play(arena, 1.5);
-    for (const { state: { middle: [x, y] } } of arena.pieces.values()) {
-      expect(Math.abs(x)).toBeLessThan(arena.half.x);
-      expect(Math.abs(y)).toBeLessThan(arena.half.y);
+    for (const { state: { middle: [x, y, z] } } of arena.pieces.values()) {
+      expect(Math.abs((x * EYE) / (EYE - z))).toBeLessThan(arena.half.x);
+      expect(Math.abs((y * EYE) / (EYE - z))).toBeLessThan(arena.half.y);
     }
     arena.do({ kind: "gravity", on: true });
     expect(kinds(play(arena, 4)).filter((kind) => kind === "lost")).toHaveLength(6);

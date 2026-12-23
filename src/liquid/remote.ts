@@ -6,6 +6,7 @@ import type { Grid } from "./inside";
 import type { Jelly } from "./mesher";
 import { airOf, HELLO, levelOf, pack, type Answer, type Mail, type Mesh, type Order, type SentPocket } from "./messages";
 import type { Pocket, Pose } from "./pocket";
+import type { Level } from "./loose";
 import { PUDDLE_TILE, type Chart, type Puddle, type PuddleShot } from "./puddle";
 import type { Thermostat } from "./thermostat";
 
@@ -139,6 +140,14 @@ export class RemoteLiquids extends Liquids {
 
   constructor(names: readonly string[], private readonly open: (names: readonly string[], isTouched: boolean) => Line | null = openLine) {
     super(names);
+  }
+
+  /** In the sky: how finely liquid is divided. While some is loose only the most of it can change. */
+  grain: Level | null = null;
+
+  /** By how many seconds the liquid in the picture is older than the jelly, before it is brought to where it is now. */
+  get lag(): number {
+    return this.away && this.mesh.vertices > 0 ? this.clock - this.meshMoment.clock : 0;
   }
 
   /** Whether the worker has the liquid now. */
@@ -310,7 +319,7 @@ export class RemoteLiquids extends Liquids {
     this.moments.set(number, { clock: this.clock, poses: new Map(this.poses) });
     for (const { state } of changed) this.seen.add(state.id);
     const skins = changed.map(({ state: { id }, surface: { position: list } }) => ({ id, length: list.length }));
-    line.send({ number, orders, skins, block, coarse: this.coarse, sky: this.sky, fixed: this.thermostat?.fixed ?? null, used }, [block, ...used]);
+    line.send({ number, orders, skins, block, coarse: this.coarse, sky: this.sky, fixed: this.sky ? this.grain : (this.thermostat?.fixed ?? null), used }, [block, ...used]);
   }
 
   /** Whether liquid runs out of it. In the sky the exact surface of all others does not matter to liquid. */

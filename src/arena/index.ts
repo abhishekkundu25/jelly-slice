@@ -16,8 +16,10 @@ import { hasPocket, shapeOf } from "./moulds";
 /** What the arena shows itself on. */
 export type Scene = Pick<Stage, "addBody" | "updateBody" | "removeBody" | "setLiquids">;
 
-/** The particles of loose liquid. */
-const LEVEL: Level = { scale: 2, pace: 2.1, most: 1600, thin: feel.THIN };
+/** How finely loose liquid is divided, and how much of it there is when its thread is too slow for that. */
+const FULL: Level = { scale: 2, pace: 2.1, most: 1600, thin: feel.THIN }, LESS: Level = { ...FULL, most: 800 };
+/** It is too slow when liquid is older than so many frames on average, for so many seconds. */
+const LATE = 1.7, PATIENCE = 1.5;
 /** A frame never counts as longer than this. */
 const LONGEST = 1 / 30;
 /** Frames of a rehearsal. */
@@ -82,13 +84,16 @@ export class JellyArena implements Arena {
   private banged = 0;
   private strokes = 0;
   private rehearsing = false;
+  /** Seconds for which liquid was too late, less those in which it was not. */
+  private lateness = 0;
   private bladeBeat = 0;
   private readonly stiffness: Stiffness = { shear: 0, bulk: 0, viscosity: 0, slow: 0 };
 
   constructor(private readonly scene: Scene, liquids = new RemoteLiquids(LIQUIDS.map(({ id }) => id))) {
     this.liquids = liquids;
     stiffnessOf({ firmness: feel.FIRMNESS, damping: feel.DAMPING, tearStretch: 2 }, this.stiffness);
-    liquids.loose.refine(LEVEL);
+    liquids.loose.refine(FULL);
+    liquids.grain = FULL;
     liquids.onGush = (at, strength) => this.gush(at, strength);
     this.look();
     scene.setLiquids(liquids);
@@ -198,7 +203,7 @@ export class JellyArena implements Arena {
     this.obey({ kind: "clear" });
     this.obey({ kind: "gravity", on: true });
     this.lead("end", this.blade.at);
-    Object.assign(this, { time: 0, strokes: 0, banged: 0 });
+    Object.assign(this, { time: 0, strokes: 0, banged: 0, lateness: 0 });
     this.events = [];
   }
 
@@ -227,7 +232,8 @@ export class JellyArena implements Arena {
     this.launch(dt);
     const fall = this.heavy ? gravityOf(this.half) * (this.banged > 0 ? feel.BANG_WEIGHT : 1) : 0;
     for (const { state, goal } of pieces.values()) {
-      state.fall = fall;
+      // What flies farther away falls as fast as it seems to fall in the plane of the blade.
+      state.fall = fall / nearness(state.middle[2]);
       state.drag = this.heavy || goal ? 0 : feel.FLOAT_DRAG;
       if (hit) flight.push(state, (_x, _y, _z, v, i) => (v[i + 1]! -= feel.BANG));
       if (goal) this.leadTo(goal, state);
@@ -245,6 +251,10 @@ export class JellyArena implements Arena {
     }
     liquids.step(dt, pieces.values(), hit ? fall + feel.BANG / dt : fall);
     liquids.flush(pieces.values());
+    if (liquids.lag === 0 || liquids.grain === LESS) return;
+    // Then it stays so. A change to and fro would show.
+    this.lateness = Math.max(0, this.lateness + dt * Math.sign(liquids.lag / dt - LATE));
+    if (this.lateness > PATIENCE) liquids.grain = LESS;
   }
 
   /** Without gravity nothing leaves the picture. */
@@ -287,10 +297,12 @@ export class JellyArena implements Arena {
 
   /** Returns whether there was room for it. */
   private toss(toss: Toss): boolean {
-    const { id, mould, size, from, peak, spin, hazard } = toss, random = randomOf(id), z = this.freeLayer(), scale = 1 / nearness(z);
+    const { id, mould, from, peak, spin, hazard } = toss, random = randomOf(id), z = this.freeLayer();
+    // From the eye all of it is as if it flew in the plane of the blade.
+    const scale = 1 / nearness(z), size = toss.size * scale;
     const filling = hasPocket(mould) ? (LIQUIDS.find((liquid) => liquid.id === toss.liquid) ?? null) : null, shape = shapeOf(mould, filling !== null);
     const start = new THREE.Vector3(from.x * scale, from.y * scale, z), way = new THREE.Vector3(peak.x * scale, peak.y * scale, z).sub(start);
-    const velocity = this.throwFor(way), along = velocity.clone().normalize();
+    const velocity = this.throwFor(way, scale), along = velocity.clone().normalize();
     // A little from above, and never the same.
     const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35 + 0.5 * random(), 6.3 * random(), 0.5 * random() - 0.25));
     const round = 6.3 * random(), axis = new THREE.Vector3(Math.cos(round) * Math.sin(feel.SPIN_LEAN), Math.sin(round) * Math.sin(feel.SPIN_LEAN), Math.cos(feel.SPIN_LEAN));
@@ -308,14 +320,14 @@ export class JellyArena implements Arena {
     this.jellies.set(id, jelly);
     if (filling) this.liquids.fill(state, mould, filling.id);
     this.show({ state, surface: surfaceFor(shape), jelly, mould, share: 1, sides: [], goal: this.heavy ? null : new THREE.Vector3(peak.x * scale, peak.y * scale, z) });
-    this.events.push({ kind: "tossed", time: this.time, id, at: from, size, hazard });
+    this.events.push({ kind: "tossed", time: this.time, id, at: from, size: toss.size, hazard });
     return true;
   }
 
   /** The speed with which something gets to the top of its way after so far, or hangs there without gravity. */
-  private throwFor(way: THREE.Vector3): THREE.Vector3 {
+  private throwFor(way: THREE.Vector3, scale: number): THREE.Vector3 {
     if (!this.heavy) return way.multiplyScalar(feel.FLOAT_HOME);
-    const gravity = gravityOf(this.half), up = Math.sqrt(2 * gravity * Math.max(0.01, way.y));
+    const gravity = gravityOf(this.half) * scale, up = Math.sqrt(2 * gravity * Math.max(0.01, way.y));
     return new THREE.Vector3((way.x * gravity) / up, up, 0);
   }
 

@@ -388,6 +388,8 @@ export class Liquids {
       if (one) this.follow(one, figure, dt, gravity);
     }
     if (this.thermostat && this.loose.count === 0) this.adapt(this.thermostat, gravity);
+    // In the sky somebody else chooses.
+    if (this.sky && this.thermostat?.fixed) this.loose.refine(this.thermostat.fixed);
     const { sky } = this, weight = sky ? gravity : WEIGHT * gravity;
     // What falls together with its liquid is like without weight.
     for (const [id, one] of this.held) if (one.takes && one.pocket.volume > 0) this.leak(id, one, dt, sky ? 0 : gravity);
@@ -427,8 +429,10 @@ export class Liquids {
   /** Makes particles as large as they have to be here, while there are none. */
   protected adapt(thermostat: Thermostat, gravity: number): void {
     if (this.held.size === 0) return;
-    // In the sky the level is given.
-    if (this.sky) return this.readyMoulds();
+    if (this.sky) {
+      this.readyMoulds();
+      return;
+    }
     if (thermostat.tries && gravity > 0) this.rehearse(thermostat, gravity);
     const pockets = [...this.held.values()].map(({ pocket }) => pocket);
     const radius = Math.min(...pockets.flatMap(({ mould }) => CORES[mould].flatMap(({ radii }) => radii)));
