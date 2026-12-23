@@ -34,6 +34,8 @@ export class Score {
   private splash = -Infinity;
   private hurt = -Infinity;
   private contact = -Infinity;
+  private popped = -Infinity;
+  private hitCrumb = false;
   private reply = -Infinity;
   private lastSnap = -Infinity;
   private crowd = 0;
@@ -62,7 +64,8 @@ export class Score {
   private reset(time: number) {
     this.out.quiet(time);
     this.flying.clear();
-    this.pickup = this.burrUntil = this.contact = this.reply = -Infinity;
+    this.hitCrumb = false;
+    this.popped = this.pickup = this.burrUntil = this.contact = this.reply = -Infinity;
     this.pour = this.splash = this.hurt = this.lastSnap = -Infinity;
     this.breakChain();
     this.fast = this.crowd = this.caught = 0;
@@ -217,7 +220,10 @@ export class Score {
           break;
         case "lost":
           this.flying.delete(e.id);
-          if (!this.flying.size && !song.floating && !events.some(other => other.kind === "tossed")) song.wait(time);
+          if (!this.flying.size && !song.floating && !events.some(other => other.kind === "tossed")) {
+            this.caught = 0;
+            song.wait(time);
+          }
           if (e.hazard && !e.wasCut) out.play("toss", time, mix.miss, 0.69, 0, 1);
           break;
         case "cut":
@@ -225,9 +231,17 @@ export class Score {
           opened = e.spills;
           this.cut(e, time);
           break;
+        case "burst":
+          this.whiff = undefined;
+          this.hitCrumb = true;
+          if (time >= this.burrUntil && time - this.popped >= touch.burstGap) {
+            this.popped = time;
+            out.play("plain", time, mix.burst, touch.burstSpeed + this.r() * touch.spread, pan(e.at), 1);
+          }
+          break;
         case "touch":
           if (time >= this.burrUntil && e.speed <= touch.slow && time - this.contact >= touch.contactGap && !this.flying.get(e.id)?.hazard &&
-              !events.some(other => other.kind === "cut" && other.id === e.id)) {
+              !events.some(other => (other.kind === "cut" || other.kind === "burst") && other.id === e.id)) {
             this.contact = time;
             out.play("contact", time, mix.contact, 0.81 + pace(e.speed), pan(e.at), 0);
           }
@@ -240,10 +254,11 @@ export class Score {
         case "stroke":
           if (e.phase === "end") {
             out.blade(time, 0, pan(e.at));
-            if (time >= this.burrUntil && this.stroke !== e.stroke && this.fast > touch.miss) {
+            if (time >= this.burrUntil && !this.hitCrumb && this.stroke !== e.stroke && this.fast > touch.miss) {
               this.whiff = { stroke: e.stroke, side: pan(e.at), speed: this.fast, after: time + touch.grace };
             }
           }
+          this.hitCrumb = false;
           this.fast = 0;
           break;
         case "gush":
@@ -295,7 +310,7 @@ export class Score {
             if (song.floating) {
               song.between = false;
               out.play("lift", time, mix.lift, 1, 0, 5);
-            } else this.land(time, e.cuts ?? 0);
+            } else this.land(time, e.cuts);
           }
           break;
         case "score":

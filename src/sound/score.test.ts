@@ -336,3 +336,14 @@ it("gives the waiting star space but restarts the band if the star is missed", (
   for (let i = 40; i < 82; i++) score.hear([], i / 60);
   expect(out.play.mock.calls.some(n => n[0] === "kick")).toBe(true);
 });
+
+it("answers a cluster of tiny fragments once without a note, touch or near miss", () => {
+  const { score, out } = setup();
+  const burst = { kind: "burst", id: 2, at, time: 1, liquid: "cherry", flavour: "lime" } as const;
+  score.hear([{ kind: "blade", speed: 23, at, time: 1 },
+    { kind: "touch", time: 1, at, speed: 7, id: 2 }, burst, burst], 1);
+  score.hear([{ kind: "stroke", phase: "end", at, time: 1.03, stroke: 1 }], 1.03);
+  score.hear([], 1.2);
+  expect(out.play.mock.calls.map(n => n[0])).toEqual(["plain"]);
+  expect(out.play.mock.calls[0][2]).toBeLessThan(mix.snap / 4);
+});
