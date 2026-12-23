@@ -34,6 +34,7 @@ export const FACE = { tip: 1.36, vary: 0.3, lean: 0.26, size: 0.93 } as const;
 export const POSES: Partial<Record<MouldId, Pose>> = {
   roll: { tip: 0.3, turn: 0.85, vary: 0.35, lean: 0.4 },
   cat: { tip: 0.2, turn: 1.0, vary: 0.35, lean: 0.35 },
+  planet: { tip: 0.42, turn: 0, vary: 0.3, lean: 0.3 },
   medusa: { tip: 0.1, turn: 0, vary: 0.4, lean: 0.3 },
   cake: { tip: 0.45, turn: 0, vary: 0.3, lean: 0.4 },
 };

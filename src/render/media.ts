@@ -70,6 +70,7 @@ const FRAMES: Record<MouldId, Frame> = {
   burr: { radius: 1.05 },
   roll: { radius: 1 },
   cat: { radius: 0.95 },
+  planet: { radius: 1.1 },
   avocado: { radius: 0.72 },
   egg: { radius: 0.68 },
   medusa: { radius: 0.76 },

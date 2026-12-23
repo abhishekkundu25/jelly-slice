@@ -220,6 +220,14 @@ const cat: Field = (x, y, z) => {
   return smoothMax(smoothMin(head, ear, 0.1), Math.abs(x) - 0.7, 0.2);
 };
 
+/** Where its middle is, and the radius of the ball. */
+export const PLANET = { middle: 0.74, radius: 0.72 } as const;
+const planet: Field = (x, y, z) => {
+  const wide = Math.hypot(x, z), up = y - PLANET.middle;
+  const ring = Math.hypot(Math.max(Math.abs(wide - 0.86) - 0.22, 0), Math.max(Math.abs(up) - 0.012, 0)) - 0.05;
+  return smoothMin(Math.hypot(wide, up) - PLANET.radius, ring, 0.05);
+};
+
 const avocado: Field = (x, y, z) => {
   const wide = Math.hypot(x, z);
   return smoothMin(Math.hypot(wide, y - 0.7) - 0.7, Math.hypot(wide, y - 1.42) - 0.36, 0.75);
@@ -275,6 +283,7 @@ export const MOULD_FIELDS: Record<MouldId, MouldField> = {
   burr: around(burr, 1.15, 2 * BURR_MIDDLE),
   roll: around(roll, 0.95, 1.44),
   cat: around(cat, 0.9, 1.5),
+  planet: around(planet, 1.2, 1.5),
   avocado: around(avocado, 0.8, 1.85),
   egg: around(egg, 0.75, 1.7),
   medusa: around(medusa, 0.88, 1.72),

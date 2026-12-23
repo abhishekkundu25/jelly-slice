@@ -1,5 +1,5 @@
 import type { MouldId } from "../core/types";
-import { CAKE, MEDUSA, MOULD_FIELDS, ROLL } from "../geometry/fields";
+import { CAKE, MEDUSA, MOULD_FIELDS, PLANET, ROLL } from "../geometry/fields";
 
 type Place = [x: number, y: number, z: number];
 
@@ -43,6 +43,15 @@ export const face: Lay = (x, y, z, _, __, out) => {
   const mouth = Math.max(Math.abs(far(aside - 0.13, y - 0.42) - 0.13) - 0.035, y - 0.43), dark = Math.min(eye, nose, mouth);
   const pale = Math.min(far((aside - 0.53) / 1.2, y - 0.47) - 0.1, far(aside - 0.51, y - 1.09) - 0.11);
   out[0] = x, out[1] = band(dark < pale ? 6 - clamp(sharp * dark, -1, 1) : 4 + clamp(sharp * pale, -1, 1)), out[2] = z;
+};
+
+/** Stripes on a planet, what is under its crust, and its ring. */
+export const globe: Lay = (x, y, z, isSkin, _, out) => {
+  const up = y - PLANET.middle, wide = far(x, z), deep = PLANET.radius - far(wide, up);
+  const stripes = 2 + clamp(1.6 * Math.sin(8.5 * up + 0.4 * Math.sin(2 * Math.atan2(z, x))), -0.7, 0.7);
+  const outer = clamp((wide - PLANET.radius - 0.03) / 0.07, 0, 1), under = clamp((deep - 0.04) / 0.1, 0, 5);
+  const at = outer > 0 ? stripes + (0.5 - stripes) * outer : isSkin || under <= 0 ? stripes : Math.max(2.5, stripes) + under;
+  out[0] = x, out[1] = band(Math.min(7.4, at)), out[2] = z;
 };
 
 /** Skin, flesh that gets paler, and a stone. */

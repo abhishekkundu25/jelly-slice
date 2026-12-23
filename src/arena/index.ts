@@ -411,8 +411,8 @@ export class JellyArena implements Arena {
     const round = 6.3 * random(), axis = new THREE.Vector3(Math.cos(round) * Math.sin(lean), Math.sin(round) * Math.sin(lean), Math.cos(lean));
     axis.multiplyScalar(2 * Math.PI * spin);
     const p = new THREE.Vector3(), speed = new THREE.Vector3(), stretch = hazard ? 0 : feel.TOSS_STRETCH, stretched = along.clone();
-    // A flat jelly that is stretched aslant begins to turn over. The star is stretched within its face.
-    if (hasFace) stretched.projectOnPlane(new THREE.Vector3(0, 1, 0).applyQuaternion(turn)).normalize();
+    // A flat jelly that is stretched aslant begins to turn over. The star and the ring of a planet are stretched within their plane.
+    if (hasFace || mould === "planet") stretched.projectOnPlane(new THREE.Vector3(0, 1, 0).applyQuaternion(turn)).normalize();
     const launch: Launch = (rest, x, v, at) => {
       p.fromArray(rest).multiplyScalar(size).applyQuaternion(turn);
       speed.crossVectors(axis, p).add(velocity).addScaledVector(stretched, stretch * p.dot(stretched));
