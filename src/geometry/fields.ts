@@ -246,6 +246,15 @@ const medusa: Field = (nearX, low, nearZ) => {
   return MEDUSA * smoothMin(d, smoothMin(arm, heart, 0.05), 0.09);
 };
 
+/** Blobs of cream around the rim of the cake, and the cherry on it. */
+export const CAKE = { height: 1.0, radius: 0.84, blobs: 9, cherry: 1.28 } as const;
+const cake: Field = (x, y, z) => {
+  const wide = Math.hypot(x, z), turn = (Math.PI * 2) / CAKE.blobs, off = Math.atan2(z, x), near = off - Math.round(off / turn) * turn;
+  let d = smoothMax(wide - CAKE.radius, Math.abs(y - CAKE.height / 2) - CAKE.height / 2, 0.16);
+  d = smoothMin(d, ellipsoid(wide * Math.cos(near), y, wide * Math.sin(near), 0.62, CAKE.height + 0.03, 0, 0.2, 0.17, 0.2), 0.05);
+  return smoothMin(d, Math.hypot(wide, y - CAKE.cherry) - 0.27, 0.04);
+};
+
 function around(field: Field, radius: number, height: number): MouldField {
   return { field, low: [-radius, -0.1, -radius], high: [radius, height + 0.1, radius] };
 }
@@ -269,4 +278,5 @@ export const MOULD_FIELDS: Record<MouldId, MouldField> = {
   avocado: around(avocado, 0.8, 1.85),
   egg: around(egg, 0.75, 1.7),
   medusa: around(medusa, 0.88, 1.72),
+  cake: around(cake, 0.95, 1.6),
 };

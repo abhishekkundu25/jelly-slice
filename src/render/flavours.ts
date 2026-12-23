@@ -1,4 +1,4 @@
-import { bell, face, rolled, shells, stoned, windmill, type Lay } from "./lays";
+import { bell, face, rolled, shells, stoned, tiered, windmill, type Lay } from "./lays";
 
 type Rgb = readonly [number, number, number];
 
@@ -198,6 +198,7 @@ const SWEETS: readonly Flavour[] = [
   laid("roulade", "Roulade", "#e8508a", "strawberry", [RASPBERRY, RASPBERRY, RASPBERRY, RASPBERRY, RASPBERRY, CREAM, CREAM, CREAM], rolled, { rounds: [0, 1 / 0.33, 0], spin: 1 }),
   laid("ginger", "Ginger cat", "#f2a052", "orange", [GINGER, GINGER, VANILLA, VANILLA, GINGER, GINGER, COCOA, COCOA], face),
   laid("avocado", "Avocado", "#7fae3a", "lime", [PEEL, PULP, PULP, BUTTER, BUTTER, STONE, STONE, PEEL], stoned),
+  laid("gateau", "Layer cake", "#f0c7a0", "strawberry", [CHERRY, CREAM, CREAM, GINGER, GINGER, CREAM, RASPBERRY, RASPBERRY], tiered),
   laid("peppermint", "Peppermint", "#f0405a", "strawberry", [CREAM, CREAM, CREAM, CREAM, CHERRY, CHERRY, CHERRY, CHERRY], windmill, { rounds: [0, 0.9, 0], spin: 6 }),
   mixed(
     { id: "floss", name: "Cotton candy", swatch: "#f7a8d8", haze: 2, bubbles: 0, anisotropy: 0.4 },

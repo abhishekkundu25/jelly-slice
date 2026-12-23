@@ -73,6 +73,7 @@ const FRAMES: Record<MouldId, Frame> = {
   avocado: { radius: 0.72 },
   egg: { radius: 0.68 },
   medusa: { radius: 0.76 },
+  cake: { radius: 0.86 },
 };
 
 /** The space in which the patterns lie: that of the mould at rest, or for a fruit one in which its rind is at 1. */

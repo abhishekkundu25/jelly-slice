@@ -54,7 +54,7 @@ export const FILLING: LiquidId = "cherry";
 export const FILLABLE: readonly Kind[] = ["plain", "small", "octopus", "bunny"];
 
 /** Moulds of others that come later. Each has a colour that only it has, and shows inside what it is. */
-const OWN: Partial<Record<MouldId, string>> = { roll: "roulade", cat: "ginger", avocado: "avocado", medusa: "medusa", egg: "lychee" };
+const OWN: Partial<Record<MouldId, string>> = { roll: "roulade", cat: "ginger", avocado: "avocado", cake: "gateau", medusa: "medusa", egg: "lychee" };
 /** Colours that lie in shells or in a windmill, where no pocket of liquid can be. */
 const SOLID: readonly string[] = ["candy", "mango", "peppermint", "truffle"];
 
@@ -85,6 +85,7 @@ export const GUESTS: readonly Guest[] = [
   { round: 12, colour: "floss" },
   { round: 15, mould: "medusa", kind: "medusa", pattern: "bloom" },
   { round: 18, colour: "truffle" },
+  { round: 22, mould: "cake" },
 ];
 
 /** What the jellies of some waves have in common, so that one can say what these were like. */

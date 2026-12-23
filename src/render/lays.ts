@@ -1,5 +1,5 @@
 import type { MouldId } from "../core/types";
-import { MEDUSA, MOULD_FIELDS, ROLL } from "../geometry/fields";
+import { CAKE, MEDUSA, MOULD_FIELDS, ROLL } from "../geometry/fields";
 
 type Place = [x: number, y: number, z: number];
 
@@ -50,6 +50,14 @@ export const stoned: Lay = (x, y, z, isSkin, mould, out) => {
   const stone = 0.31 - far(x, y - 0.66, z), deep = isSkin ? 0 : -MOULD_FIELDS[mould].field(x, y, z);
   const at = stone > -0.03 ? 5 + clamp(stone * 14, -0.5, 1.5) : deep < 0.07 ? 0.5 + deep / 0.14 : 1 + clamp((deep - 0.07) / 0.09, 0, 3.4);
   out[0] = x, out[1] = band(at), out[2] = z;
+};
+
+/** Layers with cream and jam between them, cream on them, and a cherry on top. */
+export const tiered: Lay = (x, y, z, _, __, out) => {
+  const cherry = far(x, y - CAKE.cherry, z) - 0.27, tier = (0.94 - y) / 0.315;
+  // From the middle of a sponge up and down to the jam.
+  const layer = 7 - 3.4 * clamp(1.7 * Math.abs(tier - Math.round(tier)) - 0.02, 0, 1), at = layer + (1.7 - layer) * clamp((y - 0.9) / 0.06, 0, 1);
+  out[0] = x, out[1] = band(y > 1 ? Math.min(at, 0.5 + clamp(14 * (cherry - 0.02), 0, 1.2)) : at), out[2] = z;
 };
 
 /** A bell that is clear at its top and gets deeper towards its hem, and arms in another colour. */
