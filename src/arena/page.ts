@@ -11,6 +11,8 @@ import { SAMPLES } from "../show/trail";
 export interface ArenaPage {
   readonly arena: JellyArena;
   readonly stage: Sky;
+  /** Settles when there is something to be seen. Before that nothing is drawn. */
+  readonly started: Promise<void>;
   /** Settles when nothing is left to prepare. One can play before that, but then a first toss or cut may stutter. */
   readonly ready: Promise<void>;
   /** Light and camera. It hears the arena by itself, but the caller has to tell it what the rules say. */
@@ -26,8 +28,8 @@ export interface ArenaPage {
 }
 
 /** Puts an arena on a canvas and lets every pointer be a blade. The caller has the clock. */
-export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[]): ArenaPage {
-  const stage = createSky(canvas, EYE, SAMPLES), { camera } = stage;
+export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[], isPlain = false): ArenaPage {
+  const stage = createSky(canvas, EYE, SAMPLES, isPlain), { camera } = stage;
   const arena = new JellyArena(stage), show = new Show(stage);
   show.still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const made = prepareMoulds(moulds);
@@ -39,8 +41,7 @@ export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[])
   };
   addEventListener("resize", fit);
   fit();
-  stage.warmUp();
-  const rehearsed = arena.rehearse(() => stage.render(0));
+  const started = stage.start(), rehearsed = started.then(() => arena.rehearse(() => stage.render(0)));
 
   let sharp = true, cuts = false, halted = false;
   /** Where a finger holds the blade. */
@@ -93,7 +94,7 @@ export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[])
 
   return {
     arena, stage, show, stroke, sharpen, halt,
-    ready: Promise.all([made, rehearsed]).then(() => {}),
+    started, ready: Promise.all([made, rehearsed]).then(() => {}),
     frame(real, gap) {
       const events = arena.step(real);
       show.hear(events, real, arena.time);

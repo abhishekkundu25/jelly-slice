@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Liquids } from "../liquid";
 import { SurfaceKind, type BodyShape, type DeformedSurface } from "../core/types";
-import { bakeCube } from "./cube";
+import { BakedCube } from "./cube";
 import { Cores } from "./cores";
 import { HAZARD, LIQUIDS, MEDIA, mediumIndex } from "./flavours";
 import { lookThrough } from "./eye";
@@ -84,8 +84,17 @@ export interface Sky {
   readonly landings: Landing[];
   /** What is drawn over the picture. */
   readonly lights: Lights;
-  /** Call it once before the first picture, or that stalls. The browser compiles shaders from `createSky` on, so the later the shorter. */
-  warmUp(): void;
+  /**
+   * Waits until the browser has compiled what the first picture needs, without holding up the page, and draws it once. The
+   * full jelly takes much longer on Windows, so where that is so the simple one is shown until `change`.
+   */
+  start(): Promise<void>;
+  /** Changes over to the full jelly if that is there by now. The first use can take a moment, so call it when nobody plays. */
+  change(): void;
+  /** Whether there is a GPU. Without one `render` does nothing. It comes back by itself, with everything in its place, or never. */
+  readonly isAlive: boolean;
+  /** Whether it stays with the simple jelly, because the GPU was lost over the full one or there is none. */
+  readonly isPlain: boolean;
   resize(width: number, height: number, pixelRatio: number): void;
   addBody(id: number, shape: BodyShape, surface: DeformedSurface, look: Look): void;
   /** Its surface has changed. */
@@ -123,6 +132,16 @@ const DETAILS: readonly Detail[] = [
   { scale: 0.52, fine: false, deep: false, coarse: true },
   { scale: 0.42, fine: false, deep: false, coarse: true },
 ];
+/** So many milliseconds it waits for the full jelly. If that is not there by then, the simple one is compiled as well, to begin with. */
+const SOON = 500;
+/** The name of the programs of the full jelly. */
+const FULL = "full jelly";
+/** If the GPU is lost within so many milliseconds after the change to the full jelly, that was the reason. */
+const BLAME = 15_000;
+/** Between two looks at whether a program is there. */
+const LOOK = 10;
+/** Names of GPUs that are none. The processor draws everything there. */
+const NO_GPU = /SwiftShader|llvmpipe|softpipe|Basic Render/i;
 /** Seconds of late frames until the picture gets simpler. Nobody may play a jerky game for longer. */
 const PATIENCE = 0.6;
 /** More pixels than this for each one of the page cannot be seen while things fly. */
@@ -211,25 +230,24 @@ function tipsOf(rest: Float32Array, isWhole: boolean): Float32Array {
   return out;
 }
 
-/** Jelly and liquid in front of deep space, seen from `eye` metres before the plane in which the blade moves, whose trail has so many `samples`. */
-export function createSky(canvas: HTMLCanvasElement, eye: number, samples: number): Sky {
+/** Jelly and liquid in front of deep space, seen from `eye` metres before the plane in which the blade moves, whose trail has so many `samples`. `isPlain` tells that the full jelly has been too much here before. */
+export function createSky(canvas: HTMLCanvasElement, eye: number, samples: number, isPlain = false): Sky {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, powerPreference: "high-performance" });
   if (!drawsFloats(renderer)) throw new Error("This GPU cannot draw the jelly");
   renderer.autoClear = false;
   const camera = new THREE.PerspectiveCamera(VERTICAL_FOV, 1, 0.2, 60);
   camera.position.set(0, 0, eye);
 
-  const bakeRoom = () => bakeCube(renderer, 256, roomFragment, {});
-  let room = bakeRoom();
+  const room = new BakedCube(256, roomFragment);
   const mist = new THREE.WebGLRenderTarget(1024, 1024, {
     depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping,
   });
-  const bakeMist = (): void => {
-    const clouds = new ScreenPass(mistFragment, {});
+  const clouds = new ScreenPass(mistFragment, {});
+  /** What is drawn only once and then looked up. */
+  const bake = (): void => {
+    room.draw(renderer);
     clouds.draw(renderer, mist);
-    clouds.dispose();
   };
-  bakeMist();
 
   const landings: Landing[] = [];
   const mood: Mood = {
@@ -268,7 +286,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     uHalf: { value: half }, uDrift: { value: mood.eye }, uStreak: { value: mood.streak }, uLit: { value: mood.lit },
     uClock: { value: 0 }, uHeat: { value: 0 }, uCalm: { value: 0 }, uBang: { value: 0 }, uPulse: { value: 0 }, uPixel: { value: 0.01 },
     uMist: { value: mist.texture }, uHalos: { value: halos }, uHaloLight: { value: haloLights },
-    uEnvironment: { value: room.texture }, uToKey: { value: TO_KEY }, uRoom: { value: new THREE.Color(1, 1, 1) },
+    uEnvironment: { value: room.target.texture }, uToKey: { value: TO_KEY }, uRoom: { value: new THREE.Color(1, 1, 1) },
     uGlowAt: { value: mood.lamps.map(({ at }) => at) }, uGlow: { value: mood.lamps.map(({ color }) => color) }, uGlowing: { value: false }, uBlows: { value: mood.blows }, uBlowing: { value: false }, uBeat: { value: 0 }, uGold: { value: 0 }, uHold: { value: 0 }, uPlunge: { value: false }, uPush: { value: 0 },
     uTexture: { value: MEDIA.map((f) => new THREE.Vector4(f.haze, f.bubbles, f.anisotropy, 1)) },
     uAura: { value: bloom[2]!.texture }, uScene: { value: behind.texture }, uFine: { value: true },
@@ -298,11 +316,12 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
   const firstFront = surface({ FRONT: 1 }, THREE.FrontSide), nextFront = surface({ FRONT: 1, BEHIND: 1 }, THREE.FrontSide), nextBack = surface({ BEHIND: 1 }, THREE.BackSide);
 
   const jellyShader = [lightChunk, toneChunk, mediumChunk, pocketsChunk, coreChunk, jellyFragment].join("\n");
-  const shades = layers.map(({ front, back }, i) => new ScreenPass(jellyShader, {
+  /** The full jelly, and the simple one that compiles quickly. */
+  const [shades, simple] = ([{}, { PLAIN: 1 }] as Record<string, number>[]).map((defines) => layers.map(({ front, back }, i) => new ScreenPass(jellyShader, {
     ...shared, uFrontNormal: { value: front.textures[0] }, uFrontRest: { value: front.textures[1] }, uBackNormal: { value: back.textures[0] }, uBackRest: { value: back.textures[1] },
     // Behind the second layer is only the sky, which cannot be read while it is drawn on. The lights around are enough.
     uScene: { value: i === 0 ? behind.texture : nothing },
-  }, { LAMPS, NICKED: NICKED.life, COOLS: COOLS.life, BURR: MEDIA.indexOf(HAZARD), STAR: MEDIA.findIndex(({ id }) => id === "rainbow"), GOLD: MEDIA.findIndex(({ id }) => id === "sunset"), ...(i === 1 ? { BEHIND: 1 } : {}) }, [cores.block, cores.shares]));
+  }, { LAMPS, NICKED: NICKED.life, COOLS: COOLS.life, BURR: MEDIA.indexOf(HAZARD), STAR: MEDIA.findIndex(({ id }) => id === "rainbow"), GOLD: MEDIA.findIndex(({ id }) => id === "sunset"), ...(i === 1 ? { BEHIND: 1 } : {}), ...defines }, [cores.block, cores.shares]))) as [ScreenPass[], ScreenPass[]];
   const bloomDown = new ScreenPass(bloomFragment, { uSource: { value: null }, uFirst: { value: false } });
   const bloomUp = new ScreenPass(bloomUpFragment, { uSource: { value: null }, uGain: { value: 0.8 } });
   Object.assign(bloomUp.material, add);
@@ -457,6 +476,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
   }
 
   function render(dt: number, gap = dt): void {
+    if (!isAlive) return;
     // Late because of the liquid is not late because of the picture.
     if (isFree && governor.watch(gap, liquids?.thermostat?.isOver)) apply(governor.quality);
     showLiquid();
@@ -478,8 +498,9 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     jelly.overrideMaterial = null;
     renderer.setRenderTarget(behind);
     renderer.render(backdrop, camera);
-    if (detail.deep) shades[1]!.draw(renderer, behind);
-    shades[0]!.draw(renderer, picture);
+    const [ahead, beyond] = isFull ? shades : simple;
+    if (detail.deep) beyond!.draw(renderer, behind);
+    ahead!.draw(renderer, picture);
     let from = picture;
     for (const target of bloom) {
       bloomDown.uniforms.uSource!.value = from.texture;
@@ -496,7 +517,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
   }
 
   /** The first use of a shader waits until it is compiled. So all are sent off before anything is drawn. */
-  function sendShaders(): void {
+  function send(drawing: () => void): void {
     const { render: draw } = renderer;
     renderer.render = (scene, view) => {
       const { overrideMaterial } = scene as THREE.Scene, own = new Map<THREE.Mesh, THREE.Mesh["material"]>();
@@ -507,12 +528,83 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
       renderer.compile(scene, view);
       for (const [mesh, material] of own) mesh.material = material;
     };
-    lights.setTrail(new Float32Array(4 * samples), samples);
-    render(0);
-    renderer.compile(lights.scene, camera);
+    drawing();
     renderer.render = draw;
     renderer.getContext().flush();
   }
+
+  type Program = { readonly name: string; isReady(): boolean };
+  const programs = () => [...(renderer.info.programs as unknown as Program[])];
+  for (const { material } of shades) material.name = FULL;
+  let sent = 0;
+  let isAlive = false, isThere = false, isFull = false, fullSince = 0;
+  /** Grows when the GPU is lost, so that whoever waited for the one before stops. */
+  let life = 0;
+
+  /** Sends what a picture needs, with the full jelly or with the simple one. */
+  function sendWith(full: boolean): void {
+    // Everything has to be sent, but nothing is there yet to be drawn.
+    isAlive = true;
+    isFull = full;
+    send(() => {
+      bake();
+      lights.setTrail(new Float32Array(4 * samples), samples);
+      render(0);
+      renderer.compile(lights.scene, camera);
+    });
+    isAlive = isFull = false;
+  }
+
+  function sendAll(): void {
+    sent = performance.now();
+    sendWith(!isPlain);
+  }
+
+  /** Whoever asks for a program that is not there yet holds up the GPU for all pages, and Chrome ends it after some seconds of that. */
+  async function until(list: readonly Program[], patience = Infinity): Promise<boolean> {
+    const now = life, gl = renderer.getContext();
+    while (!list.every((one) => one.isReady())) {
+      if (now !== life || gl.isContextLost() || performance.now() - sent > patience) return false;
+      await new Promise((done) => setTimeout(done, LOOK));
+    }
+    return now === life && !gl.isContextLost();
+  }
+
+  async function start(): Promise<void> {
+    const now = life, all = programs();
+    const isQuick = !isPlain && (await until(all, SOON));
+    if (now !== life) return;
+    if (!isQuick) {
+      if (!isPlain) sendWith(false);
+      if (!(await until(programs().filter(({ name }) => name !== FULL)))) return;
+    }
+    isAlive = true;
+    isThere = isFull = isQuick;
+    fullSince = performance.now();
+    bake();
+    warmUp();
+    shownLiquid = -1;
+    if (!isQuick && !isPlain) void until(all).then((ready) => (isThere = ready));
+  }
+
+  function change(): void {
+    if (isFull || !isThere || isPlain) return;
+    isFull = true;
+    fullSince = performance.now();
+  }
+
+  const lose = (): void => {
+    if (isFull && performance.now() - fullSince < BLAME) isPlain = true;
+    life++;
+    isAlive = isThere = isFull = false;
+  };
+  // A phone takes the GPU away from a page that was in the background. three.js sends everything again but what was drawn only once.
+  const restore = (): void => {
+    sendAll();
+    void start();
+  };
+  canvas.addEventListener("webglcontextlost", lose);
+  canvas.addEventListener("webglcontextrestored", restore);
 
   function warmUp(): void {
     // Without the liquid of the game. Its first picture leaves out numbers of the blocks that three.js must have seen once.
@@ -534,22 +626,18 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
   }
 
   apply(governor.quality);
-  sendShaders();
-
-  // A phone takes the GPU away from a page that was in the background. three.js sends everything again but what was drawn only once.
-  const restore = (): void => {
-    room.dispose();
-    room = bakeRoom();
-    shared.uEnvironment.value = room.texture;
-    bakeMist();
-    sendShaders();
-    warmUp();
-    shownLiquid = -1;
-  };
-  canvas.addEventListener("webglcontextrestored", restore);
+  const name = renderer.getContext().getExtension("WEBGL_debug_renderer_info");
+  isPlain ||= name !== null && NO_GPU.test(String(renderer.getContext().getParameter(name.UNMASKED_RENDERER_WEBGL)));
+  sendAll();
 
   return {
-    camera, mood, landings, lights, half, resize, removeBody, render, warmUp,
+    camera, mood, landings, lights, half, resize, removeBody, render, start, change,
+    get isAlive() {
+      return isAlive;
+    },
+    get isPlain() {
+      return isPlain;
+    },
     addBody(id, shape, deformed, look) {
       removeBody(id);
       const { flavour, filling, mould, clear: isClear } = look, { kind, indices } = shape.surface, { position, normal } = deformed;
@@ -588,14 +676,16 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
       apply(quality === null ? governor.quality : DETAILS[quality]!);
     },
     dispose() {
+      lose();
+      canvas.removeEventListener("webglcontextlost", lose);
       canvas.removeEventListener("webglcontextrestored", restore);
       herd.dispose();
       lights.dispose();
       for (const mesh of [flow.mesh, space, stars, glows]) mesh.geometry.dispose();
       for (const { material } of [space, stars, glows]) (material as THREE.Material).dispose();
       for (const material of [firstFront, nextFront, nextBack]) material.dispose();
-      for (const pass of [...shades, bloomDown, bloomUp, develop]) pass.dispose();
-      for (const target of [behind, picture, mist, room, ...bloom, ...layers.flatMap(({ front, back }) => [front, back])]) target.dispose();
+      for (const pass of [...shades, ...simple, clouds, room, bloomDown, bloomUp, develop]) pass.dispose();
+      for (const target of [behind, picture, mist, ...bloom, ...layers.flatMap(({ front, back }) => [front, back])]) target.dispose();
       nothing.dispose();
       renderer.dispose();
     },

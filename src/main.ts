@@ -21,6 +21,8 @@ import { readSettings, safely, writeSettings, type Settings } from "./ui/setting
 /** In the order in which they are needed. The first one waits on the title. */
 const MOULDS: readonly MouldId[] = [START.mould, "cube", "ring", "dome", "wheel", "wedge", "bear", "star", "heart", "bunny", "duck", "octopus", "burr", "roll", "egg", "avocado", "cat", "medusa", "cake", "planet"];
 const RECORDS = "jelly-slice.records";
+/** Remembers which browser loses the GPU over the full jelly, until there is another version of it. */
+const PLAIN = "jelly-slice.plain";
 /** A frame that took longer than this makes the game slower, and nobody loses a jelly to it. */
 const LONGEST = 1 / 30;
 /** Milliseconds after which one may play although the arena is not warm yet. */
@@ -36,7 +38,7 @@ const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 const keep = safely(() => localStorage);
 const settings = readSettings(keep, matchMedia("(prefers-reduced-motion: reduce)").matches);
 await next("stage");
-const page = openArena(canvas, MOULDS), { arena } = page;
+const page = openArena(canvas, MOULDS, keep.read(PLAIN) === navigator.userAgent), { arena } = page;
 await next("page");
 const rules = createRules({ read: () => keep.read(RECORDS), write: (text) => keep.write(RECORDS, text) });
 const sound = createSound();
@@ -228,22 +230,22 @@ function arrange(): void {
   lobby.move(places());
   redraw();
 }
-/** Milliseconds that a browser has to give the GPU back to a page that can be seen. */
-const GPU_BACK = 4000;
-let isBlind = false;
+/** Milliseconds that a browser has to give the GPU back to a page that can be seen, and then to draw everything again. */
+const GPU_BACK = 4000, GPU_LONG = 60_000;
 canvas.addEventListener("webglcontextlost", () => {
-  isBlind = true;
+  if (page.stage.isPlain) keep.write(PLAIN, navigator.userAgent);
   if (isBusy()) flow.pause();
-  // Some never do, and then only a new page helps.
-  let left = GPU_BACK / 500;
+  let waited = 0;
   const wait = setInterval(() => {
-    if (!isBlind) clearInterval(wait);
-    else if (!document.hidden && --left <= 0) location.reload();
-  }, 500);
-});
-canvas.addEventListener("webglcontextrestored", () => {
-  isBlind = false;
-  redraw();
+    if (page.stage.isAlive) {
+      clearInterval(wait);
+      redraw();
+    } else if (!document.hidden && (waited += 100) >= (canvas.getContext("webgl2")?.isContextLost() ? GPU_BACK : GPU_LONG)) {
+      // Some never do, and then only a new page helps.
+      clearInterval(wait);
+      location.reload();
+    }
+  }, 100);
 });
 addEventListener("resize", arrange);
 
@@ -290,6 +292,7 @@ function frame(now: number): void {
   if (alone > RESTS.stop !== asleep) ui.halt((asleep = !asleep), false);
   if (asleep || (isSlow && now - last < SLOWLY)) return;
   const gap = Math.max(0, (now - last) / 1000), real = Math.min(LONGEST, gap);
+  if (flow.scene === "lobby") page.stage.change();
   last = now;
   wrong++;
   const world = flow.step(real, isDown);
@@ -303,6 +306,9 @@ setLevels(settings);
 page.show.still = settings.calm;
 arrange();
 await next("arena");
+await page.started;
+// If the GPU is lost already, the loading screen stays until it is back.
+while (!page.stage.isAlive) await new Promise((done) => setTimeout(done, 50));
 await Promise.race([page.ready, new Promise((done) => setTimeout(done, PATIENCE))]);
 await next("first");
 if (!isDriven) {

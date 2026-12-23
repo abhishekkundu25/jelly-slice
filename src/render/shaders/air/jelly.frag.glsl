@@ -1,6 +1,9 @@
 // Shades one layer of jelly over everything behind it. A ray goes in through the front face, is bent, finds the back face
 // in a few steps and goes out into the lights around. That is much less than what a jelly on a table needs, where rays meet
 // the stone, the tools and other pieces.
+//
+// Direct3D still takes long to compile all of it. So the first pictures are drawn with PLAIN, which leaves out what is not
+// missed at once: seeds, bubbles, and the shine and the waves of liquid in a pocket.
 in vec2 vUv;
 out vec4 outColor;
 
@@ -222,7 +225,7 @@ vec4 seedOn(int pattern, vec3 from, vec3 to, float pixel, out float cover) {
 // What the wall of the pocket and the surface of the liquid mirror. Over the liquid there is air, which mirrors as
 // strongly as a bubble does.
 vec3 withPocket(vec3 inner, vec3 dir, vec3 a, vec3 b, float len, Pocket pocket, int core, vec3 extinction, vec3 scattered) {
-  vec3 wall = coreNormal(core, mix(a, b, pocket.enter / len));
+  vec3 wall = coreNormal(mix(a, b, pocket.enter / len));
   float facing = max(-dot(dir, wall), 0.0), airy = smoothstep(-0.006, 0.006, pocket.over);
   float mirrors = mix(fresnel(facing, 1.12), fresnel(facing, 1.0 / IOR), airy) * smoothstep(0.0, 0.08, pocket.leave - pocket.enter) * step(1e-3, pocket.enter);
   vec3 veil = exp(-extinction * pocket.enter);
@@ -231,7 +234,7 @@ vec3 withPocket(vec3 inner, vec3 dir, vec3 a, vec3 b, float len, Pocket pocket, 
   inner = mix(inner, min(mirrored(reflect(dir, wall), 1.5), vec3(3.0)) * veil + glow, 0.8 * mirrors);
   float crossing = pocket.first;
   if (crossing > pocket.enter && crossing < pocket.leave - 1e-3) {
-    vec3 level = airNormal(core, mix(a, b, crossing / len));
+    vec3 level = airNormal(mix(a, b, crossing / len));
     float down = -dot(dir, level), shine = fresnel(abs(down), down > 0.0 ? 1.33 : 1.0 / 1.33);
     vec3 above = min(mirrored(reflect(dir, level), 1.0), vec3(3.0));
     if (pocket.over < 0.0 && pocket.second < pocket.leave) {
@@ -243,7 +246,7 @@ vec3 withPocket(vec3 inner, vec3 dir, vec3 a, vec3 b, float len, Pocket pocket, 
     inner = mix(inner, above * veil + glow, 0.85 * shine);
   }
   // The liquid climbs a little where it meets the wall.
-  float rim = pocket.enter < 1e-3 ? 0.0 : 1.0 - smoothstep(0.004, 0.016, abs(pocket.over) / length(LEVEL(core).xyz));
+  float rim = pocket.enter < 1e-3 ? 0.0 : 1.0 - smoothstep(0.004, 0.016, abs(pocket.over) / length(airLevel.xyz));
   return inner + 0.22 * rim * veil * (0.4 + 0.4 * inner);
 }
 
@@ -340,8 +343,10 @@ void main() {
   } else {
     int core = CORE(code), flavour = flavourSeen = MEDIUM(code); // the core is -1 where the jelly has no pocket
     float strength = frontRest.w < 0.0 ? CLEAR_STRENGTH : STRENGTH;
+    if (core >= 0) openCore(core);
+#ifndef PLAIN
     if (core >= 0 && kind != 0) {
-      Opening opening = lookInto(core, frontRest.xyz, TO_REST(core) * view, straight);
+      Opening opening = lookInto(frontRest.xyz, toRest * view, straight);
       if (opening.through) {
 #ifdef BEHIND
         discard;
@@ -360,6 +365,7 @@ void main() {
         straight = max(straight - opening.way, 0.0);
       }
     }
+#endif
     // The colours of the star run across its face.
     vec3 run = flavour == STAR ? vec3(0.0, 0.0, -0.90 * uClock) : vec3(0.0);
     frontRest.xyz += run;
@@ -384,8 +390,8 @@ void main() {
       Pocket pocket = Pocket(false, 0.0, 0.0, 0.0, 0.0, 0.0);
       bool varied = uPattern[flavour] >= 0;
       if ((varied || core >= 0) && (!hit.known || !belongs(frontRest.xyz, endRest, hit.way)))
-        endRest = frontRest.xyz + (core >= 0 ? TO_REST(core) * inward : inward) * hit.way;
-      if (core >= 0) pocket = meetCore(core, frontRest.xyz, endRest, hit.way);
+        endRest = frontRest.xyz + (core >= 0 ? toRest * inward : inward) * hit.way;
+      if (core >= 0) pocket = meetCore(frontRest.xyz, endRest, hit.way);
       if (varied || pocket.met) {
         Dye depth, outside = dyeAt(flavour, frontRest.xyz, 0.02);
         scattered = scatterThrough(hit.way, frontRest.xyz, endRest, flavour, core >= 0 ? LIQUID(core) : 0, pocket, strength, lit, uFine ? 4 : 3, jitter, depth);
@@ -402,7 +408,7 @@ void main() {
 
       float blur = uTexture[flavour].x * (0.6 + 1.6 * hit.way), inner = fresnel(max(dot(inward, hit.normal), 0.0), 1.0 / IOR);
       vec3 leaving = refract(inward, -hit.normal, IOR);
-      if (pocket.met && pocket.leave > hit.way - 0.01 && !wetAtLast(pocket) && coreAt(core, endRest) < -0.01) {
+      if (pocket.met && pocket.leave > hit.way - 0.01 && !wetAtLast(pocket) && coreAt(endRest) < -0.01) {
         // It comes out of the open side of a pocket, where there is no surface.
         inner = 0.0;
         leaving = inward;
@@ -415,6 +421,7 @@ void main() {
         beyond += inner * (min(mirrored(bounced, blur + 1.5), vec3(3.0)) * exp(-(medium.absorb + 0.6 * medium.scatter) * 0.7 * hit.way) + 0.7 * scattered);
       }
       light = beyond * through + scattered;
+#ifndef PLAIN
       float pixel = 2.0 * length(uRayY) * eyeDistance / float(textureSize(uFrontNormal, 0).y);
       if (varied && isFruit(uPattern[flavour])) {
         int pattern = uPattern[flavour];
@@ -434,6 +441,7 @@ void main() {
         if (bubble.w > 0.0 && !(pocket.met && bubble.z > pocket.enter && bubble.z < pocket.leave))
           light = mix(light, bubble.x * (lit.sky + 1.4) * exp(-extinction * bubble.z) + light * 0.55, bubble.y);
       }
+#endif
       if (flavour == STAR || flavour == GOLD) {
         // Gifts have a light of their own, and sparks run over them.
         Dye own = dyeAt(flavour, frontRest.xyz, 0.04);
