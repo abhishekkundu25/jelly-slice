@@ -111,12 +111,8 @@ const flow = new Flow({
   halt(on) {
     if (on) sound.pause();
     ui.halt(on, true);
-    if (on) return;
-    sound.resume();
-    // The blade does not cut what it went over in the meantime.
-    const { blade } = arena, { down, at } = blade;
-    blade.start(at);
-    if (!down) blade.end();
+    page.halt(on);
+    if (!on) sound.resume();
   },
   count: (left) => ui.count(left),
 });
@@ -231,15 +227,15 @@ screen.orientation?.addEventListener("change", () => isBusy() && flow.pause());
 /** Whether a finger or a button is down, also when the blade is blunt. */
 let isDown = false;
 /** Where a press began, to tell a tap from a swipe. */
-let pressed: { x: number; y: number; time: number; scene: Scene } | null = null;
-addEventListener("pointerdown", ({ clientX: x, clientY: y, timeStamp: time }) => {
+let pressed: { id: number; x: number; y: number; time: number; scene: Scene } | null = null;
+addEventListener("pointerdown", ({ pointerId: id, clientX: x, clientY: y, timeStamp: time }) => {
   sound.unlock();
-  pressed = { x, y, time, scene: flow.scene };
+  pressed = { id, x, y, time, scene: flow.scene };
   isDown = true;
 }, { capture: true });
 for (const type of ["pointerup", "pointercancel"]) addEventListener(type, () => (isDown = false), { capture: true });
-addEventListener("pointerup", ({ clientX: x, clientY: y, timeStamp: time, target }) => {
-  if (!pressed || target !== canvas || time - pressed.time > TAP.time || Math.hypot(x - pressed.x, y - pressed.y) > TAP.way) return;
+addEventListener("pointerup", ({ pointerId: id, clientX: x, clientY: y, timeStamp: time, target }) => {
+  if (pressed?.id !== id || target !== canvas || time - pressed.time > TAP.time || Math.hypot(x - pressed.x, y - pressed.y) > TAP.way) return;
   const at: Spot = { x: ((2 * x) / innerWidth - 1) * arena.half.x, y: (1 - (2 * y) / innerHeight) * arena.half.y };
   if (ui.isPause(x, y)) flow.pause();
   // Who taps sees how it is done.

@@ -17,6 +17,8 @@ export interface ArenaPage {
   readonly show: Show;
   /** With false the blade only leaves its light, also in the stroke at hand. With true the next stroke cuts again. */
   sharpen(on: boolean): void;
+  /** While the world stands still the blade does so too, and what a finger goes over in the meantime is not cut later. */
+  halt(on: boolean): void;
   /** The blade goes there. */
   stroke(phase: "start" | "move" | "end", at: Spot): void;
   /** Goes on by `real` seconds and draws. Returns what happened. */
@@ -40,7 +42,9 @@ export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[])
   stage.warmUp();
   const rehearsed = arena.rehearse(() => stage.render(0));
 
-  let sharp = true, cuts = false;
+  let sharp = true, cuts = false, halted = false;
+  /** Where a finger holds the blade. */
+  let held: Spot | null = null;
   const sharpen = (on: boolean): void => {
     sharp = on;
     if (on || !cuts) return;
@@ -48,6 +52,17 @@ export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[])
     arena.stroke("end", arena.blade.at);
   };
   const stroke = (phase: "start" | "move" | "end", at: Spot): void => {
+    held = phase === "end" ? null : at;
+    if (!halted) go(phase, at);
+  };
+  const halt = (on: boolean): void => {
+    if (held && on !== halted) {
+      halted = false;
+      go(on ? "end" : "start", held);
+    }
+    halted = on;
+  };
+  const go = (phase: "start" | "move" | "end", at: Spot): void => {
     if (phase === "start") cuts = sharp;
     if (cuts) arena.stroke(phase, at);
     show.stroke(phase, at);
@@ -77,7 +92,7 @@ export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[])
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 
   return {
-    arena, stage, show, stroke, sharpen,
+    arena, stage, show, stroke, sharpen, halt,
     ready: Promise.all([made, rehearsed]).then(() => {}),
     frame(real) {
       const events = arena.step(real);
