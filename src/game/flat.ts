@@ -181,7 +181,7 @@ export function createFlatArena(half: Spot): FlatArena {
       if (command.kind === "toss") queue.push({ toss: command.toss, at: time + command.toss.delay });
       else if (command.kind === "time") {
         goal = command.pace;
-        change = command.over > 0 ? Math.abs(goal - pace) / command.over : Infinity;
+        change = Math.abs(goal - pace) / Math.max(command.over, 1e-6);
         if (command.over === 0) pace = goal;
       } else if (command.kind === "gravity") {
         gravity = command.on;

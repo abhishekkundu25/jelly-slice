@@ -20,6 +20,8 @@ interface Flyer {
   cuts: number;
   /** Costs nothing when it falls. */
   free: boolean;
+  /** About where it hangs, while weightless. */
+  hangs: Spot | null;
 }
 
 interface Line {
@@ -88,7 +90,7 @@ export function createRules(keep?: Keep): Game {
   function setPace(to: number, over: number): void {
     commands.push({ kind: "time", pace: to, over });
     goal = to;
-    change = over > 0 ? Math.abs(to - pace) / over : Infinity;
+    change = Math.abs(to - pace) / Math.max(over, 1e-6);
   }
 
   function win(gain: number, spot: Spot, word: string | null): void {
@@ -168,7 +170,7 @@ export function createRules(keep?: Keep): Game {
       if (kind === "gold") word = WORDS.gold;
       gain += onFirst(cut, flyer);
       const { enter, rise } = flyer.path;
-      if (!rush && kind !== "star" && clock > enter + rise && cut.at.y < LATE.below * field.metres) {
+      if (!rush && !flyer.free && !CAST[kind].gift && clock > enter + rise && cut.at.y < LATE.below * field.metres) {
         gain += LATE.bonus;
         word ??= WORDS.late;
       }
@@ -213,7 +215,13 @@ export function createRules(keep?: Keep): Game {
     const caught = wholes().filter(({ tossed, path }) => tossed && !CAST[path.kind].gift);
     const seconds = RUSH.seconds + RUSH.caught * Math.min(caught.length, RUSH.mostCaught);
     // What hangs there is safe.
-    for (const flyer of flyers.values()) flyer.free = true;
+    for (const flyer of flyers.values()) {
+      flyer.free = true;
+      if (!flyer.tossed) continue;
+      // It drifts on a little.
+      const here = at(flyer.path, clock), there = at(flyer.path, clock + 0.05);
+      flyer.hangs = { x: here.x + 6 * (there.x - here.x), y: here.y + 6 * (there.y - here.y) };
+    }
     rush = { caught: caught.length, until: clock + seconds, ending: false, cuts: 0, page: 0 };
     tally.rushes++;
     // It is all spent, and what comes now counts for the next one.
@@ -251,9 +259,9 @@ export function createRules(keep?: Keep): Game {
     flyers.delete(id);
     const { path } = flyer;
     if (path.kind === "star") starWaits = STAR.again;
-    if (path.kind === "burr" || CAST[path.kind].gift || flyer.free) return;
+    if (path.kind === "burr" || CAST[path.kind].gift) return;
     dropped = true;
-    if (teaching()) return;
+    if (flyer.free) return;
     loseHeart("miss", metres({ x: at(path, clock).x, y: -1 }));
   }
 
@@ -286,7 +294,7 @@ export function createRules(keep?: Keep): Game {
       const { mould, flavour } = dress(kind, dice);
       const liquid = CAST[kind].liquid ?? (filled ? FILLING : null);
       if (kind !== "burr") size++;
-      flyers.set(id, { id, wave: waveId, liquid, path, tossed: false, cuts: 0, free: teaching() && kind !== "burr" });
+      flyers.set(id, { id, wave: waveId, liquid, path, tossed: false, cuts: 0, free: teaching() && kind !== "burr", hangs: null });
       commands.push({
         kind: "toss",
         toss: {
@@ -299,8 +307,8 @@ export function createRules(keep?: Keep): Game {
 
   /** What the last wave was adds to the heat. */
   function settle(): void {
-    if (mode === "daily") progress = waveIndex;
-    else if (hurt) progress += HEAT.hurt;
+    if (!waveId || mode === "daily") return;
+    if (hurt) progress += HEAT.hurt;
     else progress += lined * 2 > size ? HEAT.lines + HEAT.early * (1 - heat()) : HEAT.fine;
     hurt = false;
     lined = 0;
@@ -329,6 +337,8 @@ export function createRules(keep?: Keep): Game {
       feast = null;
     } else {
       waveIndex++;
+      // The round of a day gets hotter by the number of the wave alone, and is the same for everybody.
+      if (mode === "daily") progress = HEAT.daily * waveIndex;
       starWaits--;
       next = null;
     }
@@ -365,7 +375,7 @@ export function createRules(keep?: Keep): Game {
       now.ending = true;
       events.push({ kind: "rush", phase: "ending", seconds: left });
     } else if (left < RUSH.ending + 0.8 || there.length > 1) return;
-    const taken = [...flyers.values()].filter(({ cuts }) => cuts === 0).map(({ path, tossed }) => (tossed ? at(path, Math.min(clock, path.enter + path.rise)) : path.peak));
+    const taken = [...flyers.values()].filter(({ cuts }) => cuts === 0).map(({ path, hangs }) => hangs ?? path.peak);
     const wave = director.sky(tally.rushes - 1, now.page++, taken, now.ending ? RUSH.finale : RUSH.count);
     if (wave.slots.length) toss(wave, wave.slots.map((slot) => ({ ...pathOf(field, slot), enter: clock + 0.05 + slot.moment })));
   }
