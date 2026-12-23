@@ -17,6 +17,13 @@ All times are `TIMES` in `flow.ts`. For 0.7 seconds the picture nearly stands st
 
 `photo.ts` copies the game's canvas 90 ms after the last cut of a line, in the same frame in which it was drawn. A browser throws that picture away afterwards.
 
+## What the card says
+`wordsOf` in `card.ts` chooses, and there are never more than three lines under the number: what was great (a feat of `src/game/steps.ts`, or a record), how close the record was, and the next feat. When one comes, another goes. `feats.ts` has the names of feats that are done.
+
+The round of the day counts once. `days.ts` makes the week that its card shows, from the first day that was played on. A day that was missed is an empty place. The jelly of the day stands on the title, and on each card until its round was played. Later goes are practice and change nothing.
+
+On the title one bead stands for each feat that is done, and an empty one for the next. How many there are in all is for finding out.
+
 ## Taps
 A tap on the title cuts the jelly that waits. A tap in play makes a short stroke through the place of the finger, so it cuts one jelly and never a line.
 

@@ -1,6 +1,6 @@
 /** Everything on the page but the jelly. It only listens, and says when somebody presses something. */
 import type { GameEvent, Spot } from "../game/contract";
-import { capital, Card, wordsOf, type Result } from "./card";
+import { Card, wordsOf, type Result } from "./card";
 import { add } from "./dom";
 import { TIMES, type Mode } from "./flow";
 import { Hud } from "./hud";
@@ -188,7 +188,7 @@ export function createUi(root: HTMLElement, settings: Settings, half: () => Spot
       });
     },
     praise(text) {
-      feat.textContent = capital(text);
+      feat.textContent = text;
       const still = isCalm() ? "none" : "translateX(-24px)";
       play(feat, [{ opacity: 0, transform: still }, { opacity: 1, transform: "none", offset: 0.08, easing: "linear" }, { opacity: 1, transform: "none", offset: 0.85 }, { opacity: 0, transform: "none" }], { duration: PRAISE });
     },

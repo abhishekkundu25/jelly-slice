@@ -57,8 +57,6 @@ export function highlight({ tally, broken, best }: Pick<Result, "tally" | "broke
   return { text: isBest ? `${text}, a new best` : share >= CLOSE ? `${text}, best ${best[name]}` : text, isBest };
 }
 
-export const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
-
 /** What stands under the bar. */
 export function verdict(score: number, before: number): string {
   if (before <= 0) return "";
@@ -77,12 +75,12 @@ export interface Words {
 }
 
 export function wordsOf(result: Result, pictured = 0): Words {
-  const { tally: { score }, broken, before, done, next, day } = result, best = highlight(result, pictured), did = done === null ? null : capital(done);
-  const gold = did ?? (best.isBest ? best.text : ""), told = next ? `Next: ${next}` : best.isBest ? "" : best.text;
+  const { tally: { score }, broken, before, done, next, day } = result, best = highlight(result, pictured);
+  const gold = done ?? (best.isBest ? best.text : ""), told = next ? `Next: ${next}` : best.isBest ? "" : best.text;
   if (day) {
     const today = day.week.at(-1)!.score ?? score, yesterday = day.week.at(-2)?.score ?? null;
     const note = !day.counts ? `Today stays ${number(today)}` : yesterday === null ? "" : `Yesterday ${number(yesterday)}`;
-    const great = did ?? (day.counts && broken.includes("score") ? "Your best ever" : gold);
+    const great = done ?? (day.counts && broken.includes("score") ? "Your best ever" : gold);
     // The week takes the place of a line.
     return { note, gold: great, told: great && day.counts ? "" : told };
   }
@@ -156,7 +154,8 @@ export class Card {
       [...this.week.children].forEach((cube, i) => ((cube as HTMLElement).style.setProperty("--size", String(sizes[i])), cube.classList.toggle("missed", !sizes[i])));
     }
     for (const name of ["note", "gold", "told"] as const) {
-      this[name].textContent = words[name];
+      // No line ends between a number and what it counts.
+      this[name].textContent = words[name].replace(/(\d) /g, "$1\u00a0");
       this[name].hidden = !words[name];
     }
     this.gold.classList.toggle("feat", result.done !== null);

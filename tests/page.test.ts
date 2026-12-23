@@ -1,8 +1,10 @@
 import { expect, test } from "vitest";
+import { STEPS } from "../src/game/steps.ts";
 import { createRecords } from "../src/game/records.ts";
 import { highlight, verdict, wordsOf } from "../src/ui/card.ts";
 import { sizesOf, weekOf } from "../src/ui/days.ts";
 import { lengthOf, standOf } from "../src/ui/digits.ts";
+import { doneName, hardestOf } from "../src/ui/feats.ts";
 import { Flow, TIMES, type Hooks } from "../src/ui/flow.ts";
 import { setLine } from "../src/ui/letters.ts";
 import { buzzFor } from "../src/ui/phone.ts";
@@ -195,6 +197,12 @@ test("a card says one great thing and one next thing, and never the same twice",
   expect(wordsOf({ ...plain, broken: ["sky"] }).gold).toBe("19 cuts weightless, a new best");
   // Nothing is left to do, so what was best is worth telling again.
   expect(wordsOf({ ...plain, next: null })).toEqual({ note: "725 short of your best", gold: "", told: "3 in one stroke, best 4" });
+});
+
+test("a feat that is done does not sound like one that is still to do", () => {
+  for (const { id } of STEPS) expect(doneName(id), id).toMatch(/^([0-9]|You |The |A |Nothing |Two |Just |Today|Weightless )/);
+  expect(hardestOf(["line2", "gold", "line3"])).toBe("You caught the golden duck");
+  expect(hardestOf(["day"])).toBeNull();
 });
 
 test("the first go of a day counts, and its card says so", () => {
