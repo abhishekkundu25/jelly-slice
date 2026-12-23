@@ -1,8 +1,9 @@
 import type { GameEvent, LiquidId } from "../game/contract";
 import { random } from "./random";
+import { pulse, themes } from "./tuning";
 
 export function script(name: string) {
-  const seconds = name === "round" ? 60 : name === "cuts" ? 17 : name === "combo" ? 4 : name === "storm" ? 3 : 7;
+  const seconds = Object.hasOwn(themes, name) ? 19 : name === "round" ? 60 : name === "cuts" ? 17 : name === "combo" ? 4 : name === "storm" ? 3 : 7;
   const frames = Array.from({ length: seconds * 60 }, (): GameEvent[] => []);
   const r = random(5678);
   const add = (at: number, event: GameEvent) => frames[Math.round(at * 60)]?.push(event);
@@ -22,7 +23,12 @@ export function script(name: string) {
       add(time + 0.39, { kind: "splash", time: time + 0.39, at, liquid, strength: 0.3 + 0.4 * r() });
     }
   }
-  if (name === "cuts") {
+  if (Object.hasOwn(themes, name)) {
+    add(0, start);
+    add(0, { kind: "heat", level: 0.39 });
+    add(16 * 60 / pulse.bpm, { kind: "heat", level: 0.77 });
+    add(32 * 60 / pulse.bpm, { ...over, score: 0 });
+  } else if (name === "cuts") {
     for (let i = 0; i < 20; i++) strike(0.2 + i * 0.82, i + 1, i, (i % 4 - 1.5) * 1.36, 1 + Math.floor(i / 4));
   } else if (name === "combo") {
     for (let i = 0; i < 8; i++) strike(0.24 + i * 0.18, i + 1, 1, (i - 3.5) * 0.72, 1 + i % 2);

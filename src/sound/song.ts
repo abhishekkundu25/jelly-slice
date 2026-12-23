@@ -1,6 +1,6 @@
 import type { Random } from "../audio/dsp";
 import type { Output } from "./mix";
-import { mix, pulse } from "./tuning";
+import { mix, pulse, themes } from "./tuning";
 
 const tick = 15 / pulse.bpm;
 export const pitch = (n: number) => 2 ** (n / 12);
@@ -12,7 +12,8 @@ export class Song {
   private start = 0;
   private step = 0;
   private changes = pulse.changes[0];
-  private melody = pulse.phrases[0];
+  private phrases = themes[pulse.tune];
+  private melody = this.phrases[0];
   private rest = false;
   private fill = false;
 
@@ -48,8 +49,12 @@ export class Song {
     const part = bar % 4;
     const i = this.step % 16;
     if (!i) {
-      if (!part) this.changes = pulse.changes[bar ? Math.floor(r() * pulse.changes.length) : 0];
-      this.melody = pulse.phrases[bar < 4 || !part || r() < 0.68 ? part : (part + 2) % 4];
+      if (!part) {
+        this.changes = pulse.changes[bar ? Math.floor(r() * pulse.changes.length) : 0];
+        const bridge = heat > 0.6 ? themes.skip : themes.drift;
+        this.phrases = bar >= 8 && r() < 0.33 ? bridge : themes[pulse.tune];
+      }
+      this.melody = this.phrases[bar < 4 || !part || r() < 0.68 ? part : (part + 2) % 4];
       this.rest = bar > 0 && (part === 2 ? r() < 0.52 : r() < 0.14);
       this.fill = r() < (part === 3 ? 0.7 : 0.18);
     }

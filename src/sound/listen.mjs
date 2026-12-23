@@ -26,6 +26,8 @@ try {
     const { Mixer, loadPlayer } = await import("/src/sound/mix.ts");
     const { Score } = await import("/src/sound/score.ts");
     const { script } = await import("/src/sound/rounds.ts");
+    const { pulse, themes } = await import("/src/sound/tuning.ts");
+    const main = pulse.tune;
     const seed = 34777;
     const worker = new Worker("/src/sound/worker.ts", { type: "module" });
     const bank = await new Promise((resolve, reject) => {
@@ -35,12 +37,14 @@ try {
     });
     worker.terminate();
     window.render = async (name, pace, native) => {
+      pulse.tune = Object.hasOwn(themes, name) ? name : main;
       const frames = name === "play" ? script("round").slice(27 * 60, 47 * 60) : script(name);
       if (name === "play") frames[0].unshift({ kind: "round", phase: "start", score: 0, best: 0 });
       const ctx = new OfflineAudioContext(2, frames.length * 800, 48000);
       const loaded = !native && await loadPlayer(ctx);
       if (!native && !loaded) throw Error("AudioWorklet not loaded");
-      const mixer = new Mixer(ctx, bank, seed, loaded);
+      const levels = { music: 1, effects: Object.hasOwn(themes, name) ? 0 : 1, muted: false };
+      const mixer = new Mixer(ctx, bank, seed, loaded, levels);
       const score = new Score(mixer, seed);
       const times = [];
       const started = performance.now();
@@ -80,7 +84,7 @@ try {
     };
   });
   const names = args.filter(n => !n.startsWith("--"));
-  for (const name of names.length ? names : ["round", "cuts", "combo", "end", "best", "storm"]) {
+  for (const name of names.length ? names : ["round", "cuts", "combo", "end", "best", "storm", "moon", "skip", "drift"]) {
     const result = await page.evaluate(([n, pace, native]) => window.render(n, pace, native), [name, args.includes("--pace"), args.includes("--native")]);
     if (typeof result !== "string") {
       console.log(name, result);
