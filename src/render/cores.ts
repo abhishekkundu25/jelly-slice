@@ -83,6 +83,11 @@ export class Cores {
     return form;
   }
 
+  /** Before the first draw, also of a new context, because three.js makes its buffer as large as what is in the list then. */
+  sendAll(): void {
+    this.shares.uniforms = [...this.parts];
+  }
+
   /** Call it when the liquid has moved. */
   update(viewOf: (id: number) => PocketView | undefined): void {
     let used = 0;

@@ -203,13 +203,17 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
   const camera = new THREE.PerspectiveCamera(VERTICAL_FOV, 1, 0.2, 60);
   camera.position.set(0, 0, eye);
 
-  const room = bakeCube(renderer, 256, roomFragment, {});
+  const bakeRoom = () => bakeCube(renderer, 256, roomFragment, {});
+  let room = bakeRoom();
   const mist = new THREE.WebGLRenderTarget(1024, 1024, {
     depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping,
   });
-  const clouds = new ScreenPass(mistFragment, {});
-  clouds.draw(renderer, mist);
-  clouds.dispose();
+  const bakeMist = (): void => {
+    const clouds = new ScreenPass(mistFragment, {});
+    clouds.draw(renderer, mist);
+    clouds.dispose();
+  };
+  bakeMist();
 
   const landings: Landing[] = [];
   const mood: Mood = {
@@ -477,6 +481,18 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     renderer.getContext().flush();
   }
 
+  function warmUp(): void {
+    // Without the liquid of the game. Its first picture leaves out numbers of the blocks that three.js must have seen once.
+    const given = liquids;
+    liquids = null;
+    cores.sendAll();
+    lights.setTrail(new Float32Array(4 * samples), samples);
+    lights.add({ kind: Spark.Ring, x: 0, y: 0, size: 0, life: 1e-3, color: [0, 0, 0] });
+    render(0);
+    lights.setTrail(new Float32Array(0), 0);
+    liquids = given;
+  }
+
   function removeBody(id: number): void {
     if (!bodies.delete(id)) return;
     herd.remove(id);
@@ -487,18 +503,20 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
   apply(governor.quality);
   sendShaders();
 
+  // A phone takes the GPU away from a page that was in the background. three.js sends everything again but what was drawn only once.
+  const restore = (): void => {
+    room.dispose();
+    room = bakeRoom();
+    shared.uEnvironment.value = room.texture;
+    bakeMist();
+    sendShaders();
+    warmUp();
+    shownLiquid = -1;
+  };
+  canvas.addEventListener("webglcontextrestored", restore);
+
   return {
-    camera, mood, landings, lights, half, resize, removeBody, render,
-    warmUp() {
-      // Without the liquid of the game. Its first picture leaves out numbers of the blocks that three.js must have seen once.
-      const given = liquids;
-      liquids = null;
-      lights.setTrail(new Float32Array(4 * samples), samples);
-      lights.add({ kind: Spark.Ring, x: 0, y: 0, size: 0, life: 1e-3, color: [0, 0, 0] });
-      render(0);
-      lights.setTrail(new Float32Array(0), 0);
-      liquids = given;
-    },
+    camera, mood, landings, lights, half, resize, removeBody, render, warmUp,
     addBody(id, shape, deformed, look) {
       removeBody(id);
       const { flavour, filling, mould, clear: isClear } = look, { kind, indices } = shape.surface, { position, normal } = deformed;
@@ -530,6 +548,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
       apply(quality === null ? governor.quality : DETAILS[quality]!);
     },
     dispose() {
+      canvas.removeEventListener("webglcontextrestored", restore);
       herd.dispose();
       lights.dispose();
       for (const mesh of [flow.mesh, space, stars, glows]) mesh.geometry.dispose();
