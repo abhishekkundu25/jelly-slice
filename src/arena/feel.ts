@@ -24,7 +24,7 @@ export const SPIN_LEAN = 0.95;
  * differs from one to the next, and how far its axis leans. That makes it tumble a little, and it still never turns away.
  * Seen like that it is larger, so for the blade it is only `size` of that, and as easy to catch as if it turned any way.
  */
-export const FACE = { tip: 1.36, vary: 0.3, lean: 0.34, size: 0.93 } as const;
+export const FACE = { tip: 1.36, vary: 0.3, lean: 0.26, size: 0.93 } as const;
 /** Jellies fly in layers this far apart in depth, so that two that cross do not run into each other. */
 export const LAYERS: readonly number[] = [0, 1.7, -1.7, 3.2, -3.2];
 /** Hazards have layers of their own in front of everything, even of a giant, so that nothing ever hides one. */

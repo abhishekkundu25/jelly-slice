@@ -218,9 +218,9 @@ export class Pops {
     return Math.max(0, ...this.large.map((pop) => (pop.isFree || pop.leaves ? 0 : READS - time(pop))));
   }
 
-  /** Words that could be read by now go. */
+  /** Words that could be read by now go. A timer and an animation can be a picture or two apart. */
   rest(): void {
-    for (const pop of this.large) if (!pop.isFree && time(pop) >= READS) this.dismiss(pop);
+    for (const pop of this.large) if (!pop.isFree && time(pop) > READS - 40) this.dismiss(pop);
   }
 
   /** What must not be covered, now and in a moment. What lies there already goes. */
