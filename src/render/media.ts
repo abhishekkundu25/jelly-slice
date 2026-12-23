@@ -69,6 +69,7 @@ const FRAMES: Record<MouldId, Frame> = {
   octopus: { radius: 0.92 },
   burr: { radius: 1.05 },
   roll: { radius: 1 },
+  avocado: { radius: 0.72 },
   egg: { radius: 0.68 },
 };
 

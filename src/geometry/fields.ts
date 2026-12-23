@@ -206,6 +206,11 @@ const burr: Field = (x, worldY, z) => {
 export const ROLL = { radius: 0.72, half: 0.86 } as const;
 const roll: Field = (x, y, z) => smoothMax(Math.hypot(y - ROLL.radius, z) - ROLL.radius, Math.abs(x) - ROLL.half, 0.2);
 
+const avocado: Field = (x, y, z) => {
+  const wide = Math.hypot(x, z);
+  return smoothMin(Math.hypot(wide, y - 0.7) - 0.7, Math.hypot(wide, y - 1.42) - 0.36, 0.75);
+};
+
 const egg: Field = (x, y, z) => {
   const slim = 1 + 0.17 * (y - 0.82);
   return ellipsoid(x * slim, y, z * slim, 0, 0.82, 0, 0.66, 0.82, 0.66);
@@ -230,5 +235,6 @@ export const MOULD_FIELDS: Record<MouldId, MouldField> = {
   wheel: around(wheel, 1.15, 0.58),
   burr: around(burr, 1.15, 2 * BURR_MIDDLE),
   roll: around(roll, 0.95, 1.44),
+  avocado: around(avocado, 0.8, 1.85),
   egg: around(egg, 0.75, 1.7),
 };

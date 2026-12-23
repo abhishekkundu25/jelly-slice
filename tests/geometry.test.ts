@@ -6,7 +6,7 @@ import { createMould, cutBody, deformSurface, surfaceVolume } from "../src/geome
 const MOULDS: MouldId[] = ["pudding", "cube", "ring", "heart", "star", "dome", "bear", "bunny", "duck", "octopus"];
 
 /** Those that come later in the game, as coarse as they are there. */
-const LATER: MouldId[] = ["roll", "egg"];
+const LATER: MouldId[] = ["roll", "avocado", "egg"];
 
 function createRandom(seed: number): () => number {
   let state = seed;

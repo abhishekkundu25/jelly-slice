@@ -17,6 +17,7 @@ export type Lay = (x: number, y: number, z: number, isSkin: boolean, mould: Moul
 const BANDS = 8;
 /** `Math.hypot` takes several times as long, and this runs for every vertex of every new piece. */
 const far = (x: number, y: number, z = 0) => Math.sqrt(x * x + y * y + z * z);
+const clamp = (x: number, low: number, high: number) => Math.min(high, Math.max(low, x));
 /** The place of a band and a part of it, where 0.5 is its middle. */
 const band = (at: number) => at / BANDS;
 
@@ -33,6 +34,13 @@ export const shells = (...depths: readonly number[]): Lay => (x, y, z, isSkin, m
 export const rolled: Lay = (_, y, z, __, ___, out) => {
   const up = y - ROLL.radius;
   out[0] = up, out[1] = far(up, z), out[2] = z;
+};
+
+/** Skin, flesh that gets paler, and a stone. */
+export const stoned: Lay = (x, y, z, isSkin, mould, out) => {
+  const stone = 0.31 - far(x, y - 0.66, z), deep = isSkin ? 0 : -MOULD_FIELDS[mould].field(x, y, z);
+  const at = stone > -0.03 ? 5 + clamp(stone * 14, -0.5, 1.5) : deep < 0.07 ? 0.5 + deep / 0.14 : 1 + clamp((deep - 0.07) / 0.09, 0, 3.4);
+  out[0] = x, out[1] = band(at), out[2] = z;
 };
 
 /** Straight up as they are, but bent into a windmill: the shader winds the bands around the middle, and they lag behind on the way out. */

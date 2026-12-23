@@ -1,4 +1,4 @@
-import { rolled, shells, windmill, type Lay } from "./lays";
+import { rolled, shells, stoned, windmill, type Lay } from "./lays";
 
 type Rgb = readonly [number, number, number];
 
@@ -172,6 +172,10 @@ const RASPBERRY: Dye = { absorb: [0.14, 2.0, 1.0], scatter: [2.0, 0.35, 0.7] };
 const MINT: Dye = { absorb: [1.0, 0.14, 0.42], scatter: [1.0, 2.3, 1.8] };
 const MANGO: Dye = { absorb: [0.05, 0.5, 3.2], scatter: [0.9, 0.5, 0.04] };
 const ROSE: Dye = { absorb: [0.08, 0.85, 0.35], scatter: [2.8, 1.5, 2.2] };
+const PEEL: Dye = { absorb: [2.6, 0.75, 5], scatter: [0.7, 1.5, 0.25] };
+const PULP: Dye = { absorb: [0.75, 0.14, 2.0], scatter: [1.7, 2.6, 0.5] };
+const BUTTER: Dye = { absorb: [0.14, 0.12, 1.3], scatter: [3.2, 3.2, 1.2] };
+const STONE: Dye = { absorb: [1.6, 4.2, 8], scatter: [1.5, 0.5, 0.15] };
 const GRAPE: Dye = { absorb: [0.8, 2.6, 0.35], scatter: [0.8, 0.2, 1.6] };
 const CHERRY: Dye = { absorb: [0.3, 4.2, 3.6], scatter: [0.9, 0.05, 0.06] };
 const LEMON: Dye = { absorb: [0.06, 0.16, 3.4], scatter: [1.6, 1.35, 0.06] };
@@ -185,6 +189,7 @@ const SWEETS: readonly Flavour[] = [
   laid("mango", "Mango and milk", "#ffa51f", "orange", [MANGO, MANGO, CREAM, CREAM, CREAM, CREAM, CREAM, MANGO], shells(0.1, 0.2, 0.3)),
   laid("candy", "Candy shells", "#35c9b4", "lychee", [MINT, CREAM, ROSE, CREAM, LEMON, CREAM, GRAPE, MINT], shells(0.08, 0.14, 0.22, 0.28, 0.36, 0.42)),
   laid("roulade", "Roulade", "#e8508a", "strawberry", [RASPBERRY, RASPBERRY, RASPBERRY, RASPBERRY, RASPBERRY, CREAM, CREAM, CREAM], rolled, { rounds: [0, 1 / 0.33, 0], spin: 1 }),
+  laid("avocado", "Avocado", "#7fae3a", "lime", [PEEL, PULP, PULP, BUTTER, BUTTER, STONE, STONE, PEEL], stoned),
   laid("peppermint", "Peppermint", "#f0405a", "strawberry", [CREAM, CREAM, CREAM, CREAM, CHERRY, CHERRY, CHERRY, CHERRY], windmill, { rounds: [0, 0.9, 0], spin: 6 }),
 ];
 
