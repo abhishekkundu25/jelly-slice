@@ -11,7 +11,7 @@ export const mix = {
   echoTone: 3400, glide: 0.025, coast: 0.064, airFade: 0.034, airSpeed: 0.47,
   floatSkin: 0.49, floatWeight: 0.24, floatWater: 0.46, floatToss: 0.65,
   snap: 0.53, body: 0.34, note: 0.16, ring: 0.177, reply: 0.085, contact: 0.046,
-  breeze: 0.085, miss: 0.095, toss: 0.145, warn: 0.28, underBurr: 0.1, gush: 0.19, splash: 0.135,
+  breeze: 0.085, miss: 0.095, toss: 0.145, warn: 0.28, crumble: 0.156, step: 0.108, underBurr: 0.1, gush: 0.19, splash: 0.135,
   burst: 0.116, tick: 0.106, heartbeat: 0.063, rim: 0.196, settle: 0.217,
   lift: 0.26, fall: 0.56, heart: 0.31, button: 0.18, chime: 0.21,
   kick: 0.27, brush: 0.115, hat: 0.075, bass: 0.19, keys: 0.115, lead: 0.15, cloud: 0.093,
@@ -63,7 +63,7 @@ export const pulse = {
 
 export const touch = {
   fast: 45, miss: 0.42, grace: 0.06, clean: 0.41, minSize: 0.16, maxSize: 1.65, sizePitch: -0.36,
-  burstGap: 0.044, burstSpeed: 1.41, burrLead: 0.08, graze: 0.23, thin: 0.76, lift: 0.65, slow: 13, contactGap: 0.12,
+  burstGap: 0.044, burstSpeed: 1.41, burrLead: 0.08, flare: 0.22, stingSpeed: 0.68, graze: 0.23, thin: 0.76, lift: 0.65, slow: 13, contactGap: 0.12,
   edge: 0.83, speedPitch: 0.29, heightPitch: 0.068, spread: 0.12, weightSpread: 0.18,
   speedGain: 0.25, centerGain: 0.21, depthGain: 0.14, depth: 3, bodyDelay: 0.002,
   pileup: 0.087, noteDuck: 0.32, gushGap: 0.07, splashGap: 0.105, splashSpeed: 1.75,
@@ -193,13 +193,11 @@ export function makeBank(seed: number) {
       noise(t, 0, 340, 1210, 0.048, 0.061, 0.37, 1.9);
       addBubble(t, 0.006, { freq: between(r, 155, 185), gain: 0.75, ring: 2.8, rise: 0.41 });
     }),
-    warning: patch(0.63, 1, t => {
-      for (const at of [0, 0.165]) {
-        for (const hz of [231, 244, 462, 693]) {
-          addBell(t, at, { freq: hz, gain: 230 / hz, attack: 0.007, decay: 0.075 });
-        }
-        noise(t, at, 2050, 430, 0.002, 0.039, 0.32, 2.5);
+    warning: patch(touch.flare, 1, t => {
+      for (const hz of [231, 244, 462, 693]) {
+        addBell(t, 0, { freq: hz, gain: 230 / hz, attack: 0.003, decay: 0.041 });
       }
+      noise(t, 0, 2050, 430, 0.001, 0.021, 0.32, 2.5);
     }),
     lift: patch(1.48, 1, t => {
       noise(t, 0, 185, 2600, 0.32, 0.32, 0.48, 1.65);
@@ -254,6 +252,19 @@ export function makeBank(seed: number) {
     contact: patch(0.113, 3, t => {
       noise(t, 0, 900, 310, 0.005, 0.021, 0.19, 2.8);
       noise(t, 0.004, 1800, 1430, 0.003, 0.013, 0.067);
+    }),
+    crumble: patch(0.15, 4, t => {
+      const pitch = between(r, 0.85, 1.17);
+      for (const at of [0, 0.014, 0.043]) {
+        const hz = pitch * 2350 / (1 + at * 32);
+        noise(t, at, hz, hz * 0.48, 0.0007, 0.006, 0.46 - at * 4, 1.6);
+      }
+      addBell(t, 0.045, { freq: 257 * pitch, gain: 0.37, attack: 0.002, decay: 0.015 });
+    }),
+    step: patch(0.54, 1, t => {
+      addBell(t, 0, { freq: root * 1.5, gain: 1, attack: 0.005, decay: 0.066 });
+      addBell(t, 0, { freq: root * 3, gain: 0.18, attack: 0.004, decay: 0.034 });
+      addBell(t, 0.074, { freq: root * 2, gain: 0.81, attack: 0.008, decay: 0.086 });
     }),
   };
 }
