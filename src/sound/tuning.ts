@@ -44,7 +44,8 @@ export const pulse = {
   bpm: 112, swing: 0.092, snap: 0.005, chain: 0.63, ahead: 0.075,
   scale: [0, 2, 4, 7, 9],
   steps: 0.038, latest: 0.16, meterDelay: 0.1, replyDelay: 0.052, replyGap: 0.18,
-  rimStart: 0.105, rimEnd: 0.423, settle: 0.471, halfLoad: 14, rimHits: 8,
+  rimStart: 0.105, rimEnd: 0.59, halfLoad: 14, rimHits: 8,
+  lastRim: [0.66, 0.79], settleGap: 0.08, settleBy: 0.9, stragglers: 1 / 6,
   hold: [7, 9, 12, 14, 16], starSpace: 0.68,
   // The two flashes of the planet rim in Show.keepWorld.
   heartRate: 1.05, heartSecond: 0.24, heartGap: 0.44, heartFade: 6,

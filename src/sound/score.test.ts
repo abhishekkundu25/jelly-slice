@@ -304,7 +304,7 @@ it("keeps the last heart under the band, recedes and skips rests, weightless and
   expect(beats()).toHaveLength(2);
 });
 
-it("gives busier skies a heavier half second on the rim without moving the impact", () => {
+it("gives busier skies more weight and resolves even with no pieces left to land", () => {
   const strikes = [0, 3, 18, 64].map(cuts => {
     const { score, out } = setup();
     score.hear([{ kind: "rush", phase: "end", seconds: 0, cuts }], 2);
@@ -313,7 +313,7 @@ it("gives busier skies a heavier half second on the rim without moving the impac
     if (cuts) {
       expect(played.at(-1)![0]).toBe("settle");
       expect(played[1][1]).toBeGreaterThan(2.08);
-      expect(played.at(-1)![1]).toBeLessThan(2.5);
+      expect(played.at(-1)![1]).toBeCloseTo(2.74);
     } else expect(played).toHaveLength(1);
     return played.filter(n => n[0] === "rim");
   });
@@ -346,4 +346,41 @@ it("answers a cluster of tiny fragments once without a note, touch or near miss"
   score.hear([], 1.2);
   expect(out.play.mock.calls.map(n => n[0])).toEqual(["plain"]);
   expect(out.play.mock.calls[0][2]).toBeLessThan(mix.snap / 4);
+});
+
+it("follows quick and slow falls at the same cut count and caps a missing last exit", () => {
+  // The two final drops from the review, as frames after the gravity event.
+  for (const [exits, target] of [
+    [[29, 30, 36, 39, 41, 44, 45, 46], 0.75],
+    [[21, 36, 46, 48, 60], 0.9],
+    [[Infinity], 0.9],
+  ] as const) {
+    const { score, out } = setup();
+    score.hear(exits.map((_, id) => ({ kind: "tossed", id, time: 0, at, size: 1, hazard: false })), 0);
+    score.hear([{ kind: "rush", phase: "end", seconds: 0, cuts: 30 }], 1);
+    for (let frame = 1; frame <= 80; frame++) {
+      const time = 1 + frame / 60;
+      const id = exits.findIndex(n => n === frame);
+      score.hear(id < 0 ? [] : [{ kind: "lost", id, time, hazard: false, wasCut: true }], time);
+    }
+    const played = out.play.mock.calls;
+    expect(played.find(n => n[0] === "fall")![1]).toBe(1);
+    const last = played.filter(n => n[0] === "rim");
+    expect(last).toHaveLength(7);
+    const note = played.filter(n => n[0] === "settle");
+    expect(note).toHaveLength(1);
+    expect(note[0][1]).toBeCloseTo(1 + target, 5);
+    expect(note[0][1] - last.at(-1)![1]).toBeGreaterThanOrEqual(0.079);
+  }
+});
+
+it("drops a pending landing when the round ends or restarts", () => {
+  for (const phase of ["over", "start"] as const) {
+    const { score, out } = setup();
+    score.hear([start, { kind: "tossed", id: 1, time: 0, at, hazard: false, size: 1 }], 0);
+    score.hear([{ kind: "rush", phase: "end", seconds: 0, cuts: 26 }], 1);
+    score.hear([{ ...start, phase }], 1.4);
+    score.hear([], 1.88);
+    expect(out.play.mock.calls.some(n => n[0] === "settle")).toBe(false);
+  }
 });

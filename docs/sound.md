@@ -6,7 +6,7 @@ Cuts climb in E-flat pentatonic. The first note may wait up to 5 ms for the beat
 
 **Moon Jelly** opens the title and leads the band. **Skip** answers in short syncopations, **Drift** in longer spaces. Heat adds a backbeat and more motion. The band keeps time across empty waves. On one heart, a soft double pulse follows the rim of the planet at 63 beats per minute and recedes. On the last loss the heart breaks, then the card melody enters at 700 ms.
 
-A waiting star gets a rising tick for each whole target it would catch, up to five. Weightlessness trades bass and drums for sustained keys, wide echoes and ringing cuts. Three falling notes count down to the impact. The first blow stays constant. More cuts bring more pieces striking the rim from both sides, settling together on E-flat after 471 ms. The band waits for a fresh toss.
+A waiting star gets a rising tick for each whole target it would catch, up to five. Weightlessness trades bass and drums for sustained keys, wide echoes and ringing cuts. Three falling notes count down to the impact. The first blow stays constant. More cuts bring more pieces striking the rim from both sides. The last tap follows the halfway point of the falling jellies. E-flat resolves when five in six have left the picture, 740–900 ms after impact. Those limits also cover missing exit events. A fall with zero cuts keeps just the impact. The band waits for a fresh toss.
 
 ## Page
 
