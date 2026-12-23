@@ -1,4 +1,6 @@
 import { clamp } from "../audio/dsp";
+import type { Command } from "./player";
+import url from "./player.ts?worker&url";
 import { random } from "./random";
 import { mix, pulse, rate, type Bank, type Patch } from "./tuning";
 
@@ -17,15 +19,20 @@ export interface Output {
 }
 
 interface Voice {
-  source: AudioBufferSourceNode;
-  volume: GainNode;
+  id: number;
+  node?: { source: AudioBufferSourceNode; volume: GainNode };
   end: number;
   rank: number;
 }
 
-function stop(voice: Voice, time: number) {
-  voice.volume.gain.setTargetAtTime(0, time, 0.003);
-  voice.source.stop(time + 0.018);
+export async function loadPlayer(ctx: BaseAudioContext) {
+  if (!ctx.audioWorklet) return false;
+  try {
+    await ctx.audioWorklet.addModule(url);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function ease(param: AudioParam, target: number, time: number, seconds = 0.012) {
@@ -78,18 +85,25 @@ export class Mixer implements Output {
   private readonly airLevel: AudioParam;
   private readonly airPan: AudioParam;
   private now = 0;
+  private next = 0;
+  private submitted = 0;
+  private ducked = -Infinity;
+  private readonly player?: AudioWorkletNode;
+  private readonly commands: Command[] = [];
 
-  constructor(private readonly ctx: BaseAudioContext, bank: Bank, seed: number) {
+  constructor(private readonly ctx: BaseAudioContext, private readonly bank: Bank, seed: number, worklet: boolean,
+    levels: Levels = { music: 1, effects: 1, muted: false }) {
     this.variants = random(seed);
     for (const name of Object.keys(bank) as Patch[]) {
+      if (worklet && name !== "air") continue;
       this.clips.set(name, bank[name].map(samples => {
         const b = ctx.createBuffer(1, samples.length, rate);
         b.copyToChannel(samples, 0);
         return b;
       }));
     }
-    this.music = new GainNode(ctx);
-    this.effects = new GainNode(ctx);
+    this.music = new GainNode(ctx, { gain: levels.music });
+    this.effects = new GainNode(ctx, { gain: levels.effects });
     this.bed = new GainNode(ctx);
     const sum = new GainNode(ctx, { gain: 0.25 });
     const dry = new GainNode(ctx, { channelCount: 2, channelCountMode: "explicit" });
@@ -103,10 +117,17 @@ export class Mixer implements Output {
     this.wet = send.gain;
     this.low = highpass.frequency;
     const limiter = new WaveShaperNode(ctx, { curve: curve(), oversample: "2x" });
-    const master = new GainNode(ctx);
+    const master = new GainNode(ctx, { gain: levels.muted ? 0 : 1 });
     this.master = master.gain;
     sum.connect(highpass).connect(limiter).connect(master).connect(ctx.destination);
 
+    if (worklet) {
+      this.player = new AudioWorkletNode(ctx, "jelly-player", {
+        numberOfInputs: 0, numberOfOutputs: 2, outputChannelCount: [2, 2], processorOptions: { bank, rate },
+      });
+      this.player.connect(this.bed, 0);
+      this.player.connect(this.effects, 1);
+    }
     const air = new GainNode(ctx, { gain: 0 });
     const pan = new StereoPannerNode(ctx);
     this.air = new AudioBufferSourceNode(ctx, { buffer: this.clips.get("air")![0], loop: true });
@@ -120,6 +141,35 @@ export class Mixer implements Output {
     ease(this.music.gain, music, time);
     ease(this.effects.gain, effects, time);
     ease(this.master, muted ? 0 : 1, time, 0.005);
+  }
+
+  flush() {
+    if (!this.commands.length) return;
+    this.player!.port.postMessage(this.commands);
+    this.submitted = this.next;
+    this.commands.length = 0;
+  }
+
+  // Offline rendering may consume the entire score before the first port message arrives.
+  async queued() {
+    const player = this.player;
+    if (player) await new Promise<void>((resolve, reject) => {
+      player.onprocessorerror = reject;
+      player.port.onmessage = () => resolve();
+      player.port.postMessage([]);
+    });
+  }
+
+  private stop(voice: Voice, time: number) {
+    if (voice.node) {
+      voice.node.volume.gain.setTargetAtTime(0, time, 0.003);
+      voice.node.source.stop(time + 0.018);
+    } else if (voice.id >= this.submitted) {
+      // Stolen before the end of this frame. Keep it off the wire entirely.
+      this.commands.splice(this.commands.findIndex(c => c.id === voice.id), 1);
+    } else {
+      this.commands.push({ id: voice.id, stop: time });
+    }
   }
 
   frame(time: number) {
@@ -136,20 +186,29 @@ export class Mixer implements Output {
         if (this.voices[i].rank < this.voices[oldest].rank) oldest = i;
       }
       if (this.voices[oldest].rank > rank) return;
-      stop(this.voices[oldest], this.now);
+      this.stop(this.voices[oldest], this.now);
       this.voices.splice(oldest, 1);
     }
-    const choices = this.clips.get(name)!;
-    const buffer = choices[Math.floor(this.variants() * choices.length)];
-    const source = new AudioBufferSourceNode(this.ctx, { buffer, playbackRate: speed });
-    const volume = new GainNode(this.ctx, { gain: pan ? level : level * Math.SQRT1_2 });
-    const bus = name === "keys" || name === "lead" || name === "bass" || name === "cloud" ||
-      name === "kick" || name === "hat" || name === "brush" ? this.bed : this.effects;
-    source.connect(volume);
-    if (pan) volume.connect(new StereoPannerNode(this.ctx, { pan })).connect(bus);
-    else volume.connect(bus);
-    source.start(time);
-    this.voices.push({ source, volume, end: time + buffer.duration / speed, rank });
+    const index = Math.floor(this.variants() * this.bank[name].length);
+    const end = time + this.bank[name][index].length / (speed * rate);
+    const id = this.next++;
+    const music = name === "keys" || name === "lead" || name === "bass" || name === "cloud" ||
+      name === "kick" || name === "hat" || name === "brush";
+    if (this.player) {
+      this.commands.push({ id, name, index, at: time, gain: level, speed, pan, bus: music ? 0 : 1 });
+      this.voices.push({ id, end, rank });
+    } else {
+      // Web Audio is available on local HTTP pages even when worklets are disabled.
+      const buffer = this.clips.get(name)![index];
+      const source = new AudioBufferSourceNode(this.ctx, { buffer, playbackRate: speed });
+      const volume = new GainNode(this.ctx, { gain: pan ? level : level * Math.SQRT1_2 });
+      const bus = music ? this.bed : this.effects;
+      source.connect(volume);
+      if (pan) volume.connect(new StereoPannerNode(this.ctx, { pan })).connect(bus);
+      else volume.connect(bus);
+      source.start(time);
+      this.voices.push({ id, node: { source, volume }, end, rank });
+    }
   }
 
   blade(time: number, speed: number, pan: number) {
@@ -160,6 +219,8 @@ export class Mixer implements Output {
   }
 
   duck(time: number, hurt: boolean) {
+    if (!hurt && time === this.ducked) return;
+    this.ducked = time;
     ease(this.bed.gain, hurt ? mix.hurt : mix.duck, time, 0.008);
     this.bed.gain.setTargetAtTime(1, time + (hurt ? 0.24 : 0.032), mix.release);
   }
@@ -170,7 +231,7 @@ export class Mixer implements Output {
   }
 
   quiet(time: number) {
-    for (const v of this.voices) stop(v, time);
+    for (const v of this.voices) this.stop(v, time);
     this.voices.length = 0;
     this.blade(time, 0, 0);
     this.float(time, false);

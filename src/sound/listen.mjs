@@ -23,7 +23,7 @@ try {
   page.on("pageerror", error => console.error(error));
   await page.goto("http://127.0.0.1:5303/src/sound/rounds.ts");
   await page.evaluate(async () => {
-    const { Mixer } = await import("/src/sound/mix.ts");
+    const { Mixer, loadPlayer } = await import("/src/sound/mix.ts");
     const { Score } = await import("/src/sound/score.ts");
     const { script } = await import("/src/sound/rounds.ts");
     const seed = 34777;
@@ -34,10 +34,13 @@ try {
       worker.postMessage(seed);
     });
     worker.terminate();
-    window.render = async (name, pace) => {
-      const frames = script(name);
+    window.render = async (name, pace, native) => {
+      const frames = name === "play" ? script("round").slice(27 * 60, 47 * 60) : script(name);
+      if (name === "play") frames[0].unshift({ kind: "round", phase: "start", score: 0, best: 0 });
       const ctx = new OfflineAudioContext(2, frames.length * 800, 48000);
-      const mixer = new Mixer(ctx, bank, seed);
+      const loaded = !native && await loadPlayer(ctx);
+      if (!native && !loaded) throw Error("AudioWorklet not loaded");
+      const mixer = new Mixer(ctx, bank, seed, loaded);
       const score = new Score(mixer, seed);
       const times = [];
       const started = performance.now();
@@ -48,6 +51,7 @@ try {
         const start = performance.now();
         mixer.frame(i / 60);
         score.hear(frames[i], i / 60);
+        mixer.flush();
         times.push(performance.now() - start);
       }
       if (pace) {
@@ -55,6 +59,7 @@ try {
         return { fps: frames.length * 1000 / (performance.now() - started), mean: times.reduce((a, b) => a + b) / times.length,
           p95: times[Math.floor(times.length * 0.95)], worst: times.at(-1) };
       }
+      if (loaded) await mixer.queued();
       const buffer = await ctx.startRendering();
       const l = buffer.getChannelData(0), r = buffer.getChannelData(1);
       const pcm = new Int16Array(2 * l.length);
@@ -75,7 +80,7 @@ try {
   });
   const names = args.filter(n => !n.startsWith("--"));
   for (const name of names.length ? names : ["round", "cuts", "combo", "end", "best", "storm"]) {
-    const result = await page.evaluate(([n, pace]) => window.render(n, pace), [name, args.includes("--pace")]);
+    const result = await page.evaluate(([n, pace, native]) => window.render(n, pace, native), [name, args.includes("--pace"), args.includes("--native")]);
     if (typeof result !== "string") {
       console.log(name, result);
       continue;
@@ -94,12 +99,12 @@ try {
     wav.writeUInt16LE(16, 34);
     wav.write("data", 36);
     wav.writeUInt32LE(bytes.length, 40);
-    const file = base + "/" + (safari ? "webkit-" : "") + name;
+    const file = base + "/" + (safari ? "webkit-" : "") + (args.includes("--native") ? "native-" : "") + name;
     await writeFile(file + ".wav", Buffer.concat([wav, bytes]));
     const stats = spawnSync("ffmpeg", ["-hide_banner", "-nostats", "-i", file + ".wav", "-af",
       "ebur128=peak=true:framelog=verbose", "-f", "null", "-"], { stdio: ["ignore", "ignore", "pipe"] });
     if (stats.status) throw Error(String(stats.stderr));
-    console.log(file, String(stats.stderr).split("Summary:").at(-1).trim().replace(/\s+/g, " "));
+    console.log(file, String(stats.stderr).split("Summary:").at(-1).split("[out#")[0].trim().replace(/\s+/g, " "));
   }
 } finally {
   await browser?.close();
