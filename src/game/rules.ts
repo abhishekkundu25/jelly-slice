@@ -412,7 +412,7 @@ export function createRules(keep?: Keep): Game {
     size = 0;
     wave.slots.forEach(({ kind, filled }, i) => {
       const path = paths[i]!, id = nextId++, { size: _, spin } = CAST[kind];
-      const { mould, flavour } = dress(kind, dice);
+      const { mould, flavour } = dress(kind, dice, wave.face);
       const liquid = CAST[kind].liquid ?? (filled ? FILLING : null);
       if (kind !== "burr") size++;
       flyers.set(id, { id, wave: waveId, liquid, path, tossed: false, cuts: 0, free: teaching() && kind !== "burr", hangs: null });

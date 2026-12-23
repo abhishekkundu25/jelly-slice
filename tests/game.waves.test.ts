@@ -89,6 +89,29 @@ it("is the same round of a day for a beginner and for a good player", () => {
   }
 });
 
+it("gives each set of waves two patterns that come back and a few looks of its own", () => {
+  const faces = new Set<string>();
+  for (let seed = 0; seed < 6; seed++) {
+    const director = createDirector(seed, fieldOf(PICTURES.phone!)), length = HEAT.swell.length;
+    let before: readonly string[] = [];
+    for (let set = 0; set < 8; set++) {
+      const waves = Array.from({ length }, (_, i) => director.wave(set * length + i, 0.2 + 0.1 * set, 1)), { face } = waves[0]!;
+      expect(waves.every((wave) => wave.face === face)).toBe(true);
+      expect(face!.flavours.length).toBeLessThanOrEqual(3);
+      const count = (name: string) => waves.filter((wave) => wave.name === name).length;
+      const often = [...new Set(waves.map(({ name }) => name as string))].filter((name) => count(name) > 1);
+      // A surprise may be in the place of one, and now and then a pattern does not fit.
+      expect(often.length).toBeGreaterThan(0);
+      expect(often.filter((name) => before.includes(name))).toEqual([]);
+      before = often;
+      faces.add(JSON.stringify([often, face]));
+    }
+  }
+  expect(faces.size).toBe(48);
+  // At the very start there is hardly anything to choose from.
+  expect(createDirector(1, fieldOf(PICTURES.phone!)).wave(0, 0, 1).face).toBeNull();
+});
+
 it("brings exactly one surprise in so many waves", () => {
   const director = createDirector(4, fieldOf(PICTURES.phone!));
   const names: readonly string[] = Array.from({ length: 6 * WAVES.surprise }, (_, i) => director.wave(i, 0.5, 1).name);

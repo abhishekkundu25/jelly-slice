@@ -2,21 +2,23 @@
  * Writes what comes next. A wave depends on the seed, its number and the heat, and on nothing that the player did
  * otherwise, so that everybody who plays the round of a day with the same seed gets the same waves.
  */
-import { FILLABLE } from "./cast.ts";
+import { FILLABLE, faceOf, type Face } from "./cast.ts";
 import type { Spot } from "./contract.ts";
 import { fair } from "./fair.ts";
 import { pathOf, radiusOf, type Field, type Slot } from "./field.ts";
 import { random, type Random } from "./random.ts";
-import { BURRS, HEAT, STAR, WAVES } from "./tuning.ts";
+import { BURRS, HEAT, SETS, STAR, WAVES } from "./tuning.ts";
 import { PATTERNS, SURPRISES, type Pattern, type PatternId, type SurpriseId } from "./waves.ts";
 
 export interface Wave {
   readonly name: PatternId | SurpriseId | "sky" | "lesson";
   readonly slots: readonly Slot[];
+  /** That of the set it is in. */
+  readonly face?: Face | null;
 }
 
 /** Own streams of random numbers for things that must not disturb each other. */
-const Stream = { Wave: 1, Place: 2, Bag: 3, Feast: 4, Sky: 5 } as const;
+const Stream = { Wave: 1, Place: 2, Bag: 3, Feast: 4, Sky: 5, Set: 6 } as const;
 
 export const mix = ([cold, hot]: readonly [number, number], heat: number): number => cold + (hot - cold) * Math.max(0, Math.min(1, heat));
 
@@ -37,12 +39,13 @@ export interface Director {
 
 export function createDirector(seed: number, field: Field): Director {
   const recent: PatternId[] = [];
+  /** The set of waves that is on: its number, what it looks like, and the two patterns that come back in it. */
+  let set: { readonly number: number; readonly face: Face | null; readonly patterns: readonly PatternId[] } = { number: -1, face: null, patterns: [] };
+
+  const isOpen = (id: PatternId, heat: number) => heat >= PATTERNS[id].heat[0] && heat <= PATTERNS[id].heat[1];
 
   const choose = (dice: Random, heat: number, only?: readonly PatternId[]): PatternId => {
-    const open = (Object.keys(PATTERNS) as PatternId[]).filter((id) => {
-      const { heat: [low, high] } = PATTERNS[id];
-      return (only ? only.includes(id) : heat >= low && heat <= high) && !recent.includes(id);
-    });
+    const open = (Object.keys(PATTERNS) as PatternId[]).filter((id) => (only ? only.includes(id) : isOpen(id, heat)) && !recent.includes(id));
     let left = dice.next() * open.reduce((sum, id) => sum + PATTERNS[id].weight, 0);
     return open.find((id) => (left -= PATTERNS[id].weight) < 0) ?? "solo";
   };
@@ -79,6 +82,15 @@ export function createDirector(seed: number, field: Field): Director {
     return random(seed, Stream.Bag, Math.floor(block / names.length)).shuffle(names)[block % names.length]!;
   };
 
+  /** Two patterns that take turns, and few looks, or every round would be a bit of everything. */
+  const setAt = (number: number, heat: number): typeof set => {
+    const dice = random(seed, Stream.Set, number), open = (Object.keys(PATTERNS) as PatternId[]).filter((id) => id !== "solo" && isOpen(id, heat));
+    // At the very start there are too few to leave any out.
+    if (open.length < SETS.least) return { number, face: null, patterns: [] };
+    const first = choose(dice, heat, open.filter((id) => !set.patterns.includes(id))), second = choose(dice, heat, open.filter((id) => id !== first && !set.patterns.includes(id)));
+    return { number, face: faceOf(dice), patterns: [first, second] };
+  };
+
   const remember = (id: PatternId) => {
     recent.push(id);
     if (recent.length > 2) recent.shift();
@@ -88,10 +100,14 @@ export function createDirector(seed: number, field: Field): Director {
     wave(index, base, pace) {
       const dice = random(seed, Stream.Wave, index);
       const beat = index % HEAT.swell.length, heat = Math.max(0, base + HEAT.swell[beat]!);
+      const number = Math.floor(index / HEAT.swell.length);
+      if (number !== set.number) set = setAt(number, base);
+      const { face } = set, own = set.patterns[SETS.order[beat]!];
       const surprise = surpriseAt(index);
-      if (surprise) return { name: surprise, slots: SURPRISES[surprise]({ field, dice, count: 5, heat }) };
+      if (surprise) return { name: surprise, slots: SURPRISES[surprise]({ field, dice, count: 5, heat }), face };
       for (let i = 0; i < 12; i++) {
-        const id = choose(dice, heat), burrs = (PATTERNS[id] as Pattern).burrs;
+        // One that cannot be written fairly here leaves its place to others.
+        const id = own && i < 4 ? own : choose(dice, heat), burrs = (PATTERNS[id] as Pattern).burrs;
         let slots = fill(write(id, dice, heat), HEAT.filled[beat]!, dice);
         if (!fair(slots.map((slot) => pathOf(field, slot)), pace)) continue;
         if (!burrs && heat > BURRS.from && dice.chance(mix(BURRS.chance, heat))) {
@@ -99,9 +115,9 @@ export function createDirector(seed: number, field: Field): Director {
           if (heat > BURRS.second && dice.chance(0.5)) slots = addBurr(slots, dice, pace);
         }
         remember(id);
-        return { name: id, slots };
+        return { name: id, slots, face };
       }
-      return { name: "solo", slots: write("solo", dice, heat) };
+      return { name: "solo", slots: write("solo", dice, heat), face };
     },
 
     feast(index, heat) {
@@ -110,7 +126,7 @@ export function createDirector(seed: number, field: Field): Director {
       const slots = write(id, dice, Math.max(0.5, heat)).slice(0, WAVES.mostWhole - 1);
       const star: Slot = { kind: "star", u: dice.between(-0.3, 0.3), v: STAR.height, from: 0, moment: 0 };
       const rise = (slot: Slot) => pathOf(field, slot).rise;
-      return { name: id, slots: [{ ...star, moment: rise(star) }, ...slots.map((slot, i) => ({ ...slot, moment: STAR.ahead + i * STAR.beat + rise(slot) }))] };
+      return { name: id, face: set.face, slots: [{ ...star, moment: rise(star) }, ...slots.map((slot, i) => ({ ...slot, moment: STAR.ahead + i * STAR.beat + rise(slot) }))] };
     },
 
     sky(index, page, taken, many) {
@@ -138,7 +154,7 @@ export function createDirector(seed: number, field: Field): Director {
         const side = dice.sign() * dice.between(0.4, 0.6);
         put("burr", -side * Math.sin(turn), side * Math.cos(turn), 2.2 * field.radius);
       }
-      return { name: "sky", slots };
+      return { name: "sky", slots, face: set.face };
     },
   };
 }
