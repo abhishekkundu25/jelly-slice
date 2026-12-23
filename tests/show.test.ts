@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, test } from "vitest";
 import type { GameEvent } from "../src/game/contract";
-import { Lights } from "../src/render/lights";
+import { Lights, Spark } from "../src/render/lights";
 import { lookThrough } from "../src/render/eye";
 import type { Mood, Sky } from "../src/render/sky";
 import { Show } from "../src/show";
@@ -121,6 +121,42 @@ describe("what happens becomes light", () => {
     expect(mood.bang).toBeGreaterThan(0.9);
     run(0.25);
     expect(mood.calm).toBeLessThan(0.05);
+  });
+
+  test("light makes room for what hangs in the cut, but the tip stays", () => {
+    const lengths = [false, true].map((cuts) => {
+      const trail = new Trail();
+      trail.start({ x: 0, y: 0 });
+      for (let i = 1; i <= 12; i++) {
+        trail.move({ x: 0.3 * i, y: 0 });
+        if (cuts && i === 6) trail.clear();
+        trail.update(FRAME);
+      }
+      expect(trail.points[0]).toBeCloseTo(3.6);
+      return trail.points[0]! - trail.points[NUMBERS * (SAMPLES - 1)]!;
+    });
+    expect(lengths[1]!).toBeLessThan(0.6 * lengths[0]!);
+  });
+
+  test("a clean cut has gold at both ends, and a graze is led to by one bow instead of a second line", () => {
+    const kinds = (event: GameEvent) => {
+      const { show, lights } = open(), seen: number[] = [], add = lights.add.bind(lights);
+      lights.add = (spark) => (seen.push(spark.kind), add(spark));
+      show.hear([event], FRAME);
+      return (kind: number) => seen.filter((one) => one === kind).length;
+    };
+    const clean = kinds(cut), rough = kinds({ ...cut, parts: [0.8, 0.2] }), graze = kinds({ ...cut, parts: [0.95, 0.05], nick: { x: 1, y: 0.4 }, spills: false });
+    expect([clean(Spark.Star), clean(Spark.Flash), clean(Spark.Arc)]).toEqual([2, 1, 0]);
+    expect(rough(Spark.Star)).toBe(0);
+    expect([graze(Spark.Flash), graze(Spark.Arc)]).toEqual([0, 1]);
+  });
+
+  test("a jelly feels the blade in the frame in which it comes, unless that cuts it", () => {
+    const touch = { kind: "touch", time: 0, id: 1, at: { x: 1, y: 1 }, speed: 6 } satisfies GameEvent, { show, mood } = open(), other = open();
+    show.hear([touch], FRAME);
+    expect(mood.lamps[2]!.color.r).toBeGreaterThan(0.1);
+    other.show.hear([touch, cut], FRAME);
+    expect(other.mood.lamps[2]!.color.r).toBe(0);
   });
 
   test("a new round begins without the gloom of the last one", () => {

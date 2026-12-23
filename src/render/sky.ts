@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import type { Liquids } from "../liquid";
 import { SurfaceKind, type BodyShape, type DeformedSurface } from "../core/types";
-import { bakeCube } from "./environment";
-import { Cores, MOST_CORES } from "./cores";
+import { bakeCube } from "./cube";
+import { Cores } from "./cores";
 import { HAZARD, LIQUIDS, MEDIA, mediumIndex } from "./flavours";
 import { lookThrough } from "./eye";
 import { Herd } from "./herd";
@@ -10,7 +10,7 @@ import { grainOf, intoGrain, mediumUniforms } from "./media";
 import { clear, floatTarget, screenMesh, ScreenPass, screenShader, shader, type Uniforms } from "./passes";
 import { Skin } from "./skin";
 import { Lights, Spark } from "./lights";
-import type { Look } from "./stage";
+import type { Look } from "./look";
 import { Governor } from "../app/governor";
 import mediumChunk from "./shaders/medium.glsl?raw";
 import coreChunk from "./shaders/core.glsl?raw";
@@ -181,7 +181,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     lamps: Array.from({ length: LAMPS }, () => ({ at: new THREE.Vector3(0, 0, 1), color: new THREE.Color(0) })),
     breaths: Array.from({ length: BREATHS }, () => ({ at: new THREE.Vector2(), reach: 1, color: new THREE.Color(0) })),
   };
-  const cores = new Cores(MOST_CORES), flow = new Skin(LIQUIDS.map(mediumIndex)), herd = new Herd(ROOM), bodies = new Map<number, Body>();
+  const cores = new Cores(), flow = new Skin(LIQUIDS.map(mediumIndex)), herd = new Herd(ROOM), bodies = new Map<number, Body>();
   const jelly = new THREE.Scene();
   jelly.matrixWorldAutoUpdate = false;
   jelly.add(flow.mesh, herd.mesh);
@@ -235,7 +235,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
   backdrop.add(space, stars, glows);
 
   const peeling = { ...shared, uPrevious: { value: null as THREE.Texture | null }, uPreviousRest: { value: null as THREE.Texture | null }, uPreviousScale: { value: new THREE.Vector2() } };
-  const surface = (defines: Record<string, number>, side: THREE.Side) => shader({ vertex: surfaceVertex, fragment: surfaceFragment, uniforms: peeling, defines: { AIRBORNE: 1, ...defines }, side });
+  const surface = (defines: Record<string, number>, side: THREE.Side) => shader({ vertex: surfaceVertex, fragment: surfaceFragment, uniforms: peeling, defines, side });
   const firstFront = surface({ FRONT: 1 }, THREE.FrontSide), nextFront = surface({ FRONT: 1, BEHIND: 1 }, THREE.FrontSide), nextBack = surface({ BEHIND: 1 }, THREE.BackSide);
 
   const jellyShader = [lightChunk, toneChunk, mediumChunk, pocketsChunk, coreChunk, jellyFragment].join("\n");
@@ -243,7 +243,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     ...shared, uFrontNormal: { value: front.textures[0] }, uFrontRest: { value: front.textures[1] }, uBackNormal: { value: back.textures[0] }, uBackRest: { value: back.textures[1] },
     // Behind the second layer is only the sky, which cannot be read while it is drawn on. The lights around are enough.
     uScene: { value: i === 0 ? behind.texture : nothing },
-  }, { AIRBORNE: 1, LAMPS, BURR: MEDIA.indexOf(HAZARD), STAR: MEDIA.findIndex(({ id }) => id === "rainbow"), GOLD: MEDIA.findIndex(({ id }) => id === "sunset"), ...(i === 1 ? { BEHIND: 1 } : {}) }, [cores.block, cores.shares]));
+  }, { LAMPS, BURR: MEDIA.indexOf(HAZARD), STAR: MEDIA.findIndex(({ id }) => id === "rainbow"), GOLD: MEDIA.findIndex(({ id }) => id === "sunset"), ...(i === 1 ? { BEHIND: 1 } : {}) }, [cores.block, cores.shares]));
   const bloomDown = new ScreenPass(bloomFragment, { uSource: { value: null }, uFirst: { value: false } });
   const bloomUp = new ScreenPass(bloomUpFragment, { uSource: { value: null }, uGain: { value: 0.8 } });
   Object.assign(bloomUp.material, add);

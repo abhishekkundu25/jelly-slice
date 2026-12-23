@@ -7,14 +7,14 @@ import { poseOf, sidesOf, type Side } from "../liquid";
 import type { Level } from "../liquid/loose";
 import { RemoteLiquids } from "../liquid/remote";
 import { stiffnessOf, type Stiffness } from "../physics/material";
-import { FLAVOURS, LIQUIDS, type Flavour, type Stage } from "../render";
+import { FLAVOURS, LIQUIDS, type Flavour, type Sky } from "../render";
 import { Blade, type Slash, type Target } from "./blade";
 import * as feel from "./feel";
 import { Flight, type Flyer } from "./flight";
 import { hasPocket, shapeOf } from "./moulds";
 
 /** What the arena shows itself on. */
-export type Scene = Pick<Stage, "addBody" | "updateBody" | "removeBody" | "setLiquids">;
+export type Scene = Pick<Sky, "addBody" | "updateBody" | "removeBody" | "setLiquids">;
 
 /** How finely loose liquid is divided, and how much of it there is when its thread is too slow for that. */
 const FULL: Level = { scale: 2, pace: 2.1, most: 1600, thin: feel.THIN }, LESS: Level = { ...FULL, most: 800 };

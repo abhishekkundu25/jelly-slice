@@ -2,7 +2,8 @@ import type { CutPlane, MouldId } from "../core/types";
 import { createFilled, cutBody, deformSurface } from "../geometry";
 import { Liquids, poseOf, sidesOf } from "../liquid";
 import { DEFAULT_GRAVITY, type createPhysics } from "../physics";
-import { FLAVOURS, LIQUIDS, type Stage } from "../render";
+import { FLAVOURS, LIQUIDS } from "../render";
+import type { Stage } from "./stage";
 
 const FRAME = 1 / 60;
 /** Steps with gravity and without, and how many of them are drawn. More only make loading longer. */

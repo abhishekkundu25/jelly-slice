@@ -9,7 +9,11 @@
 4. **Bloom** from a quarter of the size on, then one pass that smooths edges and enlarges.
 5. **Lights** at the full size of the screen, always: the trail, flashes, drops, rings. Each spark knows its whole way at birth.
 
-The renderer of Jelly Lab (`stage.ts`) is still there for the table and is no part of the game.
+## The first 300 milliseconds
+What hangs between the halves a tenth of a second after a cut is the best thing in the game, and everything makes room for it. The flash is over after 83 ms. The trail fades 2.6 times faster for a moment after a cut and when the blade is lifted, but its tip stays bright. Drops leave for the star after 100 ms, and the star fills when they get there. Numbers stand where neither the halves nor the falling liquid go (`beside` in `src/ui/pops.ts`). A clean cut has a golden star at each end of the face, never in the middle. After a graze (`cut.nick` far from `cut.at`) a bow of light leads from the blade to the real place, instead of a second line.
+
+## Weightless
+Every vertex knows how much life is in it (`gap` in the herd): 1 for a whole jelly, less for a piece. Pieces lose their light and take on the colour of the sky within a second and a half, in six steps, since each has to be sent. What is whole gets more light, a glow behind it, and is drawn before all pieces. When weight comes back all of that is undone at once, because the shaders multiply it with how weightless the world is.
 
 ## What must stay true
 - **Nothing in the plane of the blade moves by itself.** The eye moves behind a window (`eye.ts`), so drift, shake and push show in the depth only.
@@ -20,10 +24,10 @@ The renderer of Jelly Lab (`stage.ts`) is still there for the table and is no pa
 Numbers to tune by hand are in `src/show/feel.ts`.
 
 ## When a machine is too slow
-`DETAILS` in `sky.ts` has five steps. They take away resolution of the jelly first, then seeds, bubbles and exact rays, then triangles of the liquid. The blade, the drops and the number of jellies always stay. `src/app/governor.ts` goes down after 0.6 seconds of late frames, by two steps if they are far off, and tries a better one again after 30 seconds. Phones begin at the second step.
+`DETAILS` in `sky.ts` has five steps. They take away resolution of the jelly first, then seeds, bubbles and exact rays, and in the last two the jelly that shows through other jelly, which is half of all triangles, and triangles of the liquid. The blade, the drops and the number of jellies always stay. `src/app/governor.ts` goes down after 0.6 seconds of late frames, by two steps if they are far off, and tries a better one again after 30 seconds. Phones begin at the second step.
 
 ## GPU time
-A frame alone after the GPU has rested, least of 25, on an M6 with four other programs at work. "Before" is the renderer of Jelly Lab in its sky mode.
+A frame alone after the GPU has rested, least of 25, on an M6 with four other programs at work. "Before" is the renderer of Jelly Lab, which is gone now.
 
 | | 1280 x 800, double | before | 390 x 844, triple | before |
 |---|---|---|---|---|
