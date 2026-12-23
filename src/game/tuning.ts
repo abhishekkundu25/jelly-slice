@@ -119,7 +119,9 @@ export const STAR = {
 export const HEAT = {
   /** Waves until it is full. */
   waves: 76,
-  /** What a wave adds: when a heart was lost in it, when not, and when more than half of it was cut in lines. */
+  /** What a wave adds in the round of a day, for everybody alike. */
+  daily: 1.35,
+  /** What it adds in other rounds: when a heart was lost in it, when not, and when more than half of it was cut in lines. */
   hurt: 0.4,
   fine: 1,
   lines: 1.6,

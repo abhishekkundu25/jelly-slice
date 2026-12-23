@@ -22,24 +22,37 @@ function opening(path: Path, burrs: readonly Path[], now: number): readonly [num
   return best[1] - best[0] < Math.min(BURRS.free, end - now) ? null : best;
 }
 
-/** `pace` is how fast the world runs. The hand does not get faster with it. */
-export function fair(paths: readonly Path[], pace: number, now = -Infinity): boolean {
+export interface Turn {
+  readonly path: Path;
+  /** When its stroke may begin. It has to be over HAND.stroke later. */
+  readonly time: number;
+}
+
+/**
+ * An order in which one stroke each gets everything, or null if none was found. `pace` is how fast the world runs. The
+ * hand does not get faster with it.
+ */
+export function schedule(paths: readonly Path[], pace: number, now = -Infinity): readonly Turn[] | null {
+  const turns: Turn[] = [];
   const burrs = paths.filter(({ kind }) => kind === "burr");
-  const jobs: { from: number; to: number }[] = [];
+  const jobs: { path: Path; from: number; to: number }[] = [];
   for (const path of paths) {
     if (path.kind === "burr") continue;
     const window = opening(path, burrs, now);
-    if (!window) return false;
-    jobs.push({ from: Math.max(window[0], path.enter + HAND.see * pace), to: window[1] });
+    if (!window) return null;
+    jobs.push({ path, from: Math.max(window[0], path.enter + HAND.see * pace), to: window[1] });
   }
   // One stroke for each, always the one that will be gone first.
   let time = -Infinity;
   while (jobs.length) {
     time = Math.max(time, Math.min(...jobs.map(({ from }) => from)));
     const open = jobs.filter(({ from }) => from <= time).sort((a, b) => a.to - b.to)[0]!;
+    turns.push({ path: open.path, time });
     time += HAND.stroke * pace;
-    if (time > open.to) return false;
+    if (time > open.to) return null;
     jobs.splice(jobs.indexOf(open), 1);
   }
-  return true;
+  return turns;
 }
+
+export const fair = (paths: readonly Path[], pace: number, now?: number): boolean => schedule(paths, pace, now) !== null;
