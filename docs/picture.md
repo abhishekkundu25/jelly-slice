@@ -37,4 +37,4 @@ A frame alone after the GPU has rested, least of 25, on an M6 with four other pr
 
 "Before" counts more pieces in a storm, 21 and 11, because the arena cut them otherwise then. At 60 pictures in a second the GPU slows down its clock, and the same frames take 1.5 to 3 times as long: 3.3 ms in calm and 4.4 ms in a storm on a computer, 1.5 and 2.9 ms on a phone's screen.
 
-In the worst case the simplest step takes a third of the time of the best on a computer, 1.0 ms. On a phone it saves less, because the triangles of the jelly cost the same at every step.
+In the worst case the simplest step takes about half of the time of the best on a computer, and a third of it at the size of a phone, where it was half before the jelly behind jelly could be left out.
