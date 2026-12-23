@@ -5,18 +5,17 @@
 import { writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { isMainThread, parentPort, Worker } from "node:worker_threads";
-import { createPlayer, createScribbler, SKILLS, type SkillId } from "../src/game/players.ts";
+import { playerOf, type Who } from "../src/game/players.ts";
 import { random } from "../src/game/random.ts";
 import { playRound, type Report } from "../src/game/round.ts";
 
-type Who = SkillId | "scribbler";
 /** As the real arena has them, see bench/rules-real.mjs. */
 const HALVES = { phone: { x: 4.05, y: 8.77 }, computer: { x: 7.18, y: 4.49 } };
 export type Picture = keyof typeof HALVES;
-const WHO: readonly Who[] = ["scribbler", "beginner", "average", "good", "greedy"];
+const WHO: readonly Who[] = ["scribbler", "wild", "swinger", "beginner", "average", "good", "greedy"];
 
 function rounds(who: Who, picture: Picture, mode: string, seeds: readonly number[], longest: number): Report[] {
-  return seeds.map((seed) => playRound(who === "scribbler" ? createScribbler() : createPlayer(SKILLS[who], random(seed, 7)), seed, HALVES[picture], mode, longest));
+  return seeds.map((seed) => playRound(playerOf(who, random(seed, 7)), seed, HALVES[picture], mode, longest));
 }
 
 export const at = (sorted: readonly number[], share: number): number => sorted[Math.min(sorted.length - 1, Math.floor(share * sorted.length))] ?? NaN;
@@ -36,7 +35,7 @@ function print(who: string, reports: readonly Report[]): void {
   console.log(`\n${who}: ${reports.length} rounds, ${reports.filter(({ over }) => !over).length} without an end`);
   console.log(`  seconds ${three(seconds)}   score ${three(reports.map(({ score }) => score))}   points a minute ${(mean(reports.map(({ score }) => score)) / minutes).toFixed(0)}`);
   console.log(`  weightless ${mean(reports.map(({ rushes }) => rushes)).toFixed(1)} a round, first after ${three(reports.flatMap(({ firstRush }) => firstRush ?? []))}, then every ${three(reports.flatMap(({ gaps }) => gaps))}, none in ${((100 * reports.filter(({ rushes }) => !rushes).length) / reports.length).toFixed(0)}% of rounds`);
-  console.log(`  caught ${mean(reports.flatMap(({ caught }) => caught)).toFixed(1)}   cuts in it ${three(reports.flatMap(({ cuts }) => cuts))}   points from it ${((100 * mean(reports.map(({ sky }) => sky))) / mean(reports.map(({ score }) => score))).toFixed(0)}%   hearts back ${mean(reports.map(({ healed }) => healed)).toFixed(2)}`);
+  console.log(`  caught ${mean(reports.flatMap(({ caught }) => caught)).toFixed(1)}   cuts in it ${three(reports.flatMap(({ cuts }) => cuts))}   points from it ${(mean(reports.map(({ sky }) => sky)) / mean(reports.map(({ rushes }) => rushes))).toFixed(0)} each time, ${((100 * mean(reports.map(({ sky }) => sky))) / mean(reports.map(({ score }) => score))).toFixed(0)}%   hearts back ${mean(reports.map(({ healed }) => healed)).toFixed(2)}`);
   console.log(`  lost to burrs ${((100 * losses.filter(({ to }) => to === "ouch").length) / losses.length).toFixed(0)}%   lines a minute ${(mean(reports.map(({ lines }) => lines)) / minutes).toFixed(1)}   longest line ${three(reports.map(({ line }) => line))}`);
   console.log(`  nothing whole in the picture ${(100 * mean(reports.map(({ empty }) => empty))).toFixed(0)}% of the time, longest ${three(reports.map(({ idle }) => idle), 1)}   most at once ${Math.max(...reports.map(({ mostWhole }) => mostWhole))}`);
   console.log(`  hearts per 100 waves: ${risky.map(([wave, n]) => `${wave} ${n.toFixed(0)}`).join(", ")}`);

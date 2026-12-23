@@ -21,9 +21,9 @@ try {
   await page.waitForFunction(() => performance.getEntriesByName("ready").length > 0, null, { timeout: 60000 });
   await page.waitForTimeout(1500);
   await page.evaluate(async ([who, seed]) => {
-    const [{ asFlat }, { createPlayer, SKILLS }, { random }] = await Promise.all(["/src/arena/discs.ts", "/src/game/players.ts", "/src/game/random.ts"].map((path) => import(path)));
+    const [{ asFlat }, { playerOf }, { random }] = await Promise.all(["/src/arena/discs.ts", "/src/game/players.ts", "/src/game/random.ts"].map((path) => import(path)));
     const { arena, rules, flow, ui, page } = window, FRAME = 1 / 60;
-    const player = createPlayer(SKILLS[who], random(seed, 7));
+    const player = playerOf(who, random(seed, 7));
     ui.leave();
     flow.scene = "play";
     rules.start("main", seed, arena.half);

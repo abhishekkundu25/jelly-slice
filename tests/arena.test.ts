@@ -231,9 +231,30 @@ describe("a stroke", () => {
     expect(kinds).toEqual(["touch", "cut"]);
   });
 
+  test("bursts what is too small to be cut, and answers every stroke", () => {
+    const arena = arenaOf();
+    arena.do({ kind: "gravity", on: false });
+    arena.do({ kind: "toss", toss: toss(1, { mould: "cube", from: { x: 0, y: -1 }, peak: { x: 0, y: 0 } }) });
+    play(arena, 1);
+    let bursts = 0;
+    for (let i = 0; i < 60; i++) {
+      const piece = [...arena.pieces.values()].filter(({ fades }) => fades === Infinity).sort((a, b) => a.share - b.share)[0];
+      if (!piece) break;
+      const { middle: [x, y, z] } = piece.state, near = EYE / (EYE - z), angle = i;
+      arena.stroke("start", { x: x * near - 3 * Math.cos(angle), y: y * near - 3 * Math.sin(angle) });
+      arena.stroke("end", { x: x * near + 3 * Math.cos(angle), y: y * near + 3 * Math.sin(angle) });
+      const events = arena.step(FRAME);
+      expect(events.some(({ kind }) => kind === "cut" || kind === "burst")).toBe(true);
+      bursts += events.filter(({ kind }) => kind === "burst").length;
+      play(arena, 0.1);
+      if (piece.share < 0.05) expect(arena.pieces.has(piece.state.id)).toBe(false);
+    }
+    expect(bursts).toBeGreaterThan(3);
+  });
+
   test("finds a burr smaller than one sees it", () => {
     const hits = (hazard: boolean): boolean[] => [0, 0.45, 0.7, 1.15].map((part) => {
-      const arena = hanging({ mould: "burr", hazard }), { x, y } = middleOf(arena), { reach } = [...arena.pieces.values()][0]!.state;
+      const arena = hanging({ mould: "burr", hazard }), { x, y } = middleOf(arena), { state } = [...arena.pieces.values()][0]!, reach = (state.reach * EYE) / (EYE - state.middle[2]);
       arena.stroke("start", { x: x - 4, y: y + part * reach });
       arena.stroke("move", { x: x + 4, y: y + part * reach });
       return arena.step(FRAME).some(({ kind }) => kind === "cut");
@@ -322,23 +343,26 @@ describe("weightless", () => {
     arena.do({ kind: "gravity", on: false });
     six(arena);
     play(arena, 1);
-    let cuts = 0;
+    let cuts = 0, gone = 0;
     for (let i = 0; i < 25; i++) {
       const x = 5 * (random() - 0.5), y = 4 * (random() - 0.5), angle = 7 * random();
       arena.stroke("start", { x: x - 6 * Math.cos(angle), y: y - 6 * Math.sin(angle) });
       arena.stroke("end", { x: x + 6 * Math.cos(angle), y: y + 6 * Math.sin(angle) });
       const events = play(arena, 0.15);
       cuts += kinds(events).filter((kind) => kind === "cut").length;
-      expect(kinds(events)).not.toContain("lost");
+      gone += kinds(events).filter((kind) => kind === "lost").length;
+      // Only what was cut goes, to make room.
+      expect(events.some((event) => event.kind === "lost" && !event.wasCut)).toBe(false);
     }
     expect(cuts).toBeGreaterThan(20);
-    play(arena, 1.5);
+    const rest = play(arena, 1.5);
     for (const { state: { middle: [x, y, z] } } of arena.pieces.values()) {
       expect(Math.abs((x * EYE) / (EYE - z))).toBeLessThan(arena.half.x);
       expect(Math.abs((y * EYE) / (EYE - z))).toBeLessThan(arena.half.y);
     }
+    gone += kinds(rest).filter((kind) => kind === "lost").length;
     arena.do({ kind: "gravity", on: true });
-    expect(kinds(play(arena, 4)).filter((kind) => kind === "lost")).toHaveLength(6);
+    expect(gone + kinds(play(arena, 4)).filter((kind) => kind === "lost").length).toBe(6);
   });
 });
 
@@ -357,6 +381,50 @@ describe("a rehearsal", () => {
     expect(arena.pieces.size).toBe(1);
     expect(arena.time).toBeCloseTo(FRAME, 5);
     expect(arena.liquids.volume).toBe(0);
+  });
+});
+
+describe("a burr", () => {
+  const burr = (id: number, more: Partial<Toss> = {}) => toss(id, { mould: "burr", hazard: true, size: 0.9, ...more });
+
+  test("is in front of everything, also of a giant", () => {
+    const arena = arenaOf();
+    for (let i = 0; i < 6; i++) arena.do({ kind: "toss", toss: toss(i, { size: 2, mould: "pudding" }) });
+    for (const id of [10, 11]) arena.do({ kind: "toss", toss: burr(id) });
+    play(arena, 0.8);
+    const depths = (hazard: boolean): number[] => {
+      let low = Infinity, high = -Infinity;
+      for (const { jelly, surface: { position: p } } of arena.pieces.values()) if (jelly.toss.hazard === hazard) for (let i = 2; i < p.length; i += 3) (low = Math.min(low, p[i]!)), (high = Math.max(high, p[i]!));
+      return [low, high];
+    };
+    expect(depths(true)[0]!).toBeGreaterThan(depths(false)[1]!);
+  });
+
+  test("burns out when gravity goes off, and none that has left comes back or is still to come", () => {
+    const arena = arenaOf();
+    arena.do({ kind: "toss", toss: burr(1, { peak: { x: -3, y: -3.5 } }) });
+    arena.do({ kind: "toss", toss: burr(2, { delay: 0.5 }) });
+    arena.do({ kind: "toss", toss: burr(3, { delay: 1.6 }) });
+    arena.do({ kind: "toss", toss: toss(4, { delay: 0.6 }) });
+    play(arena, 1.25);
+    arena.do({ kind: "gravity", on: false });
+    const events = play(arena, 0.5);
+    expect(events.flatMap((event) => (event.kind === "lost" ? [event.id] : [])).sort()).toEqual([1, 2, 3]);
+    expect([...arena.pieces.values()].map(({ jelly }) => jelly.toss.id)).toEqual([4]);
+    play(arena, 1);
+    expect(arena.pieces.size).toBe(1);
+  });
+
+  test("falls to pieces that are gone soon and do no harm", () => {
+    const arena = hanging({ mould: "burr", hazard: true }), { x, y } = middleOf(arena);
+    const events: GameEvent[] = [];
+    for (let i = 0; i < 4; i++) {
+      arena.stroke("start", { x: x - 4, y: y + 0.1 * i });
+      arena.stroke("end", { x: x + 4, y: y + 0.1 * i });
+      events.push(...play(arena, 0.12));
+    }
+    expect(events.filter(({ kind }) => kind === "cut")).toHaveLength(1);
+    expect(arena.pieces.size).toBe(0);
   });
 });
 
@@ -396,7 +464,8 @@ describe("a long game", () => {
     for (const { events } of swiper(arena, seed, 40)) {
       for (const event of events) {
         if (event.kind === "tossed") alive.add(event.id);
-        if (event.kind === "lost") expect(alive.delete(event.id)).toBe(true);
+        // What had not come yet when gravity changed never comes.
+        if (event.kind === "lost") expect(alive.delete(event.id) || !event.wasCut).toBe(true);
         if (event.kind !== "cut") continue;
         cuts++;
         expect(alive.has(event.id)).toBe(true);

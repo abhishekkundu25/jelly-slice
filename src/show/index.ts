@@ -84,6 +84,11 @@ export class Show implements Listener {
           this.great(event.at, Math.min(1, 0.45 + 0.15 * event.count));
         }
         return;
+      case "burst": {
+        const color = colorOf(event.liquid, event.flavour);
+        for (let i = 0; i < 7; i++) this.bead(event.at, color, 3.2, 0.5);
+        return;
+      }
       case "gush": {
         const color = colorOf(event.liquid, "");
         if (Math.random() < 0.25 + 0.3 * event.strength) this.bead(event.at, color, 1.6, 0.7);

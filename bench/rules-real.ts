@@ -6,16 +6,18 @@ import { parentPort } from "node:worker_threads";
 import { asFlat } from "../src/arena/discs.ts";
 import { JellyArena } from "../src/arena/index.ts";
 import type { Spot } from "../src/game/contract.ts";
-import { createPlayer, SKILLS, type SkillId } from "../src/game/players.ts";
+import { playerOf, type Who } from "../src/game/players.ts";
 import { random } from "../src/game/random.ts";
 import { playRound, type Report } from "../src/game/round.ts";
 
 export interface Job {
-  readonly who: SkillId;
+  readonly who: Who;
   readonly half: Spot;
   readonly mode: string;
   readonly seed: number;
   readonly longest: number;
+  /** Somebody who has not made many points yet. */
+  readonly isNew: boolean;
 }
 
 export interface RealReport extends Report {
@@ -29,7 +31,7 @@ export interface RealReport extends Report {
 
 const FRAME = 1 / 60;
 
-function play({ who, half, mode, seed, longest }: Job): RealReport {
+function play({ who, half, mode, seed, longest, isNew }: Job): RealReport {
   const real = new JellyArena({ addBody() {}, updateBody() {}, removeBody() {}, setLiquids() {} });
   real.resize(half);
   real.cutTime = Infinity;
@@ -53,7 +55,7 @@ function play({ who, half, mode, seed, longest }: Job): RealReport {
     }
     return events;
   };
-  return { ...playRound(createPlayer(SKILLS[who], random(seed, 7)), seed, half, mode, longest, arena), late, mostPieces, falls, rests };
+  return { ...playRound(playerOf(who, random(seed, 7)), seed, half, mode, longest, arena, isNew ? { read: () => null, write() {} } : undefined), late, mostPieces, falls, rests };
 }
 
 parentPort!.on("message", (job: Job) => parentPort!.postMessage(play(job)));

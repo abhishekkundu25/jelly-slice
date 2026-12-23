@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { CAST, type Kind } from "../src/game/cast.ts";
 import type { Command, GameEvent, Spot, Toss } from "../src/game/contract.ts";
 import { createRecords, seedOfDay } from "../src/game/records.ts";
+import { seasoned } from "../src/game/round.ts";
 import { createRules, type Game } from "../src/game/rules.ts";
-import { COMBO, HEARTS, LATE, METER, POINTS, RUSH } from "../src/game/tuning.ts";
+import { COMBO, HEARTS, LATE, METER, NEW, POINTS, RUSH } from "../src/game/tuning.ts";
 
 const HALF: Spot = { x: 8, y: 5 }, FRAME = 1 / 60;
 type Of<K extends GameEvent["kind"]> = Extract<GameEvent, { kind: K }>;
@@ -12,7 +13,7 @@ const kindOf = (toss: Toss): Kind =>
   toss.hazard ? "burr" : (Object.keys(CAST) as Kind[]).find((kind) => kind !== "burr" && CAST[kind].moulds.includes(toss.mould) && CAST[kind].flavours.includes(toss.flavour))!;
 
 /** A round in which the test decides what happens to every jelly. */
-function table(mode = "main", seed = 5, game: Game = createRules()) {
+function table(mode = "main", seed = 5, game: Game = createRules(seasoned)) {
   let time = 0, queue: { toss: Toss; at: number }[] = [], heard: GameEvent[] = [], stroke = 0;
   const air: Toss[] = [], events: GameEvent[] = [], commands: Command[] = [];
   game.start(mode, seed, HALF);
@@ -340,4 +341,87 @@ describe("a line", () => {
     expect(frames).toBeGreaterThan(15);
     expect(frames).toBeLessThan(30);
   });
+});
+
+describe("weightless", () => {
+  /** A round in which the star was just cut, and what is there then. */
+  function floating(seed: number) {
+    const round = table("main", seed);
+    round.cut([round.until(isStar)]);
+    round.wait(1.2);
+    return round;
+  }
+
+  it("pays more for each stroke in a row that opens a whole jelly, and hardly anything for pieces", () => {
+    const round = floating(5), gains: number[] = [];
+    const cut = (tosses: readonly Toss[]) => {
+      const from = round.events.length;
+      round.cut(tosses, 0.3);
+      round.wait(0.05);
+      const found = round.events.slice(from).filter((event): event is Of<"score"> => event.kind === "score" && event.why === "cut").map(({ gain }) => gain);
+      gains.push(found.reduce((sum, gain) => sum + gain, 0));
+    };
+    const next = () => round.air.find(ordinary) ?? round.until(ordinary, 3), first = next();
+    cut([first]);
+    cut([next()]);
+    cut([next()]);
+    cut([first]);
+    cut([next()]);
+    const [one, two, three, piece, again] = gains;
+    expect([two! - one!, three! - one!, piece, again]).toEqual([RUSH.opens, 2 * RUSH.opens, RUSH.piece, one]);
+  });
+
+  it("is told with what was cut in it", () => {
+    const round = floating(5);
+    let cuts = 0;
+    while (!round.all("rush").some(({ phase }) => phase === "end")) {
+      const toss = round.air.find(({ hazard }) => !hazard);
+      if (toss) round.cut([toss]), cuts++;
+      round.wait(0.1);
+    }
+    const [start, , end] = round.all("rush");
+    expect(start!.cuts).toBe(0);
+    expect(end!.cuts).toBeGreaterThanOrEqual(cuts - 1);
+    expect(end!.cuts).toBeLessThanOrEqual(cuts);
+  });
+});
+
+it("tells how many the star would catch, for each jelly that comes while it flies", () => {
+  const round = table("main", 5);
+  round.until(isStar);
+  for (const toss of [...round.air]) if (!isStar(toss)) round.cut([toss]);
+  round.wait(2);
+  const holds = round.all("hold").map(({ count }) => count);
+  expect(holds.length).toBeGreaterThan(1);
+  expect(holds).toEqual(holds.map((_, i) => holds[0]! + i));
+});
+
+describe("somebody new", () => {
+  const start = (score: number) => table("main", 5, createRules({ read: () => JSON.stringify({ rounds: 2, best: { score } }), write() {} }));
+
+  it("loses nothing before three were cut, and has a fuller meter, until a thousand points were made once", () => {
+    for (const [score, helps] of [[NEW.score - 1, true], [NEW.score, false]] as const) {
+      const round = start(score);
+      round.lose(round.until(ordinary, 5));
+      round.wait(2);
+      expect(round.all("miss")).toHaveLength(helps ? 0 : 1);
+      expect(round.all("charge")[0]!.level).toBe(helps ? NEW.meter : METER.start);
+    }
+    const round = start(0);
+    for (let i = 0; i < NEW.cuts; i++) round.cut([round.until(({ hazard }) => !hazard)]);
+    round.wait(0.1);
+    round.lose(round.until(ordinary));
+    round.wait(0.1);
+    expect(round.all("miss")).toHaveLength(1);
+  });
+});
+
+it("sends the next wave as soon as the picture is empty", () => {
+  const round = table();
+  round.until(ordinary);
+  round.wait(0.8);
+  const waves = round.game.waves.length;
+  for (const toss of [...round.air]) if (!toss.hazard) round.cut([toss]);
+  round.wait(0.1);
+  expect(round.game.waves.length).toBe(waves + 1);
 });
