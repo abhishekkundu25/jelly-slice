@@ -92,6 +92,8 @@ export class Hud {
     this.flash = add(parent, "flash");
     const pops = add(parent, "pops");
     this.root = add(parent, "hud");
+    // Nothing but pictures, which a screen reader would list one by one.
+    for (const one of [pops, this.root]) one.setAttribute("aria-hidden", "true");
     this.root.setAttribute("aria-hidden", "true");
     this.score = new Digits(this.root, "score", "plain", "left");
 
