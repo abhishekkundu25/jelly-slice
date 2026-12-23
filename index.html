@@ -38,6 +38,8 @@
         width: 420px;
         height: 360px;
         transform-origin: 0 0;
+        /* Until the script knows where it stands. */
+        visibility: hidden;
       }
       #loading .glass,
       #loading .fill,
@@ -54,8 +56,11 @@
         -webkit-mask: var(--jelly) 0 0 / 100% 100%;
         mask: var(--jelly) 0 0 / 100% 100%;
       }
-      #loading .level {
+      #loading .level,
+      #loading .under {
         inset: 0;
+      }
+      #loading .under {
         overflow: hidden;
       }
       #loading .level,
@@ -65,10 +70,10 @@
       }
       #loading .wave {
         left: 0;
-        top: -1px;
+        top: -11px;
         width: 840px;
-        height: 14px;
-        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 14' preserveAspectRatio='none'%3E%3Cpath d='M0 7Q35 -3 70 7T140 7V9Q105 19 70 9T0 9Z' fill='%23ffd3dd' fill-opacity='.8'/%3E%3C/svg%3E") 0 0 / 140px 14px;
+        height: 12px;
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 12' preserveAspectRatio='none'%3E%3Cpath d='M0 6Q35 -3 70 6T140 6V12H0Z' fill='%23d62447'/%3E%3Cpath d='M0 6Q35 -3 70 6T140 6' fill='none' stroke='%23ffc2d0' stroke-width='2'/%3E%3C/svg%3E") 0 0 / 140px 12px;
         animation: loading-wave 1.3s linear infinite;
       }
       #loading p {
@@ -93,7 +98,7 @@
     <div id="loading" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100">
       <div class="place">
         <div class="glass"></div>
-        <div class="fill"><div class="level"><div class="bright"></div><div class="wave"></div></div></div>
+        <div class="fill"><div class="level"><div class="under"><div class="bright"></div></div><div class="wave"></div></div></div>
       </div>
       <p role="alert"></p>
     </div>
@@ -152,6 +157,7 @@
           const { innerWidth: width, innerHeight: height } = window, half = 18 * Math.max(Math.tan((14 * Math.PI) / 180), (0.225 * height) / width), wide = (half * width) / height;
           const [x, y, size] = width < 0.8 * height ? [0, -0.2, Math.min(0.42 * wide, 0.25 * half)] : height < 520 ? [0.36, 0, 1.75] : [0, -0.4, 1.35];
           const scale = ((height / (2 * half)) * (size / 1.35)) / 100;
+          place.style.visibility = "visible";
           place.style.transform = `translate(${(width * (1 + x)) / 2 - 210 * scale}px, ${(height * (1 - y)) / 2 - 180 * scale}px) scale(${scale})`;
         }
         function fail() {
