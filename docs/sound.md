@@ -1,6 +1,6 @@
 # Jelly Slice sound
 
-The blade plays the tune. The tear follows the hand, with a low thump for size. Speed sharpens the edge. A sealed graze has a thin, dry skin. An open pocket adds bubbles, a splash and a different starting pitch for each filling. A clean first cut gets a quiet octave 52 ms later, at most once every 180 ms.
+The blade plays the tune. The tear follows the hand, with a low thump for size. Speed sharpens the edge. A sealed graze has a thin, dry skin. A fragment too small to cut pops once and earns no note. An open pocket adds bubbles, a splash and a different starting pitch for each filling. A clean first cut gets a quiet octave 52 ms later, at most once every 180 ms.
 
 Cuts climb in E-flat pentatonic. The first note may wait up to 5 ms for the beat. In a fast swipe the next notes sit at least 38 ms apart, up to 160 ms behind the hand. The meter and octave make way for a run. A burr takes the first 80 ms.
 
