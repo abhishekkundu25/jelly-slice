@@ -2,7 +2,7 @@ import type { JellyArena } from "../arena";
 import { EYE } from "../arena/feel";
 import type { Flyer } from "../arena/flight";
 import type { GameEvent, JellyId, Spot, Toss } from "../game/contract";
-import { COLOURS } from "./days";
+import { colourOf, seedNow } from "./days";
 import type { Mode } from "./flow";
 import type { Place, placesOf } from "./places";
 
@@ -55,7 +55,7 @@ export class Lobby {
   open({ start, day }: ReturnType<typeof placesOf>, { isThere = false, daily = false, passing = false } = {}): void {
     this.leave();
     this.toss("main", start, START, isThere);
-    if (daily) this.toss("daily", day, { mould: "cube", flavour: COLOURS[new Date().getDay()]!, liquid: null }, isThere);
+    if (daily) this.toss("daily", day, { mould: "cube", flavour: colourOf(seedNow()), liquid: null }, isThere);
     // The first toss ends the rehearsal of the arena, and that sets its clock back.
     this.arenaTime = this.arena.time;
     this.passes = passing;

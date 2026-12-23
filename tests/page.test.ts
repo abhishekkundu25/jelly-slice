@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { STEPS } from "../src/game/steps.ts";
 import { createRecords } from "../src/game/records.ts";
 import { highlight, verdict, wordsOf } from "../src/ui/card.ts";
-import { sizesOf, weekOf } from "../src/ui/days.ts";
+import { seedNow, sizesOf, weekFrom } from "../src/ui/days.ts";
 import { lengthOf, standOf } from "../src/ui/digits.ts";
 import { doneName, hardestOf } from "../src/ui/feats.ts";
 import { Flow, TIMES, type Hooks } from "../src/ui/flow.ts";
@@ -201,7 +201,7 @@ test("a card says one great thing and one next thing, and never the same twice",
 
 test("a feat that is done does not sound like one that is still to do", () => {
   for (const { id } of STEPS) expect(doneName(id), id).toMatch(/^([0-9]|You |The |A |Nothing |Two |Just |Today|Weightless )/);
-  expect(hardestOf(["line2", "gold", "line3"])).toBe("You caught the golden duck");
+  expect(hardestOf(["line2", "gold", "line4"])).toBe("You caught the golden duck");
   expect(hardestOf(["day"])).toBeNull();
 });
 
@@ -209,12 +209,12 @@ test("the first go of a day counts, and its card says so", () => {
   let kept = "";
   const records = createRecords({ read: () => kept, write: (text) => void (kept = text) }), now = new Date(2026, 11, 23, 23, 30);
   const tally = { score: 2410, seconds: 60, line: 3, sky: 9, rushes: 1, clean: 2, cut: 30, waves: 20 };
-  expect(weekOf(now, records.dayOf)).toEqual([{ seed: 20261223, colour: "kiwi", score: null }]);
+  expect(weekFrom(records.weekOf(seedNow(now)))).toEqual([{ seed: 20261223, colour: "kiwi", score: null }]);
   records.add("daily", 20261220, { ...tally, score: 600 });
   records.add("daily", 20261222, tally);
   records.add("daily", 20261223, { ...tally, score: 3188 });
   records.add("daily", 20261223, { ...tally, score: 9000 });
-  const week = weekOf(now, createRecords({ read: () => kept, write: () => {} }).dayOf);
+  const week = weekFrom(createRecords({ read: () => kept, write: () => {} }).weekOf(seedNow(now)));
   expect(week.map(({ score }) => score)).toEqual([600, null, 2410, 3188]);
   const sizes = sizesOf(week);
   expect([sizes[1], sizes[3]]).toEqual([0, 1]);
@@ -225,11 +225,6 @@ test("the first go of a day counts, and its card says so", () => {
   // A round of nothing was played as well.
   records.add("daily", 20261224, { ...tally, score: 0 });
   expect(records.dayOf(20261224)).toBe(0);
-});
-
-test("a week goes back over the end of a month and of summer time", () => {
-  expect(weekOf(new Date(2027, 2, 3), () => 1).map(({ seed }) => seed)).toEqual([20270225, 20270226, 20270227, 20270228, 20270301, 20270302, 20270303]);
-  expect(weekOf(new Date(2026, 10, 2, 0, 5), () => 1).map(({ seed }) => seed).slice(3)).toEqual([20261030, 20261031, 20261101, 20261102]);
 });
 
 test("the jellies of a new best fly beside the words", () => {

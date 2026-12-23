@@ -32,7 +32,7 @@ interface Kept {
   last: number[];
   /** The small feats that are done, by their names. */
   steps: string[];
-  /** What the first go of each day brought, by the seed of the day. Only the last ones. */
+  /** Scores of the first round of single days, by the seed of the day. Only the last ones. */
   days: Record<string, number>;
 }
 
@@ -61,6 +61,12 @@ function parse(text: string | null): Kept {
   return kept;
 }
 
+/** `score` is null for a day that was not played. */
+export interface Day {
+  readonly seed: number;
+  readonly score: number | null;
+}
+
 export interface Records {
   /** Rounds played to the end. With none, start with the mode "first". */
   readonly rounds: number;
@@ -73,15 +79,19 @@ export interface Records {
   readonly steps: readonly string[];
   /** Keeps one more at once, or it would be lost with a page that is closed in the middle of a round. */
   addStep(id: string): void;
+  /** Of all rounds, or what counts for a day, and 0 without one. */
   bestOf(mode: string, seed: number): number;
-  /** What the round of a day brought, or null if nobody has played it. */
+  /** What the first round of a day brought, or null if it was not played. Only that one counts. */
   dayOf(seed: number): number | null;
-  /** Returns which records it broke. */
+  /** The last seven days, the given one at the end. */
+  weekOf(seed: number): readonly Day[];
+  /** Returns which records it broke. Another go at a round of the day is practice: it breaks none and changes nothing. */
   add(mode: string, seed: number, tally: Tally): readonly (keyof Best)[];
 }
 
 export function createRecords(keep?: Keep): Records {
   const kept = parse(keep?.read() ?? null), write = () => keep?.write(JSON.stringify(kept));
+  const dayOf = (seed: number) => kept.days[seed] ?? null;
   return {
     get rounds() {
       return kept.rounds;
@@ -103,16 +113,17 @@ export function createRecords(keep?: Keep): Records {
       write();
     },
     bestOf: (mode, seed) => (mode === "daily" ? (kept.days[seed] ?? 0) : kept.best.score),
-    dayOf: (seed) => kept.days[seed] ?? null,
+    dayOf,
+    weekOf: (seed) => Array.from({ length: 7 }, (_, i) => daysBefore(seed, 6 - i)).map((seed) => ({ seed, score: dayOf(seed) })),
     add(mode, seed, tally) {
+      kept.rounds++;
+      if (mode === "daily" && dayOf(seed) !== null) return write(), [];
       const broken = RECORDS.filter((name) => tally[name] > kept.best[name]);
       for (const name of broken) kept.best[name] = tally[name];
       if (broken.includes("score")) kept.bestSeconds = tally.seconds;
       if (mode === "main") kept.last = [...kept.last, tally.score].slice(-LAST);
-      // The first go counts, and all others are for practice.
-      if (mode === "daily") kept.days[seed] ??= tally.score;
+      if (mode === "daily") kept.days[seed] = tally.score;
       for (const old of Object.keys(kept.days).sort((a, b) => Number(a) - Number(b)).slice(0, -DAYS)) delete kept.days[old];
-      kept.rounds++;
       write();
       return broken;
     },
@@ -121,3 +132,9 @@ export function createRecords(keep?: Keep): Records {
 
 /** The seed that everybody has on the same day of the calendar. */
 export const seedOfDay = (year: number, month: number, day: number): number => year * 10000 + month * 100 + day;
+
+/** The seed of so many days earlier. */
+function daysBefore(seed: number, days: number): number {
+  const then = new Date(Date.UTC(Math.floor(seed / 10000), (Math.floor(seed / 100) % 100) - 1, (seed % 100) - days));
+  return seedOfDay(then.getUTCFullYear(), then.getUTCMonth() + 1, then.getUTCDate());
+}

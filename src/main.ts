@@ -8,8 +8,8 @@ import { fieldOf } from "./game/field";
 import { createRules } from "./game/rules";
 import { createSound } from "./sound";
 import { createUi, shapeOf, type DayOffer } from "./ui";
-import { number, type DayResult } from "./ui/card";
-import { weekOf, type Day } from "./ui/days";
+import { number } from "./ui/card";
+import { seedNow, weekFrom } from "./ui/days";
 import { doneName, hardestOf } from "./ui/feats";
 import { Flow, type Mode, type Scene } from "./ui/flow";
 import { Lobby, START } from "./ui/lobby";
@@ -42,14 +42,12 @@ const rules = createRules({ read: () => keep.read(RECORDS), write: (text) => kee
 const sound = createSound();
 const lobby = new Lobby(arena);
 
-const today = (): Day => week().at(-1)!;
-const week = (): readonly Day[] => weekOf(new Date(), rules.records.dayOf);
 /** The picture for which the rules have written the round. */
 let written: Spot = arena.half;
 /** The best score when the round began, and which round it was. */
 let before = 0, played: Mode = "main";
-/** The week when the round of a day began. It may be over only after midnight. */
-let begun: readonly Day[] = [];
+/** The day of its round, which may be over only after midnight. */
+let begun = 0;
 
 function setLevels(changed: Settings): void {
   sound.setMusic(changed.music);
@@ -58,8 +56,8 @@ function setLevels(changed: Settings): void {
 }
 
 function begin(mode: Mode): void {
-  begun = week();
-  const seed = mode === "daily" ? begun.at(-1)!.seed : Math.floor(Math.random() * 1e9);
+  begun = seedNow();
+  const seed = mode === "daily" ? begun : Math.floor(Math.random() * 1e9);
   before = rules.records.bestOf(mode, seed);
   played = mode;
   // The rim of the world tells when one has lasted longer than in the best round. That of the day has no such time.
@@ -71,7 +69,7 @@ function begin(mode: Mode): void {
 }
 
 /** Whether the jelly of the day is there: always on the title, for who knows the game, and else until its round was played. */
-const isDayOpen = (isTitle: boolean): boolean => rules.records.rounds > 0 && (isTitle || today().score === null);
+const isDayOpen = (isTitle: boolean): boolean => rules.records.rounds > 0 && (isTitle || rules.records.dayOf(seedNow()) === null);
 
 /** Puts out what can be cut to start a round. */
 function gather(isTitle: boolean): void {
@@ -86,15 +84,10 @@ function arm(isTitle: boolean): void {
 }
 
 function offer(isTitle: boolean): DayOffer {
-  const days = week(), { score } = days.at(-1)!, yesterday = days.at(-2)?.score ?? null;
+  const [yesterday, score] = rules.records.weekOf(seedNow()).slice(-2).map((day) => day.score) as [number | null, number | null];
   if (score !== null) return { name: `Today ${number(score)}`, text: yesterday === null ? "" : `yesterday ${number(yesterday)}` };
   // A card has to be read in a moment, and says only what it is.
   return { name: "Today's round", text: isTitle ? "once, the same for all" : "" };
-}
-
-function dayResult(): DayResult {
-  const { dayOf } = rules.records;
-  return { week: begun.map((day) => ({ ...day, score: dayOf(day.seed) })), counts: begun.at(-1)!.score === null };
 }
 
 const places = () => placesOf(shapeOf(innerWidth, innerHeight), arena.half);
@@ -115,7 +108,7 @@ const flow = new Flow({
     page.sharpen(false);
     arena.do({ kind: "time", pace: 1, over: 0.1 });
     lobby.sweep(OFF.end);
-    return ui.finish({ tally: rules.tally, broken: rules.broken, before, best: rules.records.best, done: hardestOf(rules.steps.fresh.map(({ id }) => id)), next: rules.steps.next?.text ?? null, day: played === "daily" ? dayResult() : null }, photo.count);
+    return ui.finish({ tally: rules.tally, broken: rules.broken, before, best: rules.records.best, done: hardestOf(rules.steps.fresh.map(({ id }) => id)), next: rules.steps.next?.text ?? null, day: played === "daily" ? { week: weekFrom(rules.records.weekOf(begun)), counts: !rules.isPractice } : null }, photo.count);
   },
   gather() {
     // What the rules had ordered for later does not come any more.
