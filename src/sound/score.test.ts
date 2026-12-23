@@ -6,7 +6,7 @@ import { mix, pulse } from "./tuning";
 
 function setup(seed = 13) {
   const out = {
-    play: vi.fn<Output["play"]>(), blade: vi.fn(), duck: vi.fn(), float: vi.fn(), quiet: vi.fn(),
+    play: vi.fn<Output["play"]>(), blade: vi.fn(), duck: vi.fn(), float: vi.fn(), quiet: vi.fn(), cancel: vi.fn(),
   };
   const score = new Score(out, seed);
   return { score, out, notes: () => out.play.mock.calls.filter(([kind]) => kind === "note" || kind === "ring") };

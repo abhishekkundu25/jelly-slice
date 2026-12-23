@@ -36,6 +36,37 @@ try {
       worker.postMessage(seed);
     });
     worker.terminate();
+    window.checkPause = async native => {
+      const ctx = new OfflineAudioContext(2, 4 * 48000, 48000);
+      const loaded = !native && await loadPlayer(ctx);
+      if (!native && !loaded) throw Error("AudioWorklet not loaded");
+      const mixer = new Mixer(ctx, bank, seed, loaded);
+      mixer.frame(0);
+      mixer.play("keys", 0, 0.3, 1, 0, 2);
+      mixer.play("note", 0.85, 0.4, 1, 0, 4);
+      mixer.play("note", 1.35, 0.4, 1, 0, 4, "count");
+      mixer.flush();
+      mixer.pause(0.25);
+      mixer.pause(0.4);
+      mixer.preview("effects", 0.7, 0.6);
+      mixer.preview("music", 0.8, 1.17);
+      mixer.resume(2);
+      mixer.resume(2.1);
+      const clock = mixer.frame(2.2);
+      mixer.cancel("count", clock);
+      mixer.flush();
+      if (loaded) await mixer.queued();
+      const pcm = (await ctx.startRendering()).getChannelData(0);
+      const peak = (t, length = 0.075) => pcm.slice(t * 48000, (t + length) * 48000)
+        .reduce((p, x) => Math.max(p, Math.abs(x)), 0);
+      const checks = { clock, held: peak(0.4), button: peak(0.6), slider: peak(1.17),
+        resume: peak(2), pending: peak(2.6), cancelled: peak(3.1) };
+      if (Math.abs(clock - 0.45) > 0.001 || checks.held > 0.0001 || checks.button < 0.04 ||
+          checks.slider < 0.04 || checks.resume < 0.05 || checks.pending < 0.2 || checks.cancelled > 0.065) {
+        throw Error(JSON.stringify(checks));
+      }
+      return checks;
+    };
     window.render = async (name, pace, native) => {
       pulse.tune = Object.hasOwn(themes, name) ? name : main;
       const frames = name === "play" ? script("round").slice(27 * 60, 47 * 60) : script(name);
@@ -84,7 +115,12 @@ try {
     };
   });
   const names = args.filter(n => !n.startsWith("--"));
-  for (const name of names.length ? names : ["round", "cuts", "combo", "end", "best", "storm", "moon", "skip", "drift"]) {
+  if (args.includes("--check")) {
+    for (const native of [false, true]) {
+      console.log(native ? "Native" : "Worklet", await page.evaluate(n => window.checkPause(n), native));
+    }
+  }
+  for (const name of names.length || args.includes("--check") ? names : ["round", "cuts", "combo", "end", "best", "storm", "moon", "skip", "drift"]) {
     const result = await page.evaluate(([n, pace, native]) => window.render(n, pace, native), [name, args.includes("--pace"), args.includes("--native")]);
     if (typeof result !== "string") {
       console.log(name, result);

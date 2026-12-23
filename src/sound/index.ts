@@ -5,6 +5,8 @@ import type { Bank } from "./tuning";
 
 export interface Sound extends Listener {
   unlock(): void;
+  pause(): void;
+  resume(): void;
   button(): void;
   setMusic(level: number): void;
   setEffects(level: number): void;
@@ -22,20 +24,25 @@ export function createSound(seed = Math.floor(Math.random() * 2 ** 32)): Sound {
   let mixer: Mixer | undefined;
   let score: Score | undefined;
   let background = false;
+  let paused = false;
+  let preview: "music" | "effects" | undefined;
   let pendingButton = false;
   const pending = new Map<string, GameEvent>();
 
   // Keep state across a call, without playing every missed swipe on return.
   function hear(batch: readonly GameEvent[]) {
-    if (!ctx || !mixer || !score || background || ctx.state !== "running") {
+    if (paused && preview && ctx?.state === "running" && mixer && !background) {
+      mixer.preview(preview, levels[preview], ctx.currentTime);
+      preview = undefined;
+    }
+    if (paused || !ctx || !mixer || !score || background || ctx.state !== "running") {
       for (const e of batch) {
         if (e.kind === "round") pending.clear();
         if (e.kind === "round" || e.kind === "heat" || e.kind === "rush") pending.set(e.kind, e);
       }
       return;
     }
-    const now = ctx.currentTime;
-    mixer.frame(now);
+    const now = mixer.frame(ctx.currentTime);
     if (pending.size) {
       score.hear([...pending.values()], now);
       pending.clear();
@@ -53,7 +60,8 @@ export function createSound(seed = Math.floor(Math.random() * 2 ** 32)): Sound {
     mixer = new Mixer(ctx, bank, seed, worklet, levels);
     bank = undefined;
     score = new Score(mixer, seed);
-    if (!pending.has("round")) score.title(ctx.currentTime);
+    if (paused) mixer.pause(ctx.currentTime);
+    else if (!pending.has("round")) score.title(ctx.currentTime);
     hear([]);
   }
 
@@ -66,7 +74,7 @@ export function createSound(seed = Math.floor(Math.random() * 2 ** 32)): Sound {
   };
   worker.postMessage(seed);
 
-  function resume() {
+  function wake() {
     if (ctx && !background && !document.hidden && ctx.state !== "running" && ctx.state !== "closed") {
       void ctx.resume().catch(() => {});
     }
@@ -79,15 +87,39 @@ export function createSound(seed = Math.floor(Math.random() * 2 ** 32)): Sound {
 
   function show() {
     background = false;
-    resume();
+    wake();
   }
 
   function update() {
     if (ctx) mixer?.levels(levels, ctx.currentTime);
   }
 
+  function setLevel(kind: "music" | "effects", value: number) {
+    const gain = unit(value);
+    if (levels[kind] === gain) return;
+    levels[kind] = gain;
+    update();
+    if (paused) {
+      preview = kind;
+      hear([]);
+    }
+  }
+
   return {
     hear,
+    pause() {
+      if (paused) return;
+      paused = true;
+      if (ctx) mixer?.pause(ctx.currentTime);
+    },
+    resume() {
+      if (!paused) return;
+      paused = false;
+      preview = undefined;
+      if (ctx) mixer?.resume(ctx.currentTime);
+      wake();
+      hear([]);
+    },
     unlock() {
       if (events.signal.aborted) return;
       if (!ctx) {
@@ -97,31 +129,30 @@ export function createSound(seed = Math.floor(Math.random() * 2 ** 32)): Sound {
         } catch {
           return;
         }
-        ctx.onstatechange = () => ctx?.state === "running" ? hear([]) : resume();
+        ctx.onstatechange = () => ctx?.state === "running" ? hear([]) : wake();
         document.addEventListener("visibilitychange", () => document.hidden ? hide() : show(), options);
         window.addEventListener("pagehide", hide, options);
         window.addEventListener("pageshow", show, options);
         for (const event of ["focus", "pointerdown", "touchend", "keydown"]) {
-          window.addEventListener(event, resume, options);
+          window.addEventListener(event, wake, options);
         }
         void loadPlayer(ctx).then(loaded => {
           worklet = loaded;
           ready();
         });
       }
-      resume();
+      wake();
     },
     button() {
-      pendingButton = true;
+      if (paused) preview = "effects";
+      else pendingButton = true;
       hear([]);
     },
     setMusic(level) {
-      levels.music = unit(level);
-      update();
+      setLevel("music", level);
     },
     setEffects(level) {
-      levels.effects = unit(level);
-      update();
+      setLevel("effects", level);
     },
     setMuted(muted) {
       levels.muted = muted;
