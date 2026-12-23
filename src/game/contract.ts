@@ -43,7 +43,7 @@ export type Command =
 /** What happens, for everybody. Times are those of the simulation, in seconds. */
 export type GameEvent =
   /** From the arena. */
-  | { readonly kind: "tossed"; readonly time: number; readonly id: JellyId; readonly at: Spot; readonly size: number }
+  | { readonly kind: "tossed"; readonly time: number; readonly id: JellyId; readonly at: Spot; readonly size: number; readonly hazard: boolean }
   | {
       readonly kind: "cut";
       readonly time: number;
