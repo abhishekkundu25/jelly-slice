@@ -1,5 +1,7 @@
 # Architecture
 
+This is the engine as Jelly Lab has it, with jelly on a table. What the game does otherwise, in the air, is in [arena.md](arena.md).
+
 Jelly Lab is a browser toy: one table, wobbling translucent jelly, and tools to poke, grab, slice, tear, smash and rewind it. The goal is a believable material. A viewer should think of real gelatin, and playing with it should feel satisfying.
 
 `src/core/types.ts` is the contract between the parts. Read it first.

@@ -50,6 +50,32 @@ describe("all jellies in one mesh", () => {
     expect(herd.mesh.visible).toBe(false);
   });
 
+  it("leaves every jelly in its place where others come and go, if it is steady", () => {
+    const herd = new Herd({ vertices: 60, indices: 170 }), [a, b, c, d, e] = [jelly(5), jelly(9), jelly(20), jelly(4), jelly(40)] as const;
+    const triangles = (corners: number[][]) => Array.from({ length: corners.length / 3 }, (_, i) => corners.slice(3 * i, 3 * i + 3).map(String));
+    /** In any order, and without the triangles of gaps, whose corners are all the same. */
+    const shown = () => triangles(drawn(herd)).filter(([one, two]) => one !== two).map(String).sort();
+    const all = (jellies: Jelly[]) => triangles(expected(jellies)).map(String).sort();
+    herd.add(1, a);
+    herd.add(2, b);
+    herd.add(3, c);
+    herd.update();
+    const { position, rest } = herd.mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
+    for (const buffer of [position!, rest!]) buffer.clearUpdateRanges();
+    herd.remove(2);
+    herd.add(4, d);
+    herd.update();
+    expect(shown()).toEqual(all([a, c, d]));
+    expect(rest!.updateRanges).toEqual([{ start: 15, count: 12 }]);
+    herd.remove(3);
+    herd.add(5, e);
+    herd.update();
+    expect(shown()).toEqual(all([a, d, e]));
+    for (const id of [1, 4, 5]) herd.remove(id);
+    herd.update();
+    expect(herd.mesh.visible).toBe(false);
+  });
+
   it("sends only what has changed", () => {
     const herd = new Herd();
     const [a, b] = [jelly(6), jelly(7)];

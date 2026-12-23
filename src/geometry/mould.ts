@@ -19,8 +19,10 @@ export function createMould(id: MouldId, cellSize = DEFAULT_CELL_SIZE, spacing =
   const known = cache.get(key);
   if (known) return known;
   const { field, low, high } = MOULD_FIELDS[id];
-  const mesh = polygonise(field, low, high, spacing);
-  const shape = embed(Float32Array.from(mesh.points), Float32Array.from(mesh.normals), mesh.indices, cellSize);
+  // The box has just enough room around the mould for the usual triangles.
+  const room = 2 * (spacing - SURFACE_SPACING);
+  const mesh = polygonise(field, low.map((a) => a - room), high.map((a) => a + room), spacing);
+  const shape = embed(Float32Array.from(mesh.points), Float32Array.from(mesh.normals), mesh.indices, cellSize, spacing);
   cache.set(key, shape);
   return shape;
 }
@@ -50,8 +52,8 @@ export function createFilled(id: MouldId, cell = DEFAULT_CELL_SIZE, spacing = SU
 }
 
 /** Takes over a mould that another thread has made. */
-export function rememberMould(id: MouldId, shape: BodyShape): void {
-  const key = `${id}/${DEFAULT_CELL_SIZE}/${SURFACE_SPACING}`;
+export function rememberMould(id: MouldId, shape: BodyShape, cell = DEFAULT_CELL_SIZE, spacing = SURFACE_SPACING): void {
+  const key = `${id}/${cell}/${spacing}`;
   if (!cache.has(key)) cache.set(key, shape);
 }
 
@@ -73,7 +75,7 @@ export function createNugget(width: number): BodyShape {
   return shape;
 }
 
-function embed(rest: Float32Array, restNormal: Float32Array, indices: Uint32Array, cellSize: number): BodyShape {
+function embed(rest: Float32Array, restNormal: Float32Array, indices: Uint32Array, cellSize: number, spacing = SURFACE_SPACING): BodyShape {
   let reach = 0;
   let height = 0;
   let floor = Infinity;
@@ -132,7 +134,7 @@ function embed(rest: Float32Array, restNormal: Float32Array, indices: Uint32Arra
     for (let k = 0; k < 3; k++) uvw[p + k] = (rest[p + k] - nodeRest[node + k]) / cellSize;
   }
 
-  const surface = { rest, restNormal, kind: new Uint8Array(count).fill(SurfaceKind.Skin), indices };
+  const surface = { rest, restNormal, kind: new Uint8Array(count).fill(SurfaceKind.Skin), indices, ...(spacing !== SURFACE_SPACING && { spacing }) };
   return {
     surface,
     lattice: {

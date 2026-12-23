@@ -150,7 +150,7 @@ export const portionOf = ({ place: { id, pose, reach }, openings, side, shift, .
 });
 const others: Level[] = [];
 export function levelOf(sent: Level): Level {
-  const known = [FINEST, ...LEVELS, ...others].find(({ scale, pace, most }) => scale === sent.scale && pace === sent.pace && most === sent.most);
+  const known = [FINEST, ...LEVELS, ...others].find(({ scale, pace, most, thin }) => scale === sent.scale && pace === sent.pace && most === sent.most && thin === sent.thin);
   if (!known) others.push(sent);
   return known ?? sent;
 }

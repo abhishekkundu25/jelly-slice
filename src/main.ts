@@ -5,7 +5,7 @@ import { openArena } from "./arena/page";
 import { createRules } from "./game/rules";
 import { createSound } from "./sound";
 
-const MOULDS: readonly MouldId[] = ["pudding", "cube", "ring", "heart", "star", "dome", "bear", "bunny", "duck", "octopus", "wedge", "wheel"];
+const MOULDS: readonly MouldId[] = ["pudding", "cube", "ring", "heart", "star", "dome", "bear", "bunny", "duck", "octopus", "wedge", "wheel", "burr"];
 const KEY = "jelly-slice.records";
 /** The words for great moments stay so many milliseconds. */
 const STAYS = 900;

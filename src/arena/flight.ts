@@ -8,7 +8,7 @@ const MOST_BODIES = 96, MOST_NODES = 16000, MOST_CELLS = 10000;
 /** Of one body. */
 const MOST_OWN = 1200;
 /** Doubles of a `Flyer` in native/src/flight.rs, and where the first of them is that is no whole number. */
-const FLYER = 13, FALL = 3, MIDDLE = 5, DRIFT = 8, REACH = 11, SOUND = 12;
+const FLYER = 14, FALL = 3, MIDDLE = 6, DRIFT = 9, REACH = 12, SOUND = 13;
 
 /** As in native/src/body.rs: cells hold at least so much jelly, and nodes weigh at least so much of a cell. */
 const LEAST_FILL = 0.08, LEAST_MASS = 0.05;
@@ -69,9 +69,10 @@ export class Flyer implements BodyState {
   readonly middle: [number, number, number] = [0, 0, 0];
   readonly drift: [number, number, number] = [0, 0, 0];
   reach = 0;
-  /** Its own gravity, and the part of its speed that the air takes in a second. */
+  /** Its own gravity, the part of its speed as a whole that the air takes in a second, and how many times firmer it is than others. */
   fall = 0;
   drag = 0;
+  firm = 1;
   /** Its place in the lists. */
   index = 0;
   firstNode = 0;
@@ -161,7 +162,7 @@ export class Flight {
     if (!whole || !this.makeRoom(pieces.map(({ shape }) => shape))) return null;
     const parts = pieces.map(({ shape, sourceNode }) => {
       const part = new Flyer(this.nextId++, shape, whole.size), { x, v } = this;
-      Object.assign(part, { fall: whole.fall, drag: whole.drag });
+      Object.assign(part, { fall: whole.fall, drag: whole.drag, firm: whole.firm });
       this.settleIn(part);
       for (let n = 0; n < sourceNode.length; n++) {
         const from = 3 * (whole.firstNode + sourceNode[n]!), to = 3 * (part.firstNode + n);
@@ -205,7 +206,7 @@ export class Flight {
   /** Moves everything on by `steps` steps of `dt`. */
   step(steps: number, dt: number, { shear, bulk, viscosity, slow }: Stiffness): void {
     const { flyers, list } = this;
-    for (const { index, fall, drag } of list) (flyers[FLYER * index + FALL] = fall), (flyers[FLYER * index + FALL + 1] = drag);
+    for (const { index, fall, drag, firm } of list) flyers.set([fall, drag, firm], FLYER * index + FALL);
     this.kernel.fly(list.length, steps, dt, shear, bulk, viscosity, slow);
     for (const body of list) this.publish(body, true);
   }

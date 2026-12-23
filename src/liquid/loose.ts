@@ -75,6 +75,7 @@ interface Kernel {
   end_search(): void;
   mould_size(): number;
   prepare(): void;
+  set_most(count: number): void;
   forget(from: number): void;
   remove(i: number, count: number): void;
   find_pairs(count: number): void;
@@ -95,6 +96,8 @@ export interface Level {
   readonly pace: number;
   /** No more particles than this. */
   readonly most: number;
+  /** The part of its thickness that a liquid has. All of it if this is absent. */
+  readonly thin?: number;
 }
 export const FINEST: Level = { scale: 1, pace: 1, most: MOST };
 /** The volume of a particle. */
@@ -183,12 +186,18 @@ export class Loose {
   }
 
   /**
-   * Divides liquid more or less finely from now on. There must be none. The compiled code is made for one size of
+   * Divides liquid more or less finely from now on. There must be none, unless only the most of it changes. The compiled code is made for one size of
    * particles. It gets everything in units that are as much larger, in which only gravity and the liquid are others. In the
    * same way it takes longer steps with a longer unit of time.
    */
   refine(level: Level): void {
     if (level === this.now) return;
+    const { scale, pace, thin } = this.now;
+    if (level.scale === scale && level.pace === pace && level.thin === thin) {
+      this.now = level;
+      this.kernel.set_most(level.most);
+      return;
+    }
     if (this.count > 0) throw new RangeError("particles cannot change their size");
     this.now = level;
     this.gap = level.scale * GAP;
@@ -197,6 +206,7 @@ export class Loose {
     [this.shownWall, this.shownVolume] = this.isFinest ? this.innerShown : (this.innerShown.map(({ length }) => new Float32Array(length)) as unknown as typeof this.innerShown);
     this.moulds.clear();
     this.tellKinds();
+    this.kernel.set_most(level.most);
   }
 
   /** Whether the lists here are those of the compiled code. */
@@ -205,8 +215,8 @@ export class Loose {
   }
 
   private tellKinds(): void {
-    const { scale, pace } = this.now;
-    this.thickness.set(this.kinds.flatMap(({ thick, tension }) => [(thick * pace) / scale ** 2, (tension * pace ** 2) / scale ** 3]));
+    const { scale, pace, thin = 1 } = this.now;
+    this.thickness.set(this.kinds.flatMap(({ thick, tension }) => [(thin * thick * pace) / scale ** 2, (tension * pace ** 2) / scale ** 3]));
   }
 
   /** Tells the compiled code where the particles are, if it does not share the lists. */
@@ -459,6 +469,15 @@ export class Loose {
         for (let x = 0; x < nx; x++) grid[c++] = STEPS * Math.max(-1, Math.min(1, field(from[0]! + CELL * x, from[1]! + CELL * y, from[2]! + CELL * z) / scale));
     this.moulds.set(id, number);
     return number;
+  }
+
+  /** Gives up the lowest particles until there is room for so many. */
+  makeRoom(wanted: number): void {
+    const { count, place, now: { most } } = this, over = Math.ceil(count + wanted - most);
+    if (over <= 0) return;
+    const low = Array.from({ length: count }, (_, i) => i).sort((a, b) => place[3 * a + 1]! - place[3 * b + 1]!).slice(0, over);
+    // Those behind first, as the last one always takes the place of the one that goes.
+    for (const i of low.sort((a, b) => b - a)) this.drop(i);
   }
 
   /** What has fallen out of the picture is gone, and so is what has left it to the side. The rest is slowed down by the air. */

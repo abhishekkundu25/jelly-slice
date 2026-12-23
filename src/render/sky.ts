@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { Seams } from "../geometry/seams";
 import type { Liquids } from "../liquid";
 import { SurfaceKind, type BodyShape, type DeformedSurface } from "../core/types";
 import { bakeCube } from "./environment";
@@ -108,6 +107,8 @@ const LAMPS = 3, BREATHS = 3, HALOS = 10, STARS = 170;
 const Halo = { Hazard: 0, Star: 1, Gold: 2, Heart: 3, Breath: 4 } as const;
 /** How far it shines, in radii. */
 const HALO_REACH = 2.6;
+/** For all jelly at once, so that no buffer has to grow while somebody plays. */
+const ROOM = { vertices: 90_000, indices: 540_000 };
 const NOTHING_IN_FRONT = 100;
 /** What is seen from the eye across the picture, and at least so much from side to side. */
 const VERTICAL_FOV = 28, MIN_HORIZONTAL_TANGENT = 0.225;
@@ -169,7 +170,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     lamps: Array.from({ length: LAMPS }, () => ({ at: new THREE.Vector3(0, 0, 1), color: new THREE.Color(0) })),
     breaths: Array.from({ length: BREATHS }, () => ({ at: new THREE.Vector2(), reach: 1, color: new THREE.Color(0) })),
   };
-  const cores = new Cores(MOST_CORES), flow = new Skin(LIQUIDS.map(mediumIndex)), seams = new Seams(), herd = new Herd(), bodies = new Map<number, Body>();
+  const cores = new Cores(MOST_CORES), flow = new Skin(LIQUIDS.map(mediumIndex)), herd = new Herd(ROOM), bodies = new Map<number, Body>();
   const jelly = new THREE.Scene();
   jelly.matrixWorldAutoUpdate = false;
   jelly.add(flow.mesh, herd.mesh);
@@ -340,7 +341,6 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     if (isFree && governor.watch(dt, liquids?.thermostat?.isOver)) apply(governor.quality);
     showLiquid();
     if (moved) {
-      for (const id of seams.update()) herd.changeGap(id);
       herd.update();
       moved = false;
     }
@@ -394,7 +394,6 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
   function removeBody(id: number): void {
     if (!bodies.delete(id)) return;
     herd.remove(id);
-    seams.remove(id);
     cores.remove(id);
     moved = true;
   }
@@ -425,7 +424,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
       const base = core > 0 ? 1025 + 4 * (core - 1) : 1 + 4 * medium;
       const code = Float32Array.from(kind, (k) => (isClear ? -1 : 1) * (base + k));
       shownLiquid = -1;
-      herd.add(id, { position, normal, rest, code, gap: seams.add(id, shape, deformed), indices });
+      herd.add(id, { position, normal, rest, code, gap: new Float32Array(kind.length).fill(1), indices });
       bodies.set(id, { position, normal, halo: haloOf(look, isWhole) });
       moved = true;
     },

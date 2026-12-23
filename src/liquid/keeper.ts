@@ -15,6 +15,8 @@ const SPARE = 1.3;
 /** Blocks that wait to be used again. The smallest go first. */
 const MOST_USED = 6;
 
+const NOTHING = new Float32Array(0);
+
 type Post = (answer: Answer, transfer: ArrayBuffer[]) => void;
 type Of<Kind extends Order["kind"]> = Extract<Order, { kind: Kind }>;
 
@@ -108,9 +110,9 @@ export class Keeper {
     this.forgetOthers(places);
     const figures = unpack(places).flatMap(({ id, pose, reach, moved }): Figure[] => {
       const piece = this.pieces.get(id), skin = this.skins.get(id), known = this.poses.get(id);
-      if (!piece || !skin) return [];
+      if (!piece || (!skin && !this.liquids.sky)) return [];
       if (moved || !known) this.poses.set(id, pose);
-      return [{ id, pose: this.poses.get(id)!, reach, moved: moved || !known, ...piece, position: skin.position }];
+      return [{ id, pose: this.poses.get(id)!, reach, moved: moved || !known, ...piece, position: skin?.position ?? NOTHING }];
     });
     this.ahead = dt;
     this.liquids.advance(dt, figures, gravity);

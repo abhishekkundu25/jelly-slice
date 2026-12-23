@@ -6,6 +6,7 @@ import type { Grid } from "./inside";
 import type { Jelly } from "./mesher";
 import { airOf, HELLO, levelOf, pack, type Answer, type Mail, type Mesh, type Order, type SentPocket } from "./messages";
 import type { Pocket, Pose } from "./pocket";
+import type { Level } from "./loose";
 import { PUDDLE_TILE, type Chart, type Puddle, type PuddleShot } from "./puddle";
 import type { Thermostat } from "./thermostat";
 
@@ -17,6 +18,8 @@ const PATIENCE = 120;
 const LONGEST = 1 / 30;
 /** A picture is never moved farther than this many seconds. */
 const FARTHEST = 1 / 20;
+/** Cuts that are remembered for liquid that still clings to the whole. */
+const MOST_HEIRS = 64;
 /** Blocks that are kept for the surfaces of the jelly. */
 const SPARE = 3;
 
@@ -139,6 +142,14 @@ export class RemoteLiquids extends Liquids {
     super(names);
   }
 
+  /** In the sky: how finely liquid is divided. While some is loose only the most of it can change. */
+  grain: Level | null = null;
+
+  /** By how many seconds the liquid in the picture is older than the jelly, before it is brought to where it is now. */
+  get lag(): number {
+    return this.away && this.mesh.vertices > 0 ? this.clock - this.meshMoment.clock : 0;
+  }
+
   /** Whether the worker has the liquid now. */
   get isAway(): boolean {
     return this.away;
@@ -184,6 +195,7 @@ export class RemoteLiquids extends Liquids {
 
   override remove(id: number): void {
     super.remove(id);
+    if (this.sky) this.grids.delete(id);
     if (this.away) this.tell({ kind: "remove", id }, () => super.remove(id));
   }
 
@@ -195,7 +207,9 @@ export class RemoteLiquids extends Liquids {
     this.tell({ kind: "divide", id, portions }, () => super.divide(id, portions));
     const whole = this.grids.get(id);
     for (const { place } of portions) if (whole) this.grids.set(place.id, whole);
+    if (this.sky) this.grids.delete(id);
     if (portions[0]) this.heirs.set(id, portions[0].place.id);
+    for (const old of this.heirs.keys()) if (this.heirs.size > MOST_HEIRS) this.heirs.delete(old);
     for (const { place } of portions) this.dress(place.id);
   }
 
@@ -234,7 +248,7 @@ export class RemoteLiquids extends Liquids {
     const last = this.queue.at(-1);
     if (last?.kind === "step") Object.assign(last, { dt: Math.min(LONGEST, last.dt + dt), gravity, figures });
     else this.queue.push({ kind: "step", dt, gravity, figures });
-    this.journal.push({ redo: () => this.advance(dt, figures, gravity) });
+    this.note({ redo: () => this.advance(dt, figures, gravity) });
   }
 
   override save(): LiquidShot {
@@ -288,7 +302,7 @@ export class RemoteLiquids extends Liquids {
     const unanswered = this.lastNumber - this.answered;
     if (unanswered > 0 && ++this.silence > PATIENCE) return this.end();
     if (!this.isReady || queue.length === 0 || unanswered >= UNANSWERED) return;
-    const changed = this.away || queue.some(({ kind }) => kind === "step") ? [...pieces].filter(({ state: { id } }) => all || this.moved.has(id) || !this.seen.has(id)) : [];
+    const changed = this.away || queue.some(({ kind }) => kind === "step") ? [...pieces].filter(({ state: { id } }) => (all || this.moved.has(id) || !this.seen.has(id)) && (!this.sky || this.isCut(id))) : [];
     const length = changed.reduce((sum, { surface }) => sum + 2 * surface.position.byteLength, 0);
     const at = this.spare.findIndex(({ byteLength }) => byteLength >= length), block = at < 0 ? new ArrayBuffer(length) : this.spare.splice(at, 1)[0]!;
     let from = 0;
@@ -305,7 +319,13 @@ export class RemoteLiquids extends Liquids {
     this.moments.set(number, { clock: this.clock, poses: new Map(this.poses) });
     for (const { state } of changed) this.seen.add(state.id);
     const skins = changed.map(({ state: { id }, surface: { position: list } }) => ({ id, length: list.length }));
-    line.send({ number, orders, skins, block, coarse: this.coarse, sky: this.sky, fixed: this.thermostat?.fixed ?? null, used }, [block, ...used]);
+    line.send({ number, orders, skins, block, coarse: this.coarse, sky: this.sky, fixed: this.sky ? this.grain : (this.thermostat?.fixed ?? null), used }, [block, ...used]);
+  }
+
+  /** Whether liquid runs out of it. In the sky the exact surface of all others does not matter to liquid. */
+  private isCut(id: number): boolean {
+    const one = this.held.get(id);
+    return one !== undefined && isOpen(one);
   }
 
   /** The worker has said that nothing moves, and has not been told of anything new since. */
@@ -381,6 +401,7 @@ export class RemoteLiquids extends Liquids {
     line.close();
     this.comeHome();
     this.queue = [];
+    if (this.sky) return this.goOnWithout();
     if (!away || !base) return;
     super.restore(base.shot, base.places);
     for (const { redo } of journal) redo();
@@ -388,10 +409,23 @@ export class RemoteLiquids extends Liquids {
     this.version++;
   }
 
+  /** What was loose in the sky is lost with the worker. The pockets are still here, those that are open without liquid. */
+  private goOnWithout(): void {
+    this.grids.clear();
+    this.heirs.clear();
+    for (const one of this.held.values()) if (!one.takes) Object.assign(one, { within: 0, emptied: true });
+    this.version++;
+  }
+
   private tell(order: Waiting, redo: () => void): void {
     this.loaded = null;
     this.queue.push(order);
-    this.journal.push({ redo });
+    this.note({ redo });
+  }
+
+  /** In the sky nobody takes snapshots, so the list would only grow, and liquid is gone in a moment anyway. */
+  private note(entry: (typeof this.journal)[number]): void {
+    if (!this.sky) this.journal.push(entry);
   }
 
   private places(): Place[] {
@@ -452,6 +486,8 @@ export class RemoteLiquids extends Liquids {
     this.latest = answer;
     for (const { id, volume, within, takes, full, grid } of pockets) {
       const one = this.held.get(id);
+      // Nothing comes back in the sky.
+      if (!one && this.sky) continue;
       if (grid) {
         const { cell, from, size, at } = grid;
         this.grids.set(id, { full, grid: { cell, from: new THREE.Vector3(...from), size, share: new Float32Array(shares!.slice(at, at + 4 * size[0] * size[1] * size[2])) } });

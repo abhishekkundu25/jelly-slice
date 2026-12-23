@@ -177,7 +177,7 @@ test("spreads its volume over a grid", () => {
   }
 });
 
-test.each(Object.keys(CORES) as MouldId[])("places for the liquid of a %s are in its pocket, below the level, and nearly as many as wanted", (mould) => {
+test.each((Object.keys(CORES) as MouldId[]).filter((id) => CORES[id].length > 0))("places for the liquid of a %s are in its pocket, below the level, and nearly as many as wanted", (mould) => {
   const loose = new Loose(KINDS), points = pointsIn(mould), middle = new THREE.Vector3(0.1, 0.5, 0), sides = [{ normal: new THREE.Vector3(1, 0, 0), reach: 0.3 }];
   const mine = Float32Array.from([...points].flatMap((x, i) => (i % 3 === 0 && x < 0.3 ? [x, points[i + 1]!, points[i + 2]!] : [])));
   const pocket = { mould, size: 1, liquid: "honey", points: mine, openings: [], sides, volume: 0.6 * SPECK * (mine.length / 3), air: levelAir() };

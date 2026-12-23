@@ -1,14 +1,17 @@
 import type { GameEvent, Spot } from "../game/contract";
 import type { MouldId } from "../core/types";
 import { createSky, type Sky } from "../render";
-import { JellyArena, prepareMoulds } from ".";
+import { JellyArena } from ".";
 import { EYE } from "./feel";
+import { prepareMoulds } from "./moulds";
 import { Show } from "../show";
 import { SAMPLES } from "../show/trail";
 
 export interface ArenaPage {
   readonly arena: JellyArena;
   readonly stage: Sky;
+  /** Settles when nothing is left to prepare. One can play before that, but then a first toss or cut may stutter. */
+  readonly ready: Promise<void>;
   /** Light and camera. It hears the arena by itself, but the caller has to tell it what the rules say. */
   readonly show: Show;
   /** The blade goes there. */
@@ -21,7 +24,7 @@ export interface ArenaPage {
 export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[]): ArenaPage {
   const stage = createSky(canvas, EYE, SAMPLES), { camera } = stage;
   const arena = new JellyArena(stage), show = new Show(stage);
-  prepareMoulds(moulds);
+  const made = prepareMoulds(moulds);
 
   const fit = (): void => {
     stage.resize(innerWidth, innerHeight, devicePixelRatio);
@@ -31,6 +34,7 @@ export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[])
   addEventListener("resize", fit);
   fit();
   stage.warmUp();
+  const rehearsed = arena.rehearse(() => stage.render(0));
 
   const stroke = (phase: "start" | "move" | "end", at: Spot): void => {
     arena.stroke(phase, at);
@@ -61,6 +65,7 @@ export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[])
 
   return {
     arena, stage, show, stroke,
+    ready: Promise.all([made, rehearsed]).then(() => {}),
     frame(real) {
       const events = arena.step(real);
       show.hear(events, real, arena.time);

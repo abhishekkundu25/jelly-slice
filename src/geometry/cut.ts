@@ -1,8 +1,9 @@
-import type { BodyState, CutPiece, CutPlane, CutResult, Lattice, Vec3, WeldPair } from "../core/types.ts";
+import type { BodyShape, BodyState, CutPiece, CutPlane, CutResult, Lattice, Vec3, WeldPair } from "../core/types.ts";
+import { SURFACE_SPACING } from "./mould.ts";
 import { fetch, openWorkshop, put } from "../wasm/workshop.ts";
 
 /** Bytes of `Input` and `Piece` in native/src/cut. */
-const INPUT_SIZE = 232;
+const INPUT_SIZE = 240;
 const PIECE_SIZE = 72;
 
 /** The cosine and sine of 256 directions. */
@@ -25,7 +26,7 @@ export function cutBody(state: BodyState, plane: CutPlane): CutResult | null {
   ].map((list) => put(kernel, list));
   const directions = put(kernel, DIRECTIONS);
   const input = kernel.take_arena(INPUT_SIZE);
-  const numbers = [lattice.cellSize, lattice.cellSize ** 3, ...fractureOf(plane)];
+  const numbers = [lattice.cellSize, lattice.cellSize ** 3, spacingOf(state.shape), ...fractureOf(plane)];
   new Float64Array(kernel.memory.buffer, input, numbers.length).set(numbers);
   const words = [
     directions, plane.seed,
@@ -51,6 +52,7 @@ export function cutBody(state: BodyState, plane: CutPlane): CutResult | null {
           restNormal: fetch(kernel, Float32Array, restNormal, 3 * vertices),
           kind: fetch(kernel, Uint8Array, kind, vertices),
           indices: fetch(kernel, Uint32Array, indices, 3 * triangles),
+          ...(surface.spacing && { spacing: surface.spacing }),
         },
         lattice: {
           cellSize: lattice.cellSize,
@@ -71,6 +73,9 @@ export function cutBody(state: BodyState, plane: CutPlane): CutResult | null {
   for (let i = 0; i < ends.length; i += 4) welds.push({ pieceA: ends[i], nodeA: ends[i + 1], pieceB: ends[i + 2], nodeB: ends[i + 3] });
   return { pieces, welds };
 }
+
+/** The typical edge length of its triangles. A piece has it from the body it was cut from. */
+const spacingOf = ({ surface: { spacing = SURFACE_SPACING } }: BodyShape): number => spacing;
 
 /** How much of each cube of a lattice is liquid. */
 function wetCubes({ nodeRest, cells }: Lattice, liquid: Float32Array): Map<number, number> {
