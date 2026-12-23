@@ -9,7 +9,7 @@ import { createServer } from "vite";
 const root = resolve(import.meta.dirname, ".."), at = process.argv.indexOf("--port"), port = at < 0 ? 5316 : Number(process.argv[at + 1]);
 const server = await createServer({ root, server: { port, strictPort: true }, logLevel: "silent" });
 await server.listen();
-const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio"] });
 
 /** The game without its page and without a clock. */
 async function open(width, height, ratio = 1) {
