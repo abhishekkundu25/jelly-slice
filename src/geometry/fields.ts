@@ -202,9 +202,23 @@ const burr: Field = (x, worldY, z) => {
   return smoothMin(r - BALL, thorn, 0.08);
 };
 
+/** From one ball to another, and all that is between them. */
+function bone(x: number, y: number, z: number, a: readonly number[], b: readonly number[], ra: number, rb: number): number {
+  const [ax, ay, az] = a as [number, number, number], dx = b[0]! - ax, dy = b[1]! - ay, dz = b[2]! - az;
+  const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / (dx * dx + dy * dy + dz * dz)));
+  return Math.hypot(x - ax - t * dx, y - ay - t * dy, z - az - t * dz) - ra - t * (rb - ra);
+}
+
 /** A thick roll that lies along x. */
 export const ROLL = { radius: 0.72, half: 0.86 } as const;
 const roll: Field = (x, y, z) => smoothMax(Math.hypot(y - ROLL.radius, z) - ROLL.radius, Math.abs(x) - ROLL.half, 0.2);
+
+/** The head of a cat, as long as a loaf: every slice is one again. It lies along x and looks both ways. */
+const cat: Field = (x, y, z) => {
+  const aside = Math.abs(z), head = ellipsoid(aside, y, 0, 0, 0.62, 0, 0.76, 0.62, 1);
+  const ear = bone(aside, y, 0, [0.42, 0.88, 0], [0.56, 1.36, 0], 0.27, 0.07);
+  return smoothMax(smoothMin(head, ear, 0.1), Math.abs(x) - 0.7, 0.2);
+};
 
 const avocado: Field = (x, y, z) => {
   const wide = Math.hypot(x, z);
@@ -235,6 +249,7 @@ export const MOULD_FIELDS: Record<MouldId, MouldField> = {
   wheel: around(wheel, 1.15, 0.58),
   burr: around(burr, 1.15, 2 * BURR_MIDDLE),
   roll: around(roll, 0.95, 1.44),
+  cat: around(cat, 0.9, 1.5),
   avocado: around(avocado, 0.8, 1.85),
   egg: around(egg, 0.75, 1.7),
 };

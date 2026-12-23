@@ -36,6 +36,15 @@ export const rolled: Lay = (_, y, z, __, ___, out) => {
   out[0] = up, out[1] = far(up, z), out[2] = z;
 };
 
+/** The face of a cat across x: fur in the middle of the bands, on one side of it what is dark and on the other what is pale. */
+export const face: Lay = (x, y, z, _, __, out) => {
+  const aside = Math.abs(z), sharp = 12;
+  const eye = far((aside - 0.3) * 1.15, y - 0.7) - 0.11, nose = Math.max(aside * 1.1 + (0.5 - y) * 0.6 - 0.07, y - 0.55);
+  const mouth = Math.max(Math.abs(far(aside - 0.13, y - 0.42) - 0.13) - 0.035, y - 0.43), dark = Math.min(eye, nose, mouth);
+  const pale = Math.min(far((aside - 0.53) / 1.2, y - 0.47) - 0.1, far(aside - 0.51, y - 1.09) - 0.11);
+  out[0] = x, out[1] = band(dark < pale ? 6 - clamp(sharp * dark, -1, 1) : 4 + clamp(sharp * pale, -1, 1)), out[2] = z;
+};
+
 /** Skin, flesh that gets paler, and a stone. */
 export const stoned: Lay = (x, y, z, isSkin, mould, out) => {
   const stone = 0.31 - far(x, y - 0.66, z), deep = isSkin ? 0 : -MOULD_FIELDS[mould].field(x, y, z);

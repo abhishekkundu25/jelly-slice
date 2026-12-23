@@ -32,6 +32,7 @@ export const CORES: Record<MouldId, readonly Blob[]> = {
   burr: [],
   avocado: [],
   roll: [],
+  cat: [],
   egg: [blob(0, 0.72, 0, 0.45, 0.45, 0.45)],
   octopus: [blob(0, 0.93, -0.03, 0.38, 0.32, 0.34), blob(0, 0.55, 0, 0.27, 0.24, 0.27)],
 };

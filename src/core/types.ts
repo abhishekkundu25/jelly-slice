@@ -93,7 +93,7 @@ export interface CutResult {
 }
 
 export type MouldId = "pudding" | "cube" | "ring" | "heart" | "star" | "dome" | "bear" | "bunny" | "duck" | "octopus" | "wedge" | "wheel" | "burr"
-  | "roll" | "avocado" | "egg";
+  | "roll" | "cat" | "avocado" | "egg";
 
 /** Dynamic state of one body. Arrays are owned and mutated by physics. */
 export interface BodyState {
