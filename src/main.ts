@@ -5,16 +5,17 @@ import { openArena } from "./arena/page";
 import type { MouldId } from "./core/types";
 import type { Command, GameEvent, Spot } from "./game/contract";
 import { fieldOf } from "./game/field";
-import { seedOfDay } from "./game/records";
 import { createRules } from "./game/rules";
 import { createSound } from "./sound";
-import { createUi, shapeOf } from "./ui";
+import { createUi, shapeOf, type DayOffer } from "./ui";
 import { number } from "./ui/card";
+import { seedNow, weekFrom } from "./ui/days";
+import { doneName, hardestOf } from "./ui/feats";
 import { Flow, type Mode, type Scene } from "./ui/flow";
 import { Lobby, START } from "./ui/lobby";
 import { buzzFor, keepStill } from "./ui/phone";
 import { Photo } from "./ui/photo";
-import { placesOf } from "./ui/places";
+import { fountainOf, placesOf } from "./ui/places";
 import { readSettings, safely, writeSettings, type Settings } from "./ui/settings";
 
 /** In the order in which they are needed. The first one waits on the title. */
@@ -41,14 +42,12 @@ const rules = createRules({ read: () => keep.read(RECORDS), write: (text) => kee
 const sound = createSound();
 const lobby = new Lobby(arena);
 
-const today = (): number => {
-  const now = new Date();
-  return seedOfDay(now.getFullYear(), now.getMonth() + 1, now.getDate());
-};
 /** The picture for which the rules have written the round. */
 let written: Spot = arena.half;
 /** The best score when the round began, and which round it was. */
 let before = 0, played: Mode = "main";
+/** The day of its round, which may be over only after midnight. */
+let begun = 0;
 
 function setLevels(changed: Settings): void {
   sound.setMusic(changed.music);
@@ -57,7 +56,8 @@ function setLevels(changed: Settings): void {
 }
 
 function begin(mode: Mode): void {
-  const seed = mode === "daily" ? today() : Math.floor(Math.random() * 1e9);
+  begun = seedNow();
+  const seed = mode === "daily" ? begun : Math.floor(Math.random() * 1e9);
   before = rules.records.bestOf(mode, seed);
   played = mode;
   // The rim of the world tells when one has lasted longer than in the best round. That of the day has no such time.
@@ -68,8 +68,8 @@ function begin(mode: Mode): void {
   rules.start(mode === "daily" ? mode : rules.records.rounds === 0 ? "first" : "main", seed, written);
 }
 
-/** Whether there is a second jelly to cut: for who knows the game, and for who has just played that round. */
-const isDayOpen = (isTitle: boolean): boolean => (isTitle ? rules.records.rounds > 0 : played === "daily");
+/** Whether the jelly of the day is there: always on the title, for who knows the game, and else until its round was played. */
+const isDayOpen = (isTitle: boolean): boolean => rules.records.rounds > 0 && (isTitle || rules.records.dayOf(seedNow()) === null);
 
 /** Puts out what can be cut to start a round. */
 function gather(isTitle: boolean): void {
@@ -78,9 +78,16 @@ function gather(isTitle: boolean): void {
 
 /** From now on it can be cut. */
 function arm(isTitle: boolean): void {
-  const { score } = rules.records.best, day = rules.records.bestOf("daily", today());
   page.sharpen(true);
-  ui.invite(isTitle, isTitle && score ? `Best ${number(score)}` : "", isDayOpen(isTitle) ? (day ? `Best ${number(day)}` : "the same for all") : null);
+  const { score } = rules.records.best;
+  ui.invite(isTitle, isTitle && score ? `Best ${number(score)}` : "", isDayOpen(isTitle) ? offer(isTitle) : null, rules.steps.done.filter(Boolean).length);
+}
+
+function offer(isTitle: boolean): DayOffer {
+  const [yesterday, score] = rules.records.weekOf(seedNow()).slice(-2).map((day) => day.score) as [number | null, number | null];
+  if (score !== null) return { name: `Today ${number(score)}`, text: yesterday === null ? "" : `yesterday ${number(yesterday)}` };
+  // A card has to be read in a moment, and says only what it is.
+  return { name: "Today's round", text: isTitle ? "once, the same for all" : "" };
 }
 
 const places = () => placesOf(shapeOf(innerWidth, innerHeight), arena.half);
@@ -101,7 +108,7 @@ const flow = new Flow({
     page.sharpen(false);
     arena.do({ kind: "time", pace: 1, over: 0.1 });
     lobby.sweep(OFF.end);
-    return ui.finish({ tally: rules.tally, broken: rules.broken, before, best: rules.records.best, isDaily: played === "daily" }, photo.count);
+    return ui.finish({ tally: rules.tally, broken: rules.broken, before, best: rules.records.best, done: hardestOf(rules.steps.fresh.map(({ id }) => id)), next: rules.steps.next?.text ?? null, day: played === "daily" ? { week: weekFrom(rules.records.weekOf(begun)), counts: !rules.isPractice } : null }, photo.count);
   },
   gather() {
     // What the rules had ordered for later does not come any more.
@@ -162,14 +169,14 @@ function tap(at: Spot): void {
 function party(): void {
   if (settings.calm) return;
   // Nothing that means something in a round, so no stars and nothing golden.
-  const flavours = ["lime", "orange", "blueberry", "clementine", "dragon"], moulds = ["ring", "dome", "wheel"] as const, { half } = arena;
-  flavours.forEach((flavour, i) => {
-    const u = i / 2 - 1;
+  const flavours = ["lime", "orange", "blueberry", "dragon"], moulds = ["ring", "dome", "wheel"] as const, { half } = arena;
+  fountainOf(shapeOf(innerWidth, innerHeight), half).forEach((peak, i) => {
     arena.do({
       kind: "toss",
       toss: {
-        id: partyId++, mould: moulds[i % moulds.length]!, flavour, liquid: null, size: 0.55, spin: u, hazard: false, delay: 0.09 * i,
-        from: { x: 0.2 * u * half.x, y: -half.y - 0.7 }, peak: { x: 0.6 * u * half.x, y: (0.55 - 0.3 * Math.abs(u)) * half.y },
+        id: partyId++, mould: moulds[i % moulds.length]!, flavour: flavours[i % flavours.length]!, liquid: null, size: 0.55, spin: i / 2 - 0.75, hazard: false, delay: 0.09 * i,
+        // Nearly straight up, or it would cross the words on its way.
+        from: { x: 0.94 * peak.x, y: -half.y - 0.7 }, peak,
       },
     });
   });
@@ -207,6 +214,7 @@ function advance(real: number, gap = real): void {
   }
   for (const event of events) {
     if (event.kind === "miss" || event.kind === "ouch") lostAt = event.at;
+    if (event.kind === "step") ui.praise(doneName(event.id));
     if (event.kind === "round" && event.phase === "over") flow.over();
   }
 }
