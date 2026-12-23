@@ -282,6 +282,8 @@ describe("records", () => {
     expect(createRecords(keep).add("daily", day, tally)).toEqual(["score", "line", "clean"]);
     expect(createRecords(keep).add("main", 1, { ...tally, score: 40 })).toEqual([]);
     const after = createRecords(keep);
+    expect(after.bestSeconds).toBe(9);
+    expect(createRecords({ read: () => "{\"rounds\":3,\"best\":{\"score\":700}}", write() {} }).bestSeconds).toBeNull();
     expect([after.rounds, after.best.score, after.bestOf("daily", day), after.bestOf("daily", day + 1)]).toEqual([2, 50, 50, 0]);
   });
 });
@@ -407,10 +409,14 @@ describe("somebody new", () => {
       expect(round.all("miss")).toHaveLength(helps ? 0 : 1);
       expect(round.all("charge")[0]!.level).toBe(helps ? NEW.meter : METER.start);
     }
+    // Beside the liquid, so that no star comes, after which falling costs nothing either.
     const round = start(0);
-    for (let i = 0; i < NEW.cuts; i++) round.cut([round.until(({ hazard }) => !hazard)]);
-    round.wait(0.1);
-    round.lose(round.until(ordinary));
+    for (let cuts = 0; cuts <= NEW.cuts; ) {
+      round.wait(0.05);
+      const toss = round.air.find(({ hazard }) => !hazard);
+      if (toss && ++cuts <= NEW.cuts) round.cut([toss], 0.3, 0, false);
+      else if (toss) round.lose(toss);
+    }
     round.wait(0.1);
     expect(round.all("miss")).toHaveLength(1);
   });

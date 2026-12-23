@@ -26,7 +26,7 @@ A new player gets the mode `first`. It has no text and tosses things in an order
 
 A beginner made of code is weightless after about 19 seconds. Then the round goes on as any other. In the lessons a burr takes a heart, but never the last one.
 
-**Until somebody has made 1000 points once,** two things are easier, in the ordinary mode only: falling costs nothing before three jellies were cut, and the meter starts at 85% instead of 30%. Nothing else is different, and the score counts like any other. Without that the second round was a wall. A child made of code lost its hearts in 18 seconds and never saw weightless again. Now it plays about 33 seconds, and four rounds in five have weightless in them. A meter that starts at 60% was not enough: one round in four.
+**Until somebody has made 1000 points once,** two things are easier, in the ordinary mode only: falling costs nothing before three jellies were cut, and the meter starts at 85% instead of 30%. Nothing else is different, and the score counts like any other. Without that the second round was a wall. A child made of code lost its hearts in 18 seconds and never saw weightless again. Now it plays about 32 seconds, and three rounds in four have weightless in them. A meter that starts at 60% was not enough: one round in four.
 
 ## What flies
 
