@@ -44,6 +44,7 @@ export const pulse = {
   bpm: 112, swing: 0.092, snap: 0.005, chain: 0.63, ahead: 0.075,
   scale: [0, 2, 4, 7, 9],
   steps: 0.038, latest: 0.16, meterDelay: 0.1, replyDelay: 0.052, replyGap: 0.18,
+  rimStart: 0.105, rimEnd: 0.423, settle: 0.471, halfLoad: 14, rimHits: 8,
   hold: [7, 9, 12, 14, 16], heartPeriod: 0.9, heartFade: 6,
   countStep: 0.24, afterDrop: 1.1, break: 0.7, bestStep: 0.112, endStep: 0.148,
   layers: { brush: 0.12, bass: 0.25, keys: 0.27, hat: 0.3, kick: 0.46, reply: 0.48, doubles: 0.68, fill: 0.75 },
@@ -220,6 +221,21 @@ export function makeBank(seed: number) {
     note: instrument("note"), ring: instrument("ring"), cloud: instrument("cloud"),
     bass: instrument("bass"), keys: instrument("keys"), lead: instrument("lead"),
     dry: patch(0.36, 6, t => flesh(t, true)),
+    rim: patch(0.265, 6, t => {
+      const hz = between(r, 138, 202);
+      addThud(t, 0, { freq: hz, gain: 1, attack: 0.002, decay: 0.036, drop: 1.3,
+        dropTime: 0.015, swayRate: 17, sway: 0.071 });
+      noise(t, 0, 2020, 520, 0.003, 0.015, 0.32, 1.3);
+      addBubble(t, 0.004, { freq: hz * 3, gain: 0.59, ring: 2.8, rise: 0.27 });
+      addBubble(t, 0.018, { freq: hz * 5, gain: 0.38, ring: 2, rise: 0.18 });
+    }),
+    settle: patch(0.593, 1, t => {
+      addThud(t, 0, { freq: root / 4, gain: 1, attack: 0.004, decay: 0.084, drop: 0.91,
+        dropTime: 0.021, swayRate: 0, sway: 0 });
+      for (const n of [0.5, 1, 2]) {
+        addBell(t, 0, { freq: root * n, gain: 0.24 / n, attack: 0.009, decay: 0.072 });
+      }
+    }),
     tick: patch(0.32, 1, t => {
       addBell(t, 0, { freq: root, gain: 1, attack: 0.001, decay: 0.045 });
       addBell(t, 0, { freq: root * 3, gain: 0.41, attack: 0.001, decay: 0.013 });

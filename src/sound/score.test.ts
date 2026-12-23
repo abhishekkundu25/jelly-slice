@@ -50,12 +50,12 @@ it("makes hazards audible before contact, then withholds the reward", () => {
 
 it("trades the bass for sustained tones and lands with gravity", () => {
   const { score, out, notes } = setup();
-  score.hear([start, { kind: "rush", phase: "start", seconds: 2 }], 0);
+  score.hear([start, { kind: "rush", phase: "start", seconds: 2, cuts: 0 }], 0);
   score.hear([cut(0.1, 1)], 0.1);
   for (let i = 7; i < 120; i++) score.hear([], i / 60);
   expect(out.play.mock.calls.some(([kind]) => kind === "bass" || kind === "kick")).toBe(false);
   expect(notes()[0][0]).toBe("ring");
-  score.hear([{ kind: "rush", phase: "end", seconds: 0 }], 2);
+  score.hear([{ kind: "rush", phase: "end", seconds: 0, cuts: 0 }], 2);
   expect(out.float.mock.calls).toEqual([[0, true], [2, false]]);
   expect(out.play.mock.calls.some(([kind]) => kind === "fall")).toBe(true);
 });
@@ -220,8 +220,8 @@ it("gives the burr the first 80 ms even if the other piece was cut first", () =>
 
 it("places three short descending notes against the drop and cancels them on an early exit", () => {
   const { score, out, notes } = setup();
-  score.hear([{ kind: "rush", phase: "start", seconds: 7.6 }], 0);
-  score.hear([{ kind: "rush", phase: "ending", seconds: 1.7 }], 6.3);
+  score.hear([{ kind: "rush", phase: "start", seconds: 7.6, cuts: 0 }], 0);
+  score.hear([{ kind: "rush", phase: "ending", seconds: 1.7, cuts: 0 }], 6.3);
   const count = notes();
   expect(count).toHaveLength(3);
   for (const [i, note] of count.entries()) {
@@ -230,7 +230,7 @@ it("places three short descending notes against the drop and cancels them on an 
     expect(8 - note[1]).toBeCloseTo((3 - i) * 0.24);
     if (i) expect(note[3]).toBeLessThan(count[i - 1][3]);
   }
-  score.hear([{ kind: "ouch", at, left: 1 }, { kind: "rush", phase: "end", seconds: 0 }], 7.4);
+  score.hear([{ kind: "ouch", at, left: 1 }, { kind: "rush", phase: "end", seconds: 0, cuts: 0 }], 7.4);
   expect(out.cancel).toHaveBeenCalledWith("count", 7.4);
   expect(out.play.mock.calls.find(n => n[0] === "fall")![1]).toBe(7.4);
 });
@@ -261,8 +261,8 @@ it("rests after the last body and after a drop, even if the finale arrives late"
   out.play.mockClear();
   for (let i = 25; i < 105; i++) score.hear([], i / 60);
   expect(out.play).not.toHaveBeenCalled();
-  score.hear([toss(3), { kind: "rush", phase: "start", seconds: 6.6 }], 2);
-  score.hear([{ kind: "rush", phase: "end", seconds: 0 }], 8.6);
+  score.hear([toss(3), { kind: "rush", phase: "start", seconds: 6.6, cuts: 0 }], 2);
+  score.hear([{ kind: "rush", phase: "end", seconds: 0, cuts: 0 }], 8.6);
   score.hear([toss(4)], 9);
   out.play.mockClear();
   score.hear([{ kind: "gush", liquid: "cherry", at, time: 9, strength: 1 }], 9.01);
@@ -292,11 +292,33 @@ it("keeps the last heart under the band, recedes and skips rests, weightless and
   for (let i = 61; i <= 171; i++) score.hear([], i / 60);
   expect(beats()).toHaveLength(2);
   expect(beats()[1][2]).toBeLessThan(beats()[0][2]);
-  score.hear([{ kind: "rush", phase: "start", seconds: 6.6 }], 3);
+  score.hear([{ kind: "rush", phase: "start", seconds: 6.6, cuts: 0 }], 3);
   score.hear([], 4);
-  score.hear([{ kind: "rush", phase: "end", seconds: 0 }], 5);
+  score.hear([{ kind: "rush", phase: "end", seconds: 0, cuts: 0 }], 5);
   score.hear([], 6);
   score.hear([{ kind: "tossed", at, time: 7, id: 1, size: 1, hazard: false }, { kind: "heart", left: 2, at }], 7);
   score.hear([], 8);
   expect(beats()).toHaveLength(2);
+});
+
+it("gives busier skies a heavier half second on the rim without moving the impact", () => {
+  const strikes = [0, 3, 18, 64].map(cuts => {
+    const { score, out } = setup();
+    score.hear([{ kind: "rush", phase: "end", seconds: 0, cuts }], 2);
+    const played = out.play.mock.calls;
+    expect(played[0].slice(0, 3)).toEqual(["fall", 2, mix.fall]);
+    if (cuts) {
+      expect(played.at(-1)![0]).toBe("settle");
+      expect(played[1][1]).toBeGreaterThan(2.08);
+      expect(played.at(-1)![1]).toBeLessThan(2.5);
+    } else expect(played).toHaveLength(1);
+    return played.filter(n => n[0] === "rim");
+  });
+  for (const [i, hits] of strikes.entries()) {
+    if (i) expect(hits.length).toBeGreaterThan(strikes[i - 1].length);
+    if (i > 1) {
+      expect(hits[0][2]).toBeGreaterThan(strikes[i - 1][0][2]);
+      expect(hits[0][3]).toBeLessThan(strikes[i - 1][0][3]);
+    }
+  }
 });

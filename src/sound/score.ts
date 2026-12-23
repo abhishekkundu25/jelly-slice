@@ -139,6 +139,27 @@ export class Score {
     }
   }
 
+  private land(time: number, cuts: number) {
+    this.pickup = time + pulse.afterDrop;
+    this.song.wait(time);
+    const out = this.out;
+    out.cancel("water", time);
+    out.play("fall", time, mix.fall, 1, 0, 5);
+    if (cuts <= 0) return;
+
+    // Keep the impact clear. The pieces hit from both sides, quicker and lower, then meet.
+    const mass = cuts / (cuts + pulse.halfLoad);
+    const hits = 2 + Math.round(pulse.rimHits * mass);
+    for (let i = 0; i < hits; i++) {
+      const u = i / (hits - 1);
+      const at = pulse.rimStart + (pulse.rimEnd - pulse.rimStart) * (u + 0.36 * u * (1 - u));
+      const side = (i % 2 ? -1 : 1) * (0.74 - 0.53 * u);
+      const speed = 1.42 - 0.43 * u - 0.36 * mass;
+      out.play("rim", time + at, mix.rim * (0.34 + mass) * (1 - 0.28 * u), speed, side, 3);
+    }
+    out.play("settle", time + pulse.settle, mix.settle * (0.24 + mass), 1, 0, 4);
+  }
+
   private breakChain() {
     this.last = -Infinity;
     this.stroke = -1;
@@ -273,12 +294,7 @@ export class Score {
             if (song.floating) {
               song.between = false;
               out.play("lift", time, mix.lift, 1, 0, 5);
-            } else {
-              this.pickup = time + pulse.afterDrop;
-              song.wait(time);
-              out.cancel("water", time);
-              out.play("fall", time, mix.fall, 1, 0, 5);
-            }
+            } else this.land(time, e.cuts ?? 0);
           }
           break;
         case "score":

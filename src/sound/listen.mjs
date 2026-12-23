@@ -120,7 +120,7 @@ try {
       console.log(native ? "Native" : "Worklet", await page.evaluate(n => window.checkPause(n), native));
     }
   }
-  for (const name of names.length || args.includes("--check") ? names : ["round", "cuts", "combo", "end", "best", "grades", "storm", "moon", "skip", "drift"]) {
+  for (const name of names.length || args.includes("--check") ? names : ["round", "cuts", "combo", "end", "best", "grades", "star", "storm", "moon", "skip", "drift"]) {
     const result = await page.evaluate(([n, pace, native]) => window.render(n, pace, native), [name, args.includes("--pace"), args.includes("--native")]);
     if (typeof result !== "string") {
       console.log(name, result);
