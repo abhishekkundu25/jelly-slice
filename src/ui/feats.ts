@@ -14,10 +14,10 @@ const DONE: Readonly<Record<string, string>> = {
   carved: "A giant in 5 cuts",
   burned: "A burr burned by the star",
   gold: "You caught the golden duck",
-  clear3: "The sky, cleared 3 times",
+  clear5: "The sky, cleared 5 times",
   asleep: "A burr, before it lit up",
   starLine3: "A line of 3, and the star",
-  row15: "15 whole ones in 15 strokes",
+  row20: "20 whole ones in 20 strokes",
   calm2: "2 minutes and no heart lost",
 };
 
