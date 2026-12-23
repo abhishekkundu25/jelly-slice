@@ -100,6 +100,7 @@ page.on("console", (message) => message.type() === "error" && console.log(messag
 if (slow > 1) await page.addInitScript(slowWorkers, slow);
 await page.goto(`http://localhost:${port}/arena.html`);
 await page.waitForFunction(() => window.page, null, { timeout: 60000 });
+console.log(`the page took ${await page.evaluate(() => Math.round(performance.now()))} ms, and all was ready after ${await page.evaluate(async () => (await window.page.ready, Math.round(performance.now())))} ms`);
 const session = await page.context().newCDPSession(page);
 if (slow > 1) await session.send("Emulation.setCPUThrottlingRate", { rate: slow });
 if (flag("--profile")) {

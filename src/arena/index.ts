@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { BodyShape, CutPlane, DeformedSurface, MouldId, Vec3 } from "../core/types";
 import type { Arena, Command, GameEvent, JellyId, LiquidId, Spot, Toss } from "../game/contract";
 import { gravityOf } from "../game/tuning";
-import { CORES, createFilled, createMould, cutBody, deformSurface } from "../geometry";
+import { cutBody, deformSurface } from "../geometry";
 import { poseOf, sidesOf, type Side } from "../liquid";
 import type { Level } from "../liquid/loose";
 import { RemoteLiquids } from "../liquid/remote";
@@ -11,12 +11,11 @@ import { FLAVOURS, LIQUIDS, type Flavour, type Stage } from "../render";
 import { Blade, type Slash, type Target } from "./blade";
 import * as feel from "./feel";
 import { Flight, type Flyer } from "./flight";
+import { hasPocket, shapeOf } from "./moulds";
 
 /** What the arena shows itself on. */
 export type Scene = Pick<Stage, "addBody" | "updateBody" | "removeBody" | "setLiquids">;
 
-/** Edge of the cells of the lattice, and of the triangles of the surface. A jelly is small on the screen here. */
-const CELL = 0.24, SPACING = 0.06;
 /** The particles of loose liquid. */
 const LEVEL: Level = { scale: 2, pace: 2.1, most: 1600, thin: feel.THIN };
 /** A frame never counts as longer than this. */
@@ -180,7 +179,7 @@ export class JellyArena implements Arena {
   }
 
   private practise(i: number): void {
-    const toss = { id: 0, mould: "pudding", flavour: "lime", size: 1, spin: 0.3, hazard: false, delay: 0 } as const;
+    const toss = { id: 0, mould: "cube", flavour: "lime", size: 1, spin: 0.3, hazard: false, delay: 0 } as const;
     if (i === 0) {
       this.obey({ kind: "clear" });
       this.obey({ kind: "gravity", on: false });
@@ -289,7 +288,7 @@ export class JellyArena implements Arena {
   /** Returns whether there was room for it. */
   private toss(toss: Toss): boolean {
     const { id, mould, size, from, peak, spin, hazard } = toss, random = randomOf(id), z = this.freeLayer(), scale = 1 / nearness(z);
-    const filling = CORES[mould].length > 0 ? (LIQUIDS.find((liquid) => liquid.id === toss.liquid) ?? null) : null, shape = shapeOf(mould, filling !== null);
+    const filling = hasPocket(mould) ? (LIQUIDS.find((liquid) => liquid.id === toss.liquid) ?? null) : null, shape = shapeOf(mould, filling !== null);
     const start = new THREE.Vector3(from.x * scale, from.y * scale, z), way = new THREE.Vector3(peak.x * scale, peak.y * scale, z).sub(start);
     const velocity = this.throwFor(way), along = velocity.clone().normalize();
     // A little from above, and never the same.
@@ -423,13 +422,6 @@ export class JellyArena implements Arena {
     }
     if (liquid) this.events.push({ kind: "gush", time: this.time, at, liquid, strength });
   }
-}
-
-const shapeOf = (mould: MouldId, filled: boolean): BodyShape => (filled ? createFilled : createMould)(mould, CELL, SPACING);
-
-/** Makes the shapes of these moulds, which takes too long while somebody plays. */
-export function prepareMoulds(moulds: readonly MouldId[]): void {
-  for (const mould of moulds) shapeOf(mould, CORES[mould].length > 0);
 }
 
 function surfaceFor({ surface: { rest: { length } } }: BodyShape): DeformedSurface {

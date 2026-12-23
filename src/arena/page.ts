@@ -1,12 +1,15 @@
 import type { GameEvent, Spot } from "../game/contract";
 import type { MouldId } from "../core/types";
 import { createStage, type Stage } from "../render";
-import { JellyArena, prepareMoulds } from ".";
+import { JellyArena } from ".";
 import { EYE } from "./feel";
+import { prepareMoulds } from "./moulds";
 
 export interface ArenaPage {
   readonly arena: JellyArena;
   readonly stage: Stage;
+  /** Settles when nothing is left to prepare. One can play before that, but then a first toss or cut may stutter. */
+  readonly ready: Promise<void>;
   /** Goes on by `real` seconds and draws. Returns what happened. */
   frame(real: number): readonly GameEvent[];
 }
@@ -17,7 +20,7 @@ export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[])
   camera.position.set(0, 0, EYE);
   camera.lookAt(0, 0, 0);
   const arena = new JellyArena(stage);
-  prepareMoulds(moulds);
+  const made = prepareMoulds(moulds);
 
   const fit = (): void => {
     stage.resize(innerWidth, innerHeight, devicePixelRatio);
@@ -27,7 +30,7 @@ export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[])
   addEventListener("resize", fit);
   fit();
   stage.warmUp();
-  void arena.rehearse(() => stage.render(0));
+  const rehearsed = arena.rehearse(() => stage.render(0));
 
   const spotOf = ({ clientX, clientY }: MouseEvent): Spot => ({ x: ((2 * clientX) / innerWidth - 1) * arena.half.x, y: (1 - (2 * clientY) / innerHeight) * arena.half.y });
   let holding: number | null = null;
@@ -54,6 +57,7 @@ export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[])
 
   return {
     arena, stage,
+    ready: Promise.all([made, rehearsed]).then(() => {}),
     frame(real) {
       const events = arena.step(real);
       stage.render(real);
