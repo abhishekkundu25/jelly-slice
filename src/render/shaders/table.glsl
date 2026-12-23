@@ -106,7 +106,6 @@ vec3 tableDiffuse(vec2 xz, float bias, float keyLod) {
 
 // What a ray that leaves the jelly or bounces off it sees when nothing else is in the way.
 vec3 surroundings(vec3 origin, vec3 dir, float lod) {
-#ifndef AIRBORNE
   if (dir.y < -0.0005) {
     vec2 hit = origin.xz - dir.xz * (origin.y / dir.y);
     float inside = 1.0 - smoothstep(TABLE_RADIUS - 0.2, TABLE_RADIUS, length(hit));
@@ -114,6 +113,5 @@ vec3 surroundings(vec3 origin, vec3 dir, float lod) {
     if (inside > 0.0) return mix(beyond, tableDiffuse(hit, lod, lod * 0.6), inside);
     return beyond;
   }
-#endif
   return textureLod(uEnvironment, dir, lod).rgb;
 }

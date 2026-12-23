@@ -44,9 +44,7 @@ void main() {
     float opaqueZ = 2.0 * uClip.x * uClip.y / (uClip.y + uClip.x - d * (uClip.y - uClip.x)) - uFocusZ;
     if (vZ > opaqueZ + 0.004) discard;
   }
-#ifndef AIRBORNE
   else if (-vHeight * (vZ + uFocusZ) > 0.004 * (uEye.y - vHeight)) discard; // behind the table by as much
-#endif
 #endif
   outNormalZ = vec4(normalize(vNormal), vZ);
   outRestCode = vec4(vRest, vCode);

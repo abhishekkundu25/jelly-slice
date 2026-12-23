@@ -340,7 +340,7 @@ export class JellyArena implements Arena {
   private show(piece: Piece): void {
     const { state, surface, jelly: { flavour, filling }, mould } = piece;
     deformSurface(state.shape, state.position, surface);
-    this.scene.addBody(state.id, state.shape, surface, { flavour, filling: this.liquids.has(state.id) ? filling : null, clear: filling !== null, mould });
+    this.scene.addBody(state.id, state.shape, surface, { flavour, filling: this.liquids.has(state.id) ? filling : null, clear: filling !== null, mould, hazard: piece.jelly.toss.hazard });
     this.pieces.set(state.id, piece);
   }
 

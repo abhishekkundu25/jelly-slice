@@ -18,7 +18,7 @@ export const MERCY = 1.3;
 
 export const SIZE = {
   /** Radius of an ordinary jelly, in units that are the height of the picture, or less where it is narrow. */
-  radius: 0.2,
+  radius: 0.26,
   /** The picture counts as no wider than this many heights, or the hand would have to travel too far on wide screens. */
   widest: 1.2,
   /** How far across the radius of a mould is in metres of the arena, at size 1. */

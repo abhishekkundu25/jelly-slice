@@ -1,0 +1,31 @@
+/** Every number that makes how the picture answers, to be tuned by hand. Seconds are real, lengths are metres of the arena. */
+
+/** Width of the trail at rest and at full speed, and what a long combo adds. */
+export const BLADE = { slow: 0.085, fast: 0.150, combo: 0.050, fastest: 45 } as const;
+/** On a picture that is held upright a metre is small, and a finger covers more of it. */
+export const UPRIGHT = 1.5;
+/** How soon the trail gets hot, and cold again. */
+export const HEATING = 14, COOLING = 3.5;
+/** Jellies in one stroke at which the trail is white hot. */
+export const HOTTEST = 5;
+
+/** How far the eye drifts by itself, how far the blade pulls it, and how soon it follows. */
+export const DRIFT = 0.16, PULL = 0.016, FOLLOW = 3;
+/** The eye comes nearer: at a great cut, when gravity goes, and when it is back. The plane of the blade never gets larger. */
+export const PUSH = { great: 1.5, rush: -2.2, bang: 3.2 } as const;
+/** How hard the eye is pulled back to its place, and how much that is held back. */
+export const SPRING = 70, BRAKE = 11;
+/** How far the eye is thrown, and how soon that is over. */
+export const SHAKE = { ouch: 0.55, bang: 0.42, miss: 0.14, calms: 5.5 } as const;
+
+/** Until the world is weightless, and until it has its weight back. */
+export const RISE = 0.9, FALL = 0.16;
+/** How long the blow of gravity shows. */
+export const BANG = 0.75;
+/** How dark it gets, and how soon it is light again. */
+export const GLOOM = { miss: 0.42, ouch: 0.95, clears: 1.9 } as const;
+
+/** How soon the light of a cut is gone. */
+export const FLASH = 0.13, BREATH = 0.34;
+/** Drops in a cut, by how much is cut. */
+export const BEADS = { least: 5, most: 13, fall: 11 } as const;

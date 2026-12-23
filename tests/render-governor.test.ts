@@ -62,3 +62,12 @@ test("the quality is not lowered for a browser that shows 30 pictures per second
 test("a machine too slow for any quality keeps the simplest picture", () => {
   expect(run({ draw: needing(100) }, 300).last).toBe("low");
 });
+
+test("in the game a jerky picture gets simpler within a second, by two steps if it is far off", () => {
+  const governor = new Governor([0, 1, 2, 3, 4], 0.6, 1);
+  let time = 0;
+  while (governor.quality === 1) time += governor.watch(1 / 20) ? 0 : 1 / 20;
+  expect(governor.quality).toBe(3);
+  // It lets the first two seconds pass, in which the page still has other things to do.
+  expect(time).toBeLessThan(2 + 1);
+});

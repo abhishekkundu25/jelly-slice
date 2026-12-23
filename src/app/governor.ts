@@ -1,11 +1,12 @@
 import type { Quality } from "../render";
 
-const ORDER: readonly Quality[] = ["high", "medium", "low"];
 /** Seconds per frame that still look smooth, and how long it must be missed before the picture gets simpler. */
 const SMOOTH = 1 / 48;
 const PATIENCE = 1.5;
-/** The same for a quality that was too much before. */
-const LESS_PATIENCE = 0.75;
+/** The part of that for a quality that was too much before. */
+const LESS_PATIENCE = 0.5;
+/** Frames this many times as long as they may be skip a step. */
+const FAR_OFF = 1.8;
 /** Longer gaps are a hidden tab or a page that is loading, not slow drawing. */
 const GAP = 0.25;
 /** Seconds of smooth frames before a better picture gets another chance. Doubles whenever that was a mistake. */
@@ -18,7 +19,7 @@ const NO_HELP = 0.85;
  * and then, since what slowed the machine down may be over. When even the simplest picture is no faster, something
  * else is slow, like physics or a browser that saves power, and the best picture comes back.
  */
-export class Governor {
+export class Governor<Q = Quality> {
   private average = 1 / 60;
   private late = 0;
   private lateFrames = 0;
@@ -31,7 +32,12 @@ export class Governor {
   private atBest = Infinity;
   /** Whether the quality in use has been given up before. */
   private retry = false;
-  quality: Quality = "high";
+  quality: Q;
+
+  /** `order` is from best looking to fastest, `patience` the seconds that it lets pass, and `begin` where it starts. */
+  constructor(private readonly order = ["high", "medium", "low"] as unknown as readonly Q[], private readonly patience = PATIENCE, begin = 0) {
+    this.quality = order[begin]!;
+  }
 
   /** Returns true when `quality` has changed. `excused` is a frame that was late for a reason that will be gone soon. */
   watch(frame: number, excused = false): boolean {
@@ -50,13 +56,13 @@ export class Governor {
       this.late = this.lateFrames = 0;
       this.smooth += frame;
     }
-    const at = ORDER.indexOf(this.quality);
-    if (this.late >= (this.retry ? LESS_PATIENCE : PATIENCE) && this.hold <= 0) {
+    const { order, patience } = this, at = order.indexOf(this.quality);
+    if (this.late >= (this.retry ? LESS_PATIENCE : 1) * patience && this.hold <= 0) {
       const usual = this.late / this.lateFrames;
-      if (at < ORDER.length - 1) {
+      if (at < order.length - 1) {
         if (at === 0) this.atBest = usual;
         if (this.retry) this.wait *= 2;
-        return this.change(at + 1, false);
+        return this.change(Math.min(order.length - 1, at + (usual > FAR_OFF * SMOOTH ? 2 : 1)), false);
       }
       if (usual > NO_HELP * this.atBest) {
         this.hold = this.wait;
@@ -69,7 +75,7 @@ export class Governor {
   }
 
   private change(to: number, retry: boolean): boolean {
-    this.quality = ORDER[to]!;
+    this.quality = this.order[to]!;
     this.retry = retry;
     this.late = this.lateFrames = this.smooth = 0;
     this.average = 1 / 60;

@@ -95,6 +95,7 @@ const ui = createUi(document.querySelector<HTMLElement>("#ui")!, settings, () =>
   onStart: strokeThrough,
   onSettings(changed) {
     writeSettings(keep, changed);
+    page.show.still = changed.calm;
     setLevels(changed, flow.halted !== "no");
   },
   onRecord: party,
@@ -107,9 +108,9 @@ function strokeThrough(mode: Mode): void {
   if (!at || arena.blade.down) return;
   // Not so far that it goes through the other one.
   const reach = mode === "daily" ? 1.2 : 2.6, way = (t: number): Spot => ({ x: at.x + reach * t, y: at.y + 0.35 * reach * t });
-  arena.stroke("start", way(-1));
-  for (let i = -3; i <= 4; i++) arena.stroke("move", way(i / 4));
-  arena.stroke("end", way(1));
+  page.stroke("start", way(-1));
+  for (let i = -3; i <= 4; i++) page.stroke("move", way(i / 4));
+  page.stroke("end", way(1));
 }
 
 /** A new record: a fountain of jellies, to be cut or only to be looked at. */
@@ -148,6 +149,7 @@ function advance(real: number): void {
   const events: readonly GameEvent[] = [...happened, ...answer.events];
   const cut = lobby.step(happened);
   if (cut) flow.cut(cut);
+  page.show.hear(answer.events, 0);
   sound.hear(events, real);
   ui.hear(events);
   if (settings.buzz) {
@@ -199,6 +201,7 @@ function frame(now: number): void {
 }
 
 setLevels(settings, false);
+page.show.still = settings.calm;
 arrange();
 await next("arena");
 await Promise.race([page.ready, new Promise((done) => setTimeout(done, PATIENCE))]);
