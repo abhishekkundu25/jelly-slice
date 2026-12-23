@@ -1,38 +1,81 @@
 import "./style.css";
 import type { MouldId } from "./core/types";
-import type { LiquidId } from "./game/contract";
+import type { GameEvent } from "./game/contract";
 import { openArena } from "./arena/page";
+import { createRules } from "./game/rules";
+import { createSound } from "./sound";
 
-/** Until the rules are here, a dumb timer tosses jellies. */
 const MOULDS: readonly MouldId[] = ["pudding", "cube", "ring", "heart", "star", "dome", "bear", "bunny", "duck", "octopus", "wedge", "wheel"];
-const FLAVOURS = ["strawberry", "lime", "orange", "blueberry", "rainbow", "sunset"], LIQUIDS: readonly LiquidId[] = ["honey", "cherry", "raspberry"];
-const EVERY = 1.3;
+const KEY = "jelly-slice.records";
+/** The words for great moments stay so many milliseconds. */
+const STAYS = 900;
 
 const page = openArena(document.querySelector<HTMLCanvasElement>("#scene")!, MOULDS), { arena } = page;
-const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
-let last = performance.now(), wait = 0.5, next = 1;
+const rules = createRules({ read: () => localStorage.getItem(KEY), write: (text) => localStorage.setItem(KEY, text) });
+const sound = createSound();
 
-function toss(): void {
-  const { x, y } = arena.half, from = { x: (Math.random() - 0.5) * 1.4 * x, y: -y - 1.5 };
-  const peak = { x: from.x * -0.3 + (Math.random() - 0.5) * x * 0.6, y: y * (0.2 + 0.5 * Math.random()) };
-  arena.do({
-    kind: "toss",
-    toss: { id: next++, mould: pick(MOULDS), flavour: pick(FLAVOURS), liquid: Math.random() < 0.7 ? pick(LIQUIDS) : null, size: 0.7 + 0.4 * Math.random(), from, peak, spin: 0.2 + 0.5 * Math.random(), hazard: false, delay: 0 },
-  });
+// Plain numbers until the page has its own look.
+const ui = document.querySelector<HTMLElement>("#ui")!;
+const make = (name: string, text = ""): HTMLElement => {
+  const element = document.createElement("div");
+  element.className = name;
+  element.textContent = text;
+  ui.append(element);
+  return element;
+};
+const score = make("score", "0"), hearts = make("hearts", "♥♥♥"), meter = make("meter"), title = make("title", "Swipe to cut\nTap to start");
+const bar = document.createElement("i");
+meter.append(bar);
+
+function say(text: string, { x, y }: { x: number; y: number }): void {
+  const word = make("word", text);
+  word.style.left = `${50 + (50 * x) / arena.half.x}%`;
+  word.style.top = `${50 - (50 * y) / arena.half.y}%`;
+  setTimeout(() => word.remove(), STAYS);
 }
 
+function show(events: readonly GameEvent[]): void {
+  for (const event of events) {
+    if (event.kind === "score") {
+      score.textContent = String(event.score);
+      if (event.word) say(event.word, event.at);
+    } else if (event.kind === "combo" && event.count > 1) say(`× ${event.count}`, event.at);
+    else if (event.kind === "charge") bar.style.width = `${100 * event.level}%`;
+    else if (event.kind === "miss" || event.kind === "ouch" || event.kind === "heart") hearts.textContent = "♥".repeat(event.left);
+    else if (event.kind === "rush") ui.classList.toggle("rush", event.phase !== "end");
+    else if (event.kind === "round" && event.phase === "start") {
+      title.textContent = "";
+      hearts.textContent = "♥♥♥";
+      score.textContent = "0";
+    } else if (event.kind === "round" && event.phase === "over") {
+      title.textContent = `${event.score}\nBest ${event.best}\nTap for one more`;
+      playing = false;
+      restAt = performance.now();
+    }
+  }
+}
+
+let playing = false, restAt = -Infinity;
+addEventListener("pointerdown", () => {
+  sound.unlock();
+  if (playing || performance.now() - restAt < 500) return;
+  playing = true;
+  rules.start(rules.records.rounds === 0 ? "first" : "main", Math.floor(Math.random() * 1e9), arena.half);
+}, { capture: true });
+
+const isDriven = new URLSearchParams(location.search).has("driven");
+let last = performance.now();
 function frame(now: number): void {
   requestAnimationFrame(frame);
   const real = Math.max(0, (now - last) / 1000);
   last = now;
-  if (new URLSearchParams(location.search).has("driven")) return;
-  wait -= real;
-  if (wait <= 0) {
-    wait = EVERY;
-    for (let i = 0; i < 1 + Math.floor(3 * Math.random()); i++) toss();
-  }
-  page.frame(real);
+  if (isDriven) return;
+  const happened = page.frame(real), answer = rules.step(real, happened);
+  for (const command of answer.commands) arena.do(command);
+  const all = [...happened, ...answer.events];
+  sound.hear(all, real);
+  show(all);
 }
 requestAnimationFrame(frame);
 
-if (import.meta.env.DEV) Object.assign(window, { page, arena });
+if (import.meta.env.DEV) Object.assign(window, { page, arena, rules });
