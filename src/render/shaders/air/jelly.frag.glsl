@@ -25,7 +25,7 @@ const float IOR = 1.36;
 const float LIQUID_IOR = 1.45;
 const int DROP = 3;
 // Jelly is small here, so it is dyed more than on a table, and less around a liquid, so that this shows.
-const float STRENGTH = 1.9, CLEAR_STRENGTH = 1.15;
+const float STRENGTH = 1.5, CLEAR_STRENGTH = 1.05;
 const float NOTHING = 50.0;
 
 float fresnel(float cosI, float eta) {
@@ -108,10 +108,11 @@ Lit litAt(vec3 normal, vec3 point, vec3 dir, float len, float anisotropy, float 
   float facing = dot(normal, uToKey);
   Lit lit;
   float phase = mix(phaseHg(dot(dir, uToKey), anisotropy), 1.0 / (4.0 * PI), 0.35);
-  lit.key = phase * mix(0.16, 1.0, smoothstep(-0.9, 0.8, facing)) * milk;
+  lit.key = phase * mix(0.16, 1.0, smoothstep(-0.9, 0.8, facing)) * (1.0 + 0.5 * milk);
   lit.deep = min(len, 1.3) * mix(0.95, 0.12, smoothstep(-0.8, 0.75, facing));
-  // Milk is only as dull as its shade is grey, so its shade is lilac, and it catches more light than its depth lets in.
-  lit.sky = mix(vec3(0.075, 0.035, 0.17), vec3(0.20, 0.23, 0.36), smoothstep(-0.9, 0.8, normal.y)) + 0.6 * aura;
+  // Milk is only as dull as its shade is grey, so its shade is lilac and rose, and it catches more light than its depth lets in.
+  lit.sky = mix(vec3(0.075, 0.035, 0.17), vec3(0.20, 0.23, 0.36), smoothstep(-0.9, 0.8, normal.y));
+  lit.sky += milk * (0.45 * lit.sky + vec3(0.12, 0.05, 0.06)) + 0.6 * aura;
   lit.lamps = lampsAt(point + dir * 0.4 * len);
   return lit;
 }
@@ -298,8 +299,8 @@ vec3 liquidSeen(vec3 point, vec3 view, vec3 normal, vec3 back, float thick, int 
 vec3 burrSeen(vec3 view, vec3 normal, float tip) {
   float rim = pow(1.0 - max(-dot(view, normal), 0.0), 2.5);
   vec3 stone = vec3(0.010, 0.008, 0.014) * (0.5 + 2.0 * max(dot(normal, uToKey), 0.0)) + rim * vec3(0.10, 0.030, 0.045);
-  float hot = smoothstep(0.35, 1.0, tip);
-  return stone + mix(vec3(1.6, 0.10, 0.015), vec3(3.6, 1.5, 0.45), hot * hot) * hot * mix(0.55, 1.6, uPulse);
+  float hot = smoothstep(0.40, 1.0, tip), beat = exp(-3.0 * uPulse);
+  return stone + mix(vec3(1.5, 0.09, 0.015), vec3(4.2, 1.7, 0.5), hot * hot) * hot * mix(0.7, 2.2, beat);
 }
 
 void main() {
@@ -367,7 +368,7 @@ void main() {
       Hit hit = traceInside(point, inward, straight, min(straight * 1.8 + 0.5, 3.6));
       float jitter = 0.35 + 0.3 * interleavedNoise(gl_FragCoord.xy);
       Medium medium = Medium(uAbsorb[flavour] * strength, uScatter[flavour]);
-      Lit lit = litAt(normal, point, inward, hit.way, uTexture[flavour].z, 1.0 + 0.40 * smoothstep(1.0, 4.0, medium.scatter.g), aura);
+      Lit lit = litAt(normal, point, inward, hit.way, uTexture[flavour].z, smoothstep(1.0, 4.0, medium.scatter.g), aura);
       // Thin jelly still reads as coloured, so the first bit of the way counts for more.
       float skin = 0.45 * (1.0 - exp(-22.0 * hit.way));
       vec3 extinction = medium.absorb + 0.6 * medium.scatter, scattered, through, endRest = hit.rest + run;

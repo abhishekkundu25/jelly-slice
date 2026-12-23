@@ -26,13 +26,13 @@ vec3 skyAt(vec2 uv) {
   float river = exp(-5.5 * band * band);
   float veil = smoothstep(0.30, 0.85, near.r) , threads = smoothstep(0.20, 0.85, near.g);
 
-  vec3 low = mix(vec3(0.0035, 0.0045, 0.020), vec3(0.004, 0.022, 0.042), uCalm);
-  vec3 top = mix(vec3(0.013, 0.011, 0.050), vec3(0.012, 0.060, 0.095), uCalm);
+  vec3 low = mix(vec3(0.0035, 0.0045, 0.020), vec3(0.010, 0.060, 0.120), uCalm);
+  vec3 top = mix(vec3(0.013, 0.011, 0.050), vec3(0.014, 0.130, 0.170), uCalm);
   vec3 color = mix(low, top, smoothstep(0.0, 1.0, high));
-  vec3 cold = mix(vec3(0.020, 0.058, 0.210), vec3(0.018, 0.190, 0.250), uCalm);
-  vec3 warm = mix(vec3(0.120, 0.030, 0.200), vec3(0.150, 0.110, 0.300), uCalm);
+  vec3 cold = mix(vec3(0.020, 0.058, 0.210), vec3(0.020, 0.360, 0.400), uCalm);
+  vec3 warm = mix(vec3(0.120, 0.030, 0.200), vec3(0.300, 0.130, 0.480), uCalm);
   color += river * (0.25 + 0.75 * veil) * mix(cold, warm, smoothstep(0.32, 0.66, far.b)) * 0.60;
-  color += river * threads * mix(vec3(0.05, 0.10, 0.30), vec3(0.12, 0.34, 0.40), uCalm) * 0.45;
+  color += river * threads * mix(vec3(0.05, 0.10, 0.30), vec3(0.16, 0.62, 0.60), uCalm) * 0.45;
   color += veil * far.a * cold * 0.22;
   // The light behind everything, where the key comes from.
   vec2 lamp = (uv - vec2(0.36, 0.98)) * vec2(uHalf.x / uHalf.y, 1.0);

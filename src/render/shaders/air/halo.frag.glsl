@@ -9,8 +9,8 @@ void main() {
   vec3 light;
   if (vKind == HAZARD) {
     // A hard ring that runs outwards, unlike anything soft around it.
-    float ring = exp(-pow((d - mix(0.42, 0.98, uPulse)) * 26.0, 2.0)) * (1.0 - uPulse);
-    light = vec3(1.0, 0.09, 0.03) * (0.42 * exp(-5.5 * d * d) + 0.9 * ring);
+    float ring = exp(-pow((d - mix(0.34, 0.80, 1.0 - pow(1.0 - uPulse, 2.0))) * 34.0, 2.0)) * pow(1.0 - uPulse, 1.5);
+    light = vec3(1.0, 0.10, 0.03) * ((0.30 + 0.35 * exp(-3.0 * uPulse)) * exp(-7.0 * d * d) + 0.8 * ring);
   } else if (vKind == BREATH) light = vLight * exp(-5.0 * d * d);
   else {
     float rays = pow(0.5 + 0.5 * sin(angle * 9.0 + uClock * 0.6), 3.0) + pow(0.5 + 0.5 * sin(angle * 14.0 - uClock * 0.43 + 1.0), 4.0);

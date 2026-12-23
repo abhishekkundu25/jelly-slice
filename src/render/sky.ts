@@ -118,25 +118,34 @@ const BEAT = 0.62;
 
 interface Body {
   readonly position: Float32Array;
+  readonly normal: Float32Array;
   /** What light stands behind it, or -1. */
   readonly halo: number;
 }
 
 /** Everything that shines or must not be touched has a light behind it. */
-function haloOf({ hazard, flavour, mould }: Look, whole: boolean): number {
-  if (!whole) return -1;
+function haloOf({ hazard, flavour, mould }: Look, isWhole: boolean): number {
+  if (!isWhole) return -1;
   if (hazard) return Halo.Hazard;
   if (flavour.id === "rainbow") return Halo.Star;
   if (flavour.id === "sunset") return Halo.Gold;
   return mould === "heart" ? Halo.Heart : -1;
 }
 
-/** How far out each point of a hazard is, 0 at its middle and 1 at the tip of its longest thorn, in place of where it is at rest. */
-function tipsOf(rest: Float32Array): Float32Array {
-  const out = new Float32Array(rest.length);
-  let most = 0;
-  for (let i = 0; i < rest.length; i += 3) most = Math.max(most, (out[i] = Math.hypot(rest[i]!, rest[i + 1]!, rest[i + 2]!)));
-  for (let i = 0; i < rest.length; i += 3) out[i]! /= most;
+/**
+ * How far out each point of a hazard is, 0 on its body and 1 at the tip of its longest thorn, in place of where it is at
+ * rest. Broken, it does no more harm and has gone cold.
+ */
+function tipsOf(rest: Float32Array, isWhole: boolean): Float32Array {
+  const out = new Float32Array(rest.length), { x, y, z } = new THREE.Box3().setFromArray(rest).getCenter(new THREE.Vector3());
+  const hot = isWhole ? 1 : 0.55;
+  let least = Infinity, most = 0;
+  for (let i = 0; i < rest.length; i += 3) {
+    const far = (out[i] = Math.hypot(rest[i]! - x, rest[i + 1]! - y, rest[i + 2]! - z));
+    least = Math.min(least, far);
+    most = Math.max(most, far);
+  }
+  for (let i = 0; i < rest.length; i += 3) out[i] = (hot * (out[i]! - least)) / Math.max(most - least, 1e-3);
   return out;
 }
 
@@ -301,7 +310,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     cores.update((id) => all.viewOf(id));
     if (film) flow.place(film, true);
     else {
-      flow.show(all.drops, bodies.values() as never, coarse, true);
+      flow.show(all.drops, bodies.values(), coarse, true);
       thermostat?.drew(performance.now() - start);
     }
   }
@@ -411,13 +420,13 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
       const whole = grainOf(flavour.pattern, mould);
       // The pocket is only known in straight coordinates.
       const grain = isClear ? { ...whole, taper: 0 } : whole, medium = mediumIndex(look.hazard ? HAZARD : flavour);
-      const rest = look.hazard ? tipsOf(shape.surface.rest) : intoGrain(shape.surface.rest, grain);
+      const isWhole = !kind.includes(SurfaceKind.Cut), rest = look.hazard ? tipsOf(shape.surface.rest, isWhole) : intoGrain(shape.surface.rest, grain);
       const core = filling && mould && !look.hazard ? cores.add(id, mould, grain, filling, medium) : 0;
       const base = core > 0 ? 1025 + 4 * (core - 1) : 1 + 4 * medium;
       const code = Float32Array.from(kind, (k) => (isClear ? -1 : 1) * (base + k));
       shownLiquid = -1;
       herd.add(id, { position, normal, rest, code, gap: seams.add(id, shape, deformed), indices });
-      bodies.set(id, { position, halo: haloOf(look, !kind.includes(SurfaceKind.Cut)) } as Body);
+      bodies.set(id, { position, normal, halo: haloOf(look, isWhole) });
       moved = true;
     },
     updateBody(id) {
