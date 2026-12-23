@@ -269,9 +269,19 @@ let last = performance.now();
 /** How many frames in a row went wrong. The game gets over one, but not over a second of them. */
 let wrong = 0;
 const TOO_WRONG = 60;
+/** A phone that lies on the table with the title on it stays cool: milliseconds without a touch until that is drawn 30 times a second, and not at all. */
+const RESTS = { slow: 8000, stop: 120_000 } as const, SLOWLY = 30;
+let touched = performance.now(), asleep = false;
+for (const type of ["pointerdown", "pointermove", "keydown", "resize"]) addEventListener(type, () => (touched = performance.now()), { capture: true, passive: true });
+document.addEventListener("visibilitychange", () => (touched = performance.now()));
+
 function frame(now: number): void {
   if (wrong === TOO_WRONG) return ui.giveUp();
   requestAnimationFrame(frame);
+  const alone = flow.scene === "lobby" && flow.halted === "no" ? now - touched : 0, isSlow = alone > RESTS.slow;
+  if (alone > RESTS.stop !== asleep) ui.halt((asleep = !asleep), false);
+  if (asleep || (isSlow && now - last < SLOWLY)) return;
+  page.stage.rest(isSlow);
   const real = Math.min(LONGEST, Math.max(0, (now - last) / 1000));
   last = now;
   wrong++;
