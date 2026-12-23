@@ -197,9 +197,34 @@ pub extern "C" fn step(count: usize, solids: usize, dt: f32, weight: f32, flies:
         }
     }
     drop_lost(w);
+    if w.flies {
+        dry_up(w, dt);
+    }
     see_close(w);
     rest::watch(w, dt);
     w.count
+}
+
+/// Drops of a single particle that hang in the air get smaller and are gone after this time, in units of the step. Else a sky
+/// in which nothing falls would fill up with them.
+const DROP_LASTS: f32 = 0.6;
+/// A particle with hardly more liquid around it than itself is a drop.
+const ALONE: f32 = 1.15;
+
+fn dry_up(w: &mut World, dt: f32) {
+    let before = w.count;
+    for i in (0..w.count).rev() {
+        if w.dense[i] > ALONE * kernel::WHOLE * w.mass[i].min(1.0) {
+            continue;
+        }
+        w.volume[i] -= VOLUME * dt / DROP_LASTS;
+        if w.volume[i] < 0.05 * VOLUME {
+            take_out(w, i);
+        }
+    }
+    if w.count < before {
+        pairs::find(w);
+    }
 }
 
 /// Takes out what has lost its numbers, before it can spoil those of others or the picture.
@@ -210,13 +235,18 @@ fn drop_lost(w: &mut World) {
     }
     for i in (0..w.count).rev() {
         if lost(w, i) {
-            drop_one(w, i);
-            let last = w.count;
-            w.speed.copy_within(3 * last..3 * last + 3, 3 * i);
-            w.wall.copy_within(4 * last..4 * last + 4, 4 * i);
+            take_out(w, i);
         }
     }
     pairs::find(w);
+}
+
+/// Also from the lists that TypeScript sees.
+fn take_out(w: &mut World, i: usize) {
+    drop_one(w, i);
+    let last = w.count;
+    w.speed.copy_within(3 * last..3 * last + 3, 3 * i);
+    w.wall.copy_within(4 * last..4 * last + 4, 4 * i);
 }
 
 /// Changes the speed of what has left the room.

@@ -21,6 +21,10 @@ export const HARD = 40;
 export const SPIN_LEAN = 0.95;
 /** Jellies fly in layers this far apart in depth, so that two that cross do not run into each other. */
 export const LAYERS: readonly number[] = [0, 1.7, -1.7, 3.2, -3.2];
+/** Hazards have layers of their own in front of everything, even of a giant, so that nothing ever hides one. */
+export const HAZARD_LAYERS: readonly number[] = [6.6, 8.2];
+/** Real seconds in which a hazard burns out, after it was hit or when gravity goes off. */
+export const BURN = 0.4;
 
 /** The blade cuts only above this speed, in metres in a real second. Slower it only touches. */
 export const BLADE_SLOWEST = 5;
@@ -38,10 +42,14 @@ export const HAZARD_SIZE = 0.75;
 export const THINNEST = 0.2;
 /** The part of its way through a piece that the blade must have made, and that it must make in the next `AHEAD` real seconds as fast as it is. */
 export const ENOUGH = 0.12, SOON = 0.5, AHEAD = 0.06;
-/** A piece that is smaller than this part of a whole jelly is not cut again. */
-export const SMALLEST = 0.03;
-/** No more pieces than this. When there are more, only large ones are cut. */
-export const MOST_PIECES = 40, LARGE = 0.2;
+/** A piece that is smaller than this part of a whole jelly is not cut again but bursts, in `POP` real seconds. */
+export const SMALLEST = 0.05, POP = 0.08;
+/** So does one up to this size when there is no way to cut it there. */
+export const CRUMB = 0.15;
+/** When there are more pieces than this, the oldest go: on a phone that is held upright, and in a picture that is `WIDE` times as wide as high, or wider. */
+export const MOST_PIECES = [12, 18] as const, UPRIGHT = 0.46, WIDE = 1.6;
+/** But none goes in its first `FRESH` seconds. They shrink to nothing in `FADE` real seconds. */
+export const FRESH = 0.6, FADE = 0.2;
 
 /** How fast the two sides of a cut part, and how much of the speed of the blade is added to that. */
 export const PART = 1.7, PART_BY_SPEED = 0.05;
@@ -59,6 +67,8 @@ export const THIN = 0.35;
 export const FLOAT_DRAG = 3.5, FLOAT_RIM = 60;
 /** How soon a toss gets to the place where it hangs: the part of the way that is left which it makes in a second. */
 export const FLOAT_HOME = 4;
+/** Pieces that hang drift back, this far behind the plane of the blade and so soon, so that whole jellies are in front of them. */
+export const FLOAT_BACK = -7, FLOAT_AWAY = 4;
 /** The part of its size with which a jelly may stand out of the picture then. */
 export const FLOAT_OUT = 0.35;
 /** When gravity comes back: a blow downwards, and how much heavier everything is for so long. */
