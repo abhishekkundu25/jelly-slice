@@ -8,7 +8,7 @@ export const mix = {
   voices: 36, drive: 1.88, knee: 0.52, ceiling: 0.83, panWidth: 2.8, panLimit: 0.84,
   room: 0.095, open: 0.39, feedback: 0.41, cutBass: 240, floor: 32,
   duck: 0.84, hurt: 0.43, release: 0.105, attack: 0.008, hold: 0.032, hurtHold: 0.24,
-  echoTone: 3400, glide: 0.025, coast: 0.046, airFade: 0.034, airSpeed: 0.47,
+  echoTone: 3400, glide: 0.025, coast: 0.064, airFade: 0.034, airSpeed: 0.47,
   floatSkin: 0.49, floatWeight: 0.24, floatWater: 0.46, floatToss: 0.65,
   snap: 0.53, body: 0.34, note: 0.16, ring: 0.177,
   breeze: 0.085, miss: 0.095, toss: 0.145, warn: 0.28, gush: 0.19, splash: 0.135,
@@ -54,7 +54,7 @@ export const pulse = {
 };
 
 export const touch = {
-  fast: 18, miss: 0.42, grace: 0.06, clean: 0.41, minSize: 0.16, maxSize: 1.65, sizePitch: -0.36,
+  fast: 45, miss: 0.42, grace: 0.06, clean: 0.41, minSize: 0.16, maxSize: 1.65, sizePitch: -0.36,
   edge: 0.83, speedPitch: 0.29, heightPitch: 0.068, spread: 0.12, weightSpread: 0.18,
   speedGain: 0.25, centerGain: 0.21, depthGain: 0.14, depth: 3, bodyDelay: 0.002,
   pileup: 0.087, gushGap: 0.07, splashGap: 0.105, splashSpeed: 1.75,

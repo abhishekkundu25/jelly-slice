@@ -1,6 +1,6 @@
 import type { GameEvent, LiquidId } from "../game/contract";
 import { random } from "./random";
-import { pulse, themes } from "./tuning";
+import { pulse, themes, touch } from "./tuning";
 
 export function script(name: string) {
   const seconds = Object.hasOwn(themes, name) ? 19 : name === "round" ? 60 : name === "cuts" ? 17 : name === "combo" ? 4 : name === "storm" ? 3 : 7;
@@ -16,11 +16,12 @@ export function script(name: string) {
     const liquid = hazard ? null : liquids[(id - 1) % 4];
     const whole = 0.59 ** (depth - 1);
     const first = whole * (0.18 + r() * 0.4);
-    add(time, { kind: "cut", time, id, stroke, at, speed: 5 + 19 * r(), whole, parts: [first, whole - first],
+    const speed = 5 + 38 * r();
+    add(time, { kind: "cut", time, id, stroke, at, speed, whole, parts: [first, whole - first],
       depth, liquid, flavour: "", hazard });
-    if (name === "round" && liquid) {
-      add(time, { kind: "gush", time, at, liquid, strength: 0.6 + 0.4 * r() });
-      add(time + 0.39, { kind: "splash", time: time + 0.39, at, liquid, strength: 0.3 + 0.4 * r() });
+    if (name === "round") {
+      add(time, { kind: "splash", time, at, liquid, strength: whole * speed / touch.fast });
+      if (liquid) add(time + 0.042, { kind: "gush", time: time + 0.042, at, liquid, strength: 0.6 + 0.4 * r() });
     }
   }
   if (Object.hasOwn(themes, name)) {

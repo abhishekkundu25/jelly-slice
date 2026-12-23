@@ -7,13 +7,13 @@ import { liquid, mix, pulse, touch } from "./tuning";
 
 type Cut = Extract<GameEvent, { kind: "cut" }>;
 const pan = ({ x }: Spot) => mix.panLimit * Math.tanh(x / mix.panWidth);
-const pace = (speed: number) => unit(speed / touch.fast);
+const pace = (speed: number) => Math.sqrt(unit(speed / touch.fast));
 
 export class Score {
   private readonly song: Song;
   private readonly r: Random;
   private readonly sizes = new Map<number, number>();
-  private active = false;
+  private phase: "ready" | "start" | "over" = "ready";
   private best = 0;
   private record = false;
   private clean = false;
@@ -33,6 +33,10 @@ export class Score {
   constructor(private readonly out: Output, seed: number) {
     this.song = new Song(out, random(seed));
     this.r = random(seed ^ 0x536c6963);
+  }
+
+  title(time: number) {
+    this.phrase(time, pulse.title, 15 / pulse.bpm, mix.chime);
   }
 
   button(time: number) {
@@ -114,7 +118,7 @@ export class Score {
     for (const e of events) {
       if (e.kind === "round") {
         if (e.phase === "ready" && events.some(other => other.kind === "round" && other.phase === "start")) continue;
-        this.active = e.phase === "start";
+        this.phase = e.phase;
         if (e.phase === "over") {
           this.whiff = undefined;
           const record = e.score > this.best;
@@ -126,10 +130,11 @@ export class Score {
         } else {
           this.reset(time);
           this.best = e.best;
-          if (!this.active) this.phrase(time, pulse.title, 0.134, mix.chime);
+          if (e.phase === "ready") this.title(time);
         }
         continue;
       }
+      if (this.phase === "over") continue;
       switch (e.kind) {
         case "heat":
           song.heat = unit(e.level);
@@ -210,6 +215,6 @@ export class Score {
       out.play("toss", time, mix.miss * this.whiff.speed, 1.68, this.whiff.side, 0);
       this.whiff = undefined;
     }
-    if (this.active) song.advance(time);
+    if (this.phase === "start") song.advance(time);
   }
 }

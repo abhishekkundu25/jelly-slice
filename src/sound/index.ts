@@ -17,22 +17,44 @@ export function createSound(seed = Math.floor(Math.random() * 2 ** 32)): Sound {
   const events = new AbortController();
   const options = { signal: events.signal, capture: true };
   let ctx: AudioContext | undefined;
-  let worklet: boolean | undefined;
   let bank: Bank | undefined;
+  let worklet: boolean | undefined;
   let mixer: Mixer | undefined;
   let score: Score | undefined;
-  let round: Extract<GameEvent, { kind: "round" }> | undefined;
+  let background = false;
   let pendingButton = false;
+  const pending = new Map<string, GameEvent>();
+
+  // Keep state across a call, without playing every missed swipe on return.
+  function hear(batch: readonly GameEvent[]) {
+    if (!ctx || !mixer || !score || background || ctx.state !== "running") {
+      for (const e of batch) {
+        if (e.kind === "round") pending.clear();
+        if (e.kind === "round" || e.kind === "heat" || e.kind === "rush") pending.set(e.kind, e);
+      }
+      return;
+    }
+    const now = ctx.currentTime;
+    mixer.frame(now);
+    if (pending.size) {
+      score.hear([...pending.values()], now);
+      pending.clear();
+    }
+    if (pendingButton) {
+      score.button(now);
+      pendingButton = false;
+    }
+    score.hear(batch, now);
+    mixer.flush();
+  }
 
   function ready() {
     if (!ctx || !bank || worklet === undefined || events.signal.aborted) return;
     mixer = new Mixer(ctx, bank, seed, worklet, levels);
     bank = undefined;
     score = new Score(mixer, seed);
-    const time = ctx.currentTime;
-    if (round) score.hear([round], time);
-    if (pendingButton) score.button(time);
-    mixer.flush();
+    if (!pending.has("round")) score.title(ctx.currentTime);
+    hear([]);
   }
 
   // The title can be loading while these are made. No audio device is opened here.
@@ -45,13 +67,19 @@ export function createSound(seed = Math.floor(Math.random() * 2 ** 32)): Sound {
   worker.postMessage(seed);
 
   function resume() {
-    if (ctx && !document.hidden && ctx.state !== "running" && ctx.state !== "closed") {
+    if (ctx && !background && !document.hidden && ctx.state !== "running" && ctx.state !== "closed") {
       void ctx.resume().catch(() => {});
     }
   }
 
   function hide() {
+    background = true;
     if (ctx?.state === "running") void ctx.suspend().catch(() => {});
+  }
+
+  function show() {
+    background = false;
+    resume();
   }
 
   function update() {
@@ -59,6 +87,7 @@ export function createSound(seed = Math.floor(Math.random() * 2 ** 32)): Sound {
   }
 
   return {
+    hear,
     unlock() {
       if (events.signal.aborted) return;
       if (!ctx) {
@@ -68,10 +97,11 @@ export function createSound(seed = Math.floor(Math.random() * 2 ** 32)): Sound {
         } catch {
           return;
         }
-        ctx.onstatechange = resume;
-        document.addEventListener("visibilitychange", () => document.hidden ? hide() : resume(), options);
+        ctx.onstatechange = () => ctx?.state === "running" ? hear([]) : resume();
+        document.addEventListener("visibilitychange", () => document.hidden ? hide() : show(), options);
         window.addEventListener("pagehide", hide, options);
-        for (const event of ["pageshow", "focus", "pointerdown", "touchend", "keydown"]) {
+        window.addEventListener("pageshow", show, options);
+        for (const event of ["focus", "pointerdown", "touchend", "keydown"]) {
           window.addEventListener(event, resume, options);
         }
         void loadPlayer(ctx).then(loaded => {
@@ -81,22 +111,9 @@ export function createSound(seed = Math.floor(Math.random() * 2 ** 32)): Sound {
       }
       resume();
     },
-    hear(batch) {
-      if (!score || !ctx || !mixer) {
-        for (const e of batch) if (e.kind === "round") round = e;
-        return;
-      }
-      const now = ctx.currentTime;
-      mixer.frame(now);
-      score.hear(batch, now);
-      mixer.flush();
-    },
     button() {
-      if (ctx && score && mixer) {
-        mixer.frame(ctx.currentTime);
-        score.button(ctx.currentTime);
-        mixer.flush();
-      } else pendingButton = true;
+      pendingButton = true;
+      hear([]);
     },
     setMusic(level) {
       levels.music = unit(level);

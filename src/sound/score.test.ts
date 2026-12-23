@@ -127,3 +127,14 @@ it("announces a record once, and a returned heart separately", () => {
   score.hear([{ kind: "heart", left: 3, at }], 2);
   expect(notes()).toHaveLength(pulse.record.length + pulse.heart.length);
 });
+
+it("leaves the ending clear of late splashes until the next round", () => {
+  const { score, out } = setup();
+  const splash = { kind: "splash", at, strength: 0.9, liquid: "honey", time: 2 } as const;
+  score.hear([start], 0);
+  score.hear([{ ...start, phase: "over" }], 1);
+  score.hear([splash], 2);
+  expect(out.play.mock.calls.some(([kind]) => kind === "pour")).toBe(false);
+  score.hear([start, splash], 3);
+  expect(out.play.mock.calls.some(([kind]) => kind === "pour")).toBe(true);
+});
