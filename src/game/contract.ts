@@ -20,14 +20,17 @@ export interface Toss {
   readonly liquid: LiquidId | null;
   /** 1 is as large as in Jelly Lab. */
   readonly size: number;
-  /** Where it enters, and where the top of its way is, so that rules need to know nothing of gravity. */
+  /**
+   * Where it enters, and where the top of its way is. While gravity is off it goes to `peak` within a second and hangs
+   * there. How strong gravity is: `gravityOf` in tuning.ts, so that waves arrive in the shape they were written in.
+   */
   readonly from: Spot;
   readonly peak: Spot;
   /** Turns in a second. */
   readonly spin: number;
   /** Not to be cut. */
   readonly hazard: boolean;
-  /** Seconds from now. The arena uses them to get ready. */
+  /** Seconds of the simulation from now. The arena uses them to get ready. */
   readonly delay: number;
 }
 
@@ -78,6 +81,8 @@ export type GameEvent =
   | { readonly kind: "rush"; readonly phase: "start" | "ending" | "end"; readonly seconds: number }
   /** 0 to 1: how hard the game is now. Music and picture follow it. */
   | { readonly kind: "heat"; readonly level: number }
+  /** A heart comes back. `left` is how many there are now. */
+  | { readonly kind: "heart"; readonly left: number; readonly at: Spot }
   | { readonly kind: "miss"; readonly left: number; readonly at: Spot }
   | { readonly kind: "ouch"; readonly left: number; readonly at: Spot };
 
