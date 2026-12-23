@@ -6,8 +6,9 @@ use crate::field::walled;
 use crate::lane::{F, sqrt};
 use crate::{Lists, Room};
 
+/// The grid goes around, so a node is only the one that is looked for if it says so itself.
 const WIDE: usize = 64;
-const HIGH: usize = 32;
+const HIGH: usize = 64;
 const NODES: usize = WIDE * HIGH * WIDE;
 /// The most vertices at once.
 pub const CHUNK: usize = 4096;
@@ -21,8 +22,9 @@ pub struct Jelly {
     /// 1 more than the number of the node at each place, or 0, and whether any corner of the cell after it is one.
     node: *mut u16,
     near: *mut u8,
-    /// The slots of the nodes, and the sums of the planes around each: how many, their normals, and how far they are.
+    /// The slots of the nodes, where they are, and the sums of the planes around each: how many, their normals, and how far they are.
     slots: *mut u32,
+    places: *mut [i32; 3],
     sums: *mut [F; 2],
     count: usize,
     most: usize,
@@ -53,7 +55,15 @@ fn foot(at: [f32; 3], [x, y, z, far]: [f32; 4]) -> [f32; 3] {
 impl Jelly {
     pub unsafe fn new(room: &mut Room, particles: usize) -> Jelly {
         let most = (8 * particles).min(u16::MAX as usize - 1);
-        unsafe { Jelly { place: room.take(CHUNK), normal: room.take(CHUNK), node: room.take(NODES), near: room.take(NODES), slots: room.take(most), sums: room.take(most), count: 0, most, grid: 1.0 } }
+        unsafe { Jelly { place: room.take(CHUNK), normal: room.take(CHUNK), node: room.take(NODES), near: room.take(NODES), slots: room.take(most), places: room.take(most), sums: room.take(most), count: 0, most, grid: 1.0 } }
+    }
+
+    #[inline(always)]
+    unsafe fn find(&self, at: [i32; 3]) -> Option<usize> {
+        unsafe {
+            let node = (*self.node.add(slot(at[0], at[1], at[2])) as usize).checked_sub(1)?;
+            (*self.places.add(node) == at).then_some(node)
+        }
     }
 
     /// Marks where walls are.
@@ -82,6 +92,7 @@ impl Jelly {
                         continue;
                     }
                     *self.slots.add(self.count) = s as u32;
+                    *self.places.add(self.count) = [cx + x, cy + y, cz + z];
                     *self.sums.add(self.count) = [F::all(0.0); 2];
                     self.count += 1;
                     *self.node.add(s) = self.count as u16;
@@ -105,7 +116,7 @@ impl Jelly {
                 let [nx, ny, nz] = *self.normal.add(i);
                 let plane = [F::new(1.0, nx, ny, nz), F::new(nx * at[0] + ny * at[1] + nz * at[2], 0.0, 0.0, 0.0)];
                 for (x, y, z) in corners() {
-                    if let Some(node) = (*self.node.add(slot(cx + x, cy + y, cz + z)) as usize).checked_sub(1) {
+                    if let Some(node) = self.find([cx + x, cy + y, cz + z]) {
                         let much = F::all(share(part, x, y, z));
                         let sums = &mut *self.sums.add(node);
                         sums[0] += plane[0] * much;
@@ -131,7 +142,7 @@ impl Jelly {
                 let ([cx, cy, cz], part) = split(foot, self.grid);
                 let mut sums = [F::all(0.0); 2];
                 for (x, y, z) in corners() {
-                    if let Some(node) = (*self.node.add(slot(cx + x, cy + y, cz + z)) as usize).checked_sub(1) {
+                    if let Some(node) = self.find([cx + x, cy + y, cz + z]) {
                         let (much, from) = (F::all(share(part, x, y, z)), *self.sums.add(node));
                         sums[0] += from[0] * much;
                         sums[1] += from[1] * much;

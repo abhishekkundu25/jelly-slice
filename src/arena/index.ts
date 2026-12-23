@@ -31,6 +31,8 @@ const LONGEST = 1 / 30;
 const REHEARSED = 40, LONGEST_WAIT = 1500;
 /** Points of a surface that tell the blade where it is. */
 const OUTLINE = 600;
+/** A piece that is at least this part of its jelly looks as if nobody had cut it. */
+const NICKED = 0.9;
 /** Seconds between two events about the blade. */
 const BLADE_BEAT = 0.05;
 /** Milliseconds that the cuts of a frame may take. What does not fit waits for the next one, but one is always made. */
@@ -446,9 +448,9 @@ export class JellyArena implements Arena {
   }
 
   private show(piece: Piece): void {
-    const { state, surface, jelly: { flavour, filling }, mould } = piece;
+    const { state, surface, jelly: { flavour, filling, toss, cuts }, mould, share } = piece;
     deformSurface(state.shape, state.position, surface);
-    this.scene.addBody(state.id, state.shape, surface, { flavour, filling: this.liquids.has(state.id) ? filling : null, clear: filling !== null, mould, hazard: piece.jelly.toss.hazard });
+    this.scene.addBody(state.id, state.shape, surface, { flavour, filling: this.liquids.has(state.id) ? filling : null, clear: filling !== null, mould, hazard: toss.hazard, jelly: toss.id, isNicked: cuts > 0 && share >= NICKED });
     this.pieces.set(state.id, piece);
   }
 

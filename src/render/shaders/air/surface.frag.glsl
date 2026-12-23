@@ -17,10 +17,11 @@ const int DROP = 3;
 void main() {
   int code = codeOf(vCode);
   bool isDrop = KIND(code) == DROP;
-  if (vLife < 0.99 || isDrop) {
+  bool isHazard = !isDrop && code >> 2 == BURR;
+  if ((vLife < 0.99 && !(isHazard && vLife > 0.5 * (ASLEEP + BROKEN))) || isDrop) {
     if (uPlunge && aboveWorld((gl_FragCoord.xy / uTargetSize * 2.0 - 1.0) * uHalf) < 0.0) discard;
     // What is left of a hazard crumbles.
-    if (!isDrop && code >> 2 == BURR && hash12(floor(gl_FragCoord.xy * 0.34)) > 1.05 * vLife) discard;
+    if (isHazard && hash12(floor(gl_FragCoord.xy * 0.34)) > 1.05 * vLife / BROKEN) discard;
   }
 #ifdef BEHIND
   ivec2 there = ivec2(gl_FragCoord.xy * uPreviousScale);

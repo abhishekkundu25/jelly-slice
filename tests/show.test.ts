@@ -9,7 +9,7 @@ import { LIFE, NUMBERS, SAMPLES, Trail } from "../src/show/trail";
 
 const FRAME = 1 / 60;
 
-function open(): { landings: Landing[]; show: Show; mood: Mood; lights: Lights; sparks: () => number } {
+function open(wake: (id: number) => void = () => {}): { landings: Landing[]; show: Show; mood: Mood; lights: Lights; sparks: () => number } {
   const light = () => ({ at: new THREE.Vector3(), color: new THREE.Color(0) });
   const mood: Mood = {
     clock: 0, plunge: false, hold: 0, beat: 0, gold: 0, blows: [0, 1].map(() => new THREE.Vector4(0, 0, 0, 0)), heat: 0, calm: 0, bang: 0, gloom: 0, eye: new THREE.Vector2(), push: 0, streak: new THREE.Vector2(), lit: new THREE.Color(0),
@@ -19,10 +19,20 @@ function open(): { landings: Landing[]; show: Show; mood: Mood; lights: Lights; 
   const landings: Landing[] = [];
   let many = 0;
   lights.add = (spark) => (many++, add(spark));
-  return { landings, show: new Show({ mood, lights, half, landings } as unknown as Sky), mood, lights, sparks: () => many };
+  return { landings, show: new Show({ mood, lights, half, landings, wake } as unknown as Sky), mood, lights, sparks: () => many };
 }
 
 const cut = { kind: "cut", time: 0, id: 1, stroke: 1, at: { x: 1, y: 1 }, speed: 30, whole: 1, parts: [0.5, 0.5], depth: 1, liquid: "honey", flavour: "lime", hazard: false, spills: true, nick: { x: 1, y: 1 } } satisfies GameEvent;
+
+describe("a burr", () => {
+  test("is woken when the rules say that it counts, and not before", () => {
+    const woken: number[] = [], { show } = open((id) => woken.push(id));
+    show.hear([{ kind: "tossed", time: 0, id: 7 } as GameEvent], 0);
+    expect(woken).toEqual([]);
+    show.hear([{ kind: "awake", id: 7, at: { x: 0, y: 0 } }], 0);
+    expect(woken).toEqual([7]);
+  });
+});
 
 describe("the trail of the blade", () => {
   test("reaches the finger in the same frame, and is sharp there", () => {

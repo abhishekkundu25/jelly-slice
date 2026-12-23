@@ -4,8 +4,9 @@
 use crate::lane::F;
 use crate::{Lists, Room};
 
+/// The grid goes around, so a node is only the one that is looked for if it says so itself.
 const WIDE: usize = 128;
-const HIGH: usize = 64;
+const HIGH: usize = 128;
 const NODES: usize = WIDE * HIGH * WIDE;
 /// Edge of a cell, in gaps.
 const EDGE: f32 = 1.5;
@@ -44,6 +45,7 @@ const NO_WALL: Wall = Wall { whose: NOBODY, normal: F::ZERO, far: 0.0 };
 
 #[derive(Clone, Copy)]
 struct Node {
+    at: [i32; 3],
     /// How much liquid is around, and its speed times that.
     speed: F,
     walls: [Wall; 2],
@@ -68,17 +70,21 @@ fn add(walls: &mut [Wall], one: &Wall, much: f32) {
     }
 }
 
-/// The places of the corners of the cell around a point, and how near each is.
 #[inline(always)]
-fn corners(at: [f32; 3], grid: f32) -> impl Iterator<Item = (usize, f32)> {
+fn slot([x, y, z]: [i32; 3]) -> usize {
+    (x as usize % WIDE) + WIDE * ((y as usize % HIGH) + HIGH * (z as usize % WIDE))
+}
+
+/// The corners of the cell around a point, and how near each is.
+#[inline(always)]
+fn corners(at: [f32; 3], grid: f32) -> impl Iterator<Item = ([i32; 3], f32)> {
     const LOW: i32 = 1 << 14;
     let [x, y, z] = at.map(|v| unsafe { (v * grid + LOW as f32).to_int_unchecked::<i32>() } - LOW);
     let [u, v, w] = [at[0] * grid - x as f32, at[1] * grid - y as f32, at[2] * grid - z as f32];
     (0..8).map(move |k| {
         let (a, b, c) = (k & 1, k >> 1 & 1, k >> 2);
         let one = |part: f32, high: i32| if high == 1 { part } else { 1.0 - part };
-        let place = ((x + a) as usize % WIDE) + WIDE * (((y + b) as usize % HIGH) + HIGH * ((z + c) as usize % WIDE));
-        (place, one(u, a) * one(v, b) * one(w, c))
+        ([x + a, y + b, z + c], one(u, a) * one(v, b) * one(w, c))
     })
 }
 
@@ -103,18 +109,22 @@ impl Carry {
                 let one = &*lists.cling.add(i);
                 let walled = one.whose[0] != NOBODY || one.whose[1] != NOBODY;
                 let speed = F::new(1.0, one.speed[0], one.speed[1], one.speed[2]);
-                for (place, share) in corners(*lists.place.add(i), grid) {
+                for (at, share) in corners(*lists.place.add(i), grid) {
+                    let place = slot(at);
                     let node = &mut *self.node.add(place);
                     if *node == 0 {
                         if self.count == self.most {
                             continue;
                         }
                         *self.slots.add(self.count) = place as u32;
-                        *self.nodes.add(self.count) = Node { speed: F::all(0.0), walls: [NO_WALL; 2] };
+                        *self.nodes.add(self.count) = Node { at, speed: F::all(0.0), walls: [NO_WALL; 2] };
                         self.count += 1;
                         *node = self.count as u16;
                     }
                     let node = &mut *self.nodes.add(*node as usize - 1);
+                    if node.at != at {
+                        continue;
+                    }
                     node.speed += speed * F::all(share);
                     for k in 0..2 {
                         if walled && one.whose[k] != NOBODY {
@@ -136,8 +146,11 @@ impl Carry {
         let mut walls = [NO_WALL; 4];
         for (place, share) in corners(at, grid) {
             unsafe {
-                let Some(node) = (*self.node.add(place) as usize).checked_sub(1) else { continue };
+                let Some(node) = (*self.node.add(slot(place)) as usize).checked_sub(1) else { continue };
                 let node = &*self.nodes.add(node);
+                if node.at != place {
+                    continue;
+                }
                 speed += node.speed * F::all(share);
                 // The second is only there after a first.
                 for wall in &node.walls {

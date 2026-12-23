@@ -91,6 +91,8 @@ export interface Sky {
   /** Its surface has changed. */
   updateBody(id: number): void;
   removeBody(id: number): void;
+  /** That hazard does harm from now on. Before that it is dark. */
+  wake(jelly: number): void;
   setLiquids(liquids: Liquids): void;
   /** One of the DETAILS, or null to let the frame rate choose. Takes effect at once. */
   setQuality(quality: number | null): void;
@@ -138,10 +140,17 @@ const HALO_REACH = 2.6;
 const FOLLOWS = { drift: 0.12, push: 0.3 } as const;
 /** For all jelly at once, so that no buffer has to grow while somebody plays. */
 const ROOM = { vertices: 90_000, indices: 540_000 };
-/** Weightless, a piece keeps its colour for a moment and then loses it over so many seconds, in steps, because each has to be sent. */
-const COOLS = { after: 0.45, over: 1.1, steps: 6 } as const;
-/** The life of a fresh piece. 1 is for what is whole. */
-const PIECE = 0.95;
+/** Weightless, a piece keeps its colour for a moment and then loses it over so many seconds, in steps, because each has to be sent. Its life is this then, and falls to 0. */
+const COOLS = { life: 0.5, after: 0.45, over: 1.1, steps: 6 } as const;
+/**
+ * The life of a fresh piece, and of a hazard that does no harm yet or is broken. 1 is for what is whole and for a hazard
+ * that counts. The shaders have ASLEEP and BROKEN as well.
+ */
+const PIECE = 0.95, ASLEEP = 0.8, BROKEN = 0.6;
+/** The light goes out of a jelly that was only nicked, down to this, in so many seconds. */
+const NICKED = { life: 0.6, over: 0.3, steps: 5 } as const;
+/** Seconds for which a hazard flares up when it begins to count. */
+const FLARE = 0.35;
 /** What is left of a hazard is gone after so many seconds, or one would fear it once more. */
 const CRUMBLES = 0.4;
 /** The world below: how large it is, and where its top is, in heights. */
@@ -159,10 +168,16 @@ interface Body {
   readonly normal: Float32Array;
   /** What light stands behind it, or -1. */
   readonly halo: number;
-  /** For each vertex how much life is in it, see COOLS. Null for what is whole. */
-  readonly life: Float32Array | null;
-  /** Seconds for which it has been a piece without weight, or a piece of a hazard at all. */
+  readonly isWhole: boolean;
+  readonly isNicked: boolean;
+  readonly jelly: number;
+  /** For each vertex how much life is in it, see COOLS. */
+  readonly life: Float32Array;
+  /** When it began to count, for a hazard, or infinity. */
+  woke: number;
+  /** Seconds for which it has been a piece without weight, or a piece of a hazard at all, and nicked. */
   age: number;
+  nicked: number;
   readonly flavour: string;
   /** Whether it was above the world in the last picture. */
   flies: boolean;
@@ -235,6 +250,8 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
   /** Phones begin a step lower. Nobody can see that at arm's length, and it spares them the first late frames. */
   const governor = new Governor(DETAILS, PATIENCE, matchMedia("(pointer: coarse)").matches ? 1 : 0);
   let isFree = true;
+  /** The last time that a hazard woke. All of them beat from there on. */
+  let beatFrom = 0;
   const nearest = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter } as const, bytes = { type: THREE.UnsignedByteType } as const;
   const faces = () => floatTarget(1, 1, { depthBuffer: true, count: 2, ...nearest });
   /** The first two faces that a ray meets, and those of the jelly behind them at half the size. */
@@ -277,7 +294,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
   backdrop.add(space, stars, glows);
 
   const peeling = { ...shared, uPrevious: { value: null as THREE.Texture | null }, uPreviousRest: { value: null as THREE.Texture | null }, uPreviousScale: { value: new THREE.Vector2() }, uTargetSize: { value: new THREE.Vector2() } };
-  const surface = (defines: Record<string, number>, side: THREE.Side) => shader({ vertex: surfaceVertex, fragment: `${worldChunk}\n${surfaceFragment}`, uniforms: peeling, defines: { ...WORLD, BURR: MEDIA.indexOf(HAZARD), ...defines }, side });
+  const surface = (defines: Record<string, number>, side: THREE.Side) => shader({ vertex: surfaceVertex, fragment: `${worldChunk}\n${surfaceFragment}`, uniforms: peeling, defines: { ...WORLD, BURR: MEDIA.indexOf(HAZARD), ASLEEP, BROKEN, ...defines }, side });
   const firstFront = surface({ FRONT: 1 }, THREE.FrontSide), nextFront = surface({ FRONT: 1, BEHIND: 1 }, THREE.FrontSide), nextBack = surface({ BEHIND: 1 }, THREE.BackSide);
 
   const jellyShader = [lightChunk, toneChunk, mediumChunk, pocketsChunk, coreChunk, jellyFragment].join("\n");
@@ -285,7 +302,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     ...shared, uFrontNormal: { value: front.textures[0] }, uFrontRest: { value: front.textures[1] }, uBackNormal: { value: back.textures[0] }, uBackRest: { value: back.textures[1] },
     // Behind the second layer is only the sky, which cannot be read while it is drawn on. The lights around are enough.
     uScene: { value: i === 0 ? behind.texture : nothing },
-  }, { LAMPS, BURR: MEDIA.indexOf(HAZARD), STAR: MEDIA.findIndex(({ id }) => id === "rainbow"), GOLD: MEDIA.findIndex(({ id }) => id === "sunset"), ...(i === 1 ? { BEHIND: 1 } : {}) }, [cores.block, cores.shares]));
+  }, { LAMPS, NICKED: NICKED.life, COOLS: COOLS.life, BURR: MEDIA.indexOf(HAZARD), STAR: MEDIA.findIndex(({ id }) => id === "rainbow"), GOLD: MEDIA.findIndex(({ id }) => id === "sunset"), ...(i === 1 ? { BEHIND: 1 } : {}) }, [cores.block, cores.shares]));
   const bloomDown = new ScreenPass(bloomFragment, { uSource: { value: null }, uFirst: { value: false } });
   const bloomUp = new ScreenPass(bloomUpFragment, { uSource: { value: null }, uGain: { value: 0.8 } });
   Object.assign(bloomUp.material, add);
@@ -330,20 +347,31 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     renderer.render(jelly, camera);
   }
 
+  /** From 1 to 0 in so many steps, while `t` goes from 0 to 1. */
+  const down = (t: number, steps: number): number => Math.ceil(steps * Math.min(1, Math.max(0, 1 - t))) / steps;
+
   /** Takes the life out of the pieces while nothing weighs anything, so that one finds what is still whole, and out of broken hazards. */
   function cool(dt: number): void {
     for (const [id, body] of bodies) {
-      const { life, halo } = body, isShard = halo === Halo.Shard;
-      if (!life || life[0] === 0 || (!isShard && mood.calm < 0.3)) continue;
-      body.age += dt;
-      const { after, over, steps } = isShard ? { after: 0, over: CRUMBLES, steps: 10 } : COOLS;
-      const now = (PIECE * Math.ceil(steps * Math.min(1, Math.max(0, 1 - (body.age - after) / over)))) / steps;
+      const { life, halo, isWhole, isNicked } = body, isShard = halo === Halo.Shard;
+      if (isWhole || body.gone) continue;
+      let now = life[0]!;
+      if (isShard) now = BROKEN * down((body.age += dt) / CRUMBLES, 10);
+      else if (mood.calm >= 0.3) {
+        const left = down(((body.age += dt) - COOLS.after) / COOLS.over, COOLS.steps);
+        if (left < 1) now = COOLS.life * left;
+      }
+      else if (isNicked && now > COOLS.life) now = Math.min(now, PIECE - (PIECE - NICKED.life) * (1 - down((body.nicked += dt) / NICKED.over, NICKED.steps)));
       if (Math.abs(now - life[0]!) < 1e-3) continue;
-      life.fill(now);
-      moved = true;
+      setLife(id, body, now);
       if (isShard && now === 0) (body.gone = true), herd.remove(id);
-      else herd.changeGap(id);
     }
+  }
+
+  function setLife(id: number, { life }: Body, to: number): void {
+    life.fill(to);
+    herd.changeGap(id);
+    moved = true;
   }
 
   /** How high a place of the picture is above the world, in heights, as in world.glsl. */
@@ -363,7 +391,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
       halos[count++]!.set(at.x, at.y, reach, Halo.Breath);
     }
     for (const body of bodies.values()) {
-      const { halo, position, life } = body;
+      const { halo, position, isWhole } = body;
       if (body.gone) continue;
       middle.set(0, 0, 0);
       const stride = 3 * Math.max(1, Math.floor(position.length / 3 / 80));
@@ -373,12 +401,16 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
       for (let i = 0; i < position.length; i += stride) reach = Math.max(reach, Math.hypot(position[i]! - middle.x, position[i + 1]! - middle.y));
       const near = eye / (eye - middle.z), x = middle.x * near, y = middle.y * near;
       reach *= near;
-      see(x, y, reach, !life, halo === Halo.Hazard);
+      see(x, y, reach, isWhole, halo === Halo.Hazard);
       const flies = aboveWorld(x, y - 0.3 * reach) > 0;
-      if (mood.plunge && life && body.flies && !flies && Math.abs(x) < half.x + reach) landings.push({ x, y, reach, flavour: body.flavour });
+      if (mood.plunge && !isWhole && body.flies && !flies && Math.abs(x) < half.x + reach) landings.push({ x, y, reach, flavour: body.flavour });
       body.flies = flies;
       hasStar ||= halo === Halo.Star;
       if (halo < 0 || halo === Halo.Shard || count === HALOS || (halo === Halo.Whole && mood.calm < 0.02)) continue;
+      if (halo === Halo.Hazard) {
+        const since = mood.clock - body.woke;
+        haloLights[count]!.setRGB(Math.max(0, since / BEAT) % 1, since >= 0 ? Math.max(0, 1 - since / FLARE) : 0, since >= 0 ? 1 : 0);
+      }
       halos[count++]!.set(x, y, HALO_REACH * reach, halo);
     }
     if (!hasStar) mood.hold = 0;
@@ -404,7 +436,7 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
     shared.uHeat.value = heat;
     shared.uCalm.value = calm;
     shared.uBang.value = bang;
-    shared.uPulse.value = (clock / BEAT) % 1;
+    shared.uPulse.value = Math.max(0, (clock - beatFrom) / BEAT) % 1;
     shared.uRoom.value.setRGB(1 - 0.22 * calm, 1 + 0.1 * calm, 1 + 0.18 * calm);
     shared.uGlowing.value = lamps.some(({ color: { r, g, b } }) => r + g + b > 1e-3);
     shared.uBlowing.value = mood.blows.some(({ y, z, w }) => y + z + w > 1e-3);
@@ -528,16 +560,23 @@ export function createSky(canvas: HTMLCanvasElement, eye: number, samples: numbe
       const core = filling && mould && !look.hazard ? cores.add(id, mould, grain, filling, medium) : 0;
       const base = core > 0 ? 1025 + 4 * (core - 1) : 1 + 4 * medium;
       const code = Float32Array.from(kind, (k) => (isClear ? -1 : 1) * (base + k));
-      const life = new Float32Array(kind.length).fill(isWhole ? 1 : PIECE);
+      const life = new Float32Array(kind.length).fill(look.hazard ? (isWhole ? ASLEEP : BROKEN) : isWhole ? 1 : PIECE);
       shownLiquid = -1;
       herd.add(id, { position, normal, rest, code, gap: life, indices });
-      bodies.set(id, { position, normal, halo: haloOf(look, isWhole), life: isWhole ? null : life, age: 0, flavour: (filling ?? flavour).id, flies: false, gone: false });
+      bodies.set(id, { position, normal, halo: haloOf(look, isWhole), isWhole, isNicked: look.isNicked ?? false, jelly: look.jelly ?? -1, life, woke: Infinity, age: 0, nicked: 0, flavour: (filling ?? flavour).id, flies: false, gone: false });
       moved = true;
     },
     updateBody(id) {
       if (bodies.get(id)?.gone !== false) return;
       herd.move(id);
       moved = true;
+    },
+    wake(jelly) {
+      for (const [id, body] of bodies) {
+        if (body.jelly !== jelly || body.halo !== Halo.Hazard || body.woke < Infinity) continue;
+        body.woke = beatFrom = mood.clock;
+        setLife(id, body, 1);
+      }
     },
     setLiquids(all) {
       liquids = all;

@@ -220,3 +220,39 @@ test("each vertex has the code of the nearest liquid", () => {
   expect(mesher.recoded).toBe(true);
   for (let v = 0; v < mesher.vertices; v++) expect(mesher.code[v]).toBe(mesher.position[3 * v]! < 0.3 ? 5 : 13);
 });
+
+describe("drops far apart", () => {
+  /** Drops of a few particles, scattered over a picture that is held upright, as they hang in the sky when nothing weighs anything. */
+  const drops = (seed: number, gap: number, tall: number): { middles: P[]; liquid: Surface } => {
+    let state = seed;
+    const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
+    const middles = Array.from({ length: 40 }, (): P => [6 * random() - 3, tall * (random() - 0.5), 2 * random() - 8]);
+    // And some that stand right above each other, at every distance.
+    for (let i = 0; i < 40; i++) middles.push([0.3 * (i % 5), -tall / 2 + (i / 40) * tall, -7]);
+    const around: P[] = [[0, 0, 0], [0.8, 0, 0], [0, 0.8, 0], [0, 0, 0.8], [-0.8, 0, 0], [0, -0.8, 0], [0, 0, -0.8]];
+    const places = middles.flatMap((at) => around.map((off) => at.map((v, k) => v + gap * off[k]!) as P)), count = places.length;
+    return { middles, liquid: { count, place: Float32Array.from(places.flat()), volume: new Float32Array(count).fill(gap ** 3), kind: new Uint8Array(count), wall: new Float32Array(4 * count) } };
+  };
+  const longest = (): number => {
+    let long = 0;
+    for (let i = 0; i < mesher.indices; i++) {
+      const a = 3 * mesher.index[i]!, b = 3 * mesher.index[i % 3 === 2 ? i - 2 : i + 1]!, { position: p } = mesher;
+      long = Math.max(long, Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!));
+    }
+    return long;
+  };
+
+  test("are never joined by a line across the picture", () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const gap = 0.104 + 0.0015 * seed, { liquid, middles } = drops(seed, gap, 25);
+      mesher.wrap(liquid, gap, seed % 2 === 0, [], true);
+      expect(longest()).toBeLessThan(4 * gap);
+      // Each of them is there, too.
+      for (const at of middles) {
+        let near = Infinity;
+        for (let v = 0; v < 3 * mesher.vertices; v += 3) near = Math.min(near, Math.hypot(mesher.position[v]! - at[0], mesher.position[v + 1]! - at[1], mesher.position[v + 2]! - at[2]));
+        expect(near).toBeLessThan(3 * gap);
+      }
+    }
+  });
+});

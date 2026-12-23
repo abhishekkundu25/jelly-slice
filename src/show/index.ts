@@ -94,6 +94,9 @@ export class Show implements Listener {
           this.great(event.at, Math.min(1, 0.45 + 0.15 * event.count));
         }
         return;
+      case "awake":
+        this.sky.wake(event.id);
+        return;
       case "touch":
         // A cut in the same frame says it better.
         if (!all.some((other) => other.kind === "cut" && other.id === event.id)) this.touch(event.at);

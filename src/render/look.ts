@@ -12,4 +12,8 @@ export interface Look {
   readonly mould?: MouldId;
   /** Not to be cut. */
   readonly hazard?: boolean;
+  /** The number of the jelly that it is, or is a piece of, by which the sky is told that a hazard counts from now on. */
+  readonly jelly?: number;
+  /** Nearly all of a jelly that has been cut at its edge. It would look whole, and one would go for it again. */
+  readonly isNicked?: boolean;
 }
