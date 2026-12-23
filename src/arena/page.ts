@@ -3,6 +3,7 @@ import type { MouldId } from "../core/types";
 import { createSky, type Sky } from "../render";
 import { JellyArena } from ".";
 import { EYE } from "./feel";
+import { Fingers } from "./fingers";
 import { prepareMoulds } from "./moulds";
 import { Show } from "../show";
 import { SAMPLES } from "../show/trail";
@@ -51,27 +52,28 @@ export function openArena(canvas: HTMLCanvasElement, moulds: readonly MouldId[])
     if (cuts) arena.stroke(phase, at);
     show.stroke(phase, at);
   };
-  const spotOf = ({ clientX, clientY }: MouseEvent): Spot => ({ x: ((2 * clientX) / innerWidth - 1) * arena.half.x, y: (1 - (2 * clientY) / innerHeight) * arena.half.y });
-  let holding: number | null = null;
+  const fingers = new Fingers((phase, { x, y }) => stroke(phase, { x: ((2 * x) / innerWidth - 1) * arena.half.x, y: (1 - (2 * y) / innerHeight) * arena.half.y }));
   canvas.addEventListener("pointerdown", (event) => {
-    if (holding !== null) return;
-    holding = event.pointerId;
-    canvas.setPointerCapture(event.pointerId);
-    stroke("start", spotOf(event));
+    fingers.down(event);
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // It is up again already.
+    }
   });
   canvas.addEventListener("pointermove", (event) => {
-    if (holding !== event.pointerId) return;
+    // A mouse whose button went up where nobody could see it.
+    if (event.pointerType === "mouse" && event.buttons === 0) return fingers.forget(event.pointerId);
     // Safari has them only since 2024, and no browser has them on a page without https.
     const steps = event.getCoalescedEvents?.() ?? [];
-    for (const step of steps.length ? steps : [event]) stroke("move", spotOf(step));
+    fingers.move(event, steps.length ? steps : [event]);
   });
-  const release = (event: PointerEvent): void => {
-    if (holding !== event.pointerId) return;
-    holding = null;
-    stroke("end", spotOf(event));
-  };
-  canvas.addEventListener("pointerup", release);
-  canvas.addEventListener("pointercancel", release);
+  canvas.addEventListener("pointerup", (event) => fingers.up(event));
+  // Some browsers say that it was at 0, 0 then.
+  canvas.addEventListener("pointercancel", ({ pointerId }) => fingers.forget(pointerId));
+  // Whatever is lifted while the page is away is never told.
+  for (const type of ["blur", "pagehide"]) addEventListener(type, () => fingers.forgetAll());
+  document.addEventListener("visibilitychange", () => document.hidden && fingers.forgetAll());
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 
   return {
